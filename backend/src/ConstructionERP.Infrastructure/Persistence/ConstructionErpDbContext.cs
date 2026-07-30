@@ -1,3 +1,4 @@
+using ConstructionERP.Domain.Finance;
 using ConstructionERP.Domain.Parties;
 using ConstructionERP.Domain.Projects;
 using ConstructionERP.Infrastructure.Identity;
@@ -20,6 +21,10 @@ public sealed class ConstructionErpDbContext(DbContextOptions<ConstructionErpDbC
     public DbSet<Project> Projects => Set<Project>();
 
     public DbSet<Party> Parties => Set<Party>();
+
+    public DbSet<Expense> Expenses => Set<Expense>();
+
+    public DbSet<FinancialMovement> FinancialMovements => Set<FinancialMovement>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

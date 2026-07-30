@@ -1,14 +1,15 @@
+using ConstructionERP.Application.Finance;
 using ConstructionERP.Application.Parties;
 using ConstructionERP.Application.Projects;
 using ConstructionERP.Infrastructure.Identity;
 using ConstructionERP.Infrastructure.Persistence;
+using ConstructionERP.Infrastructure.Persistence.Finance;
 using ConstructionERP.Infrastructure.Persistence.Parties;
 using ConstructionERP.Infrastructure.Persistence.Projects;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
 
 namespace ConstructionERP.Infrastructure;
 
@@ -50,6 +51,7 @@ public static class DependencyInjection
         // each contract exposes only the queries its use cases actually need.
         services.AddScoped<IProjectRepository, ProjectRepository>();
         services.AddScoped<IPartyRepository, PartyRepository>();
+        services.AddScoped<IExpenseRepository, ExpenseRepository>();
 
         return services;
     }
