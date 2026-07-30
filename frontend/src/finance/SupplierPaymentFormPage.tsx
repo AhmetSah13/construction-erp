@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { toMessage } from '../api/errorMessage';
-import { ApiError } from '../api/http';
-import { ErrorState, LoadingState } from '../components/StateMessage';
-import { listExpenses, getExpenseSettlementSummary } from './expensesApi';
-import { listFinancialAccounts } from './financialAccountsApi';
+import Button from '../ui/Button';
+import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Input, Select, Textarea } from '../ui/Field';
+import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageHeader from '../ui/PageHeader';
+import { getExpense, getExpenseSettlementSummary, listExpenses, type Expense } from './expensesApi';
+import { toFinanceErrorMessage } from './financeErrorMessage';
+import { FINANCIAL_ACCOUNT_TYPE_LABELS, listFinancialAccounts } from './financialAccountsApi';
 import { formatTry, parseAmountInput, validateAmountInput } from './money';
 import {
   createSupplierPayment,
@@ -28,29 +31,25 @@ function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function orNull(value: string): string | null {
-  return value.trim() === '' ? null : value.trim();
-}
-
 function toRequest(
   values: PaymentFormValues,
   supplierPartyId: string,
 ): SupplierPaymentWriteRequest {
   const amount = parseAmountInput(values.amount);
-
-  if (!amount.ok) {
-    throw new Error(amount.message);
-  }
-
+  if (!amount.ok) throw new Error(amount.message);
   return {
     expenseId: values.expenseId,
     supplierPartyId,
     financialAccountId: values.financialAccountId,
     paymentDate: values.paymentDate,
-    description: orNull(values.description),
+    description: values.description.trim() === '' ? null : values.description.trim(),
     amount: amount.value,
     currency: 'TRY',
   };
+}
+
+function payable(expense: Expense): boolean {
+  return expense.status === 'Posted' && expense.reversalOfExpenseId === null;
 }
 
 export default function SupplierPaymentFormPage() {
@@ -61,22 +60,43 @@ export default function SupplierPaymentFormPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
+  const [selectedExpenseId, setSelectedExpenseId] = useState(presetExpenseId);
 
   const existing = useQuery({
     queryKey: ['payment', id],
     queryFn: () => getSupplierPayment(id!),
     enabled: isEdit,
   });
-
   const postedExpenses = useQuery({
     queryKey: ['expenses', { status: 'Posted', pageSize: 200 }],
     queryFn: () => listExpenses({ status: 'Posted', pageSize: 200 }),
   });
-
+  const effectiveExpenseId = isEdit ? (existing.data?.expenseId ?? '') : selectedExpenseId;
+  const selectedExpenseQuery = useQuery({
+    queryKey: ['expense', effectiveExpenseId],
+    queryFn: () => getExpense(effectiveExpenseId),
+    enabled: effectiveExpenseId !== '',
+  });
+  const settlement = useQuery({
+    queryKey: ['expense-settlement', effectiveExpenseId],
+    queryFn: () => getExpenseSettlementSummary(effectiveExpenseId),
+    enabled: effectiveExpenseId !== '',
+    staleTime: 0,
+  });
   const accounts = useQuery({
     queryKey: ['financial-accounts', { pageSize: 200, includeArchived: false }],
     queryFn: () => listFinancialAccounts({ pageSize: 200, includeArchived: false }),
   });
+
+  const expenseOptions = useMemo(() => {
+    const options = (postedExpenses.data?.items ?? []).filter(payable);
+    const selected = selectedExpenseQuery.data;
+    return selected !== undefined &&
+      payable(selected) &&
+      !options.some((item) => item.id === selected.id)
+      ? [selected, ...options]
+      : options;
+  }, [postedExpenses.data?.items, selectedExpenseQuery.data]);
 
   const {
     register,
@@ -94,25 +114,8 @@ export default function SupplierPaymentFormPage() {
     },
   });
 
-  // Create-mode selection is tracked locally so settlement can load without RHF `watch`.
-  const [createExpenseId, setCreateExpenseId] = useState(presetExpenseId);
-  const settlementExpenseId = isEdit ? (existing.data?.expenseId ?? '') : createExpenseId;
-
-  const settlement = useQuery({
-    queryKey: ['expense-settlement', settlementExpenseId],
-    queryFn: () => getExpenseSettlementSummary(settlementExpenseId),
-    enabled: settlementExpenseId !== '',
-  });
-
-  const selectedExpense = postedExpenses.data?.items.find(
-    (expense) => expense.id === settlementExpenseId,
-  );
-
   useEffect(() => {
-    if (existing.data === undefined) {
-      return;
-    }
-
+    if (existing.data === undefined) return;
     reset({
       expenseId: existing.data.expenseId,
       financialAccountId: existing.data.financialAccountId,
@@ -122,203 +125,220 @@ export default function SupplierPaymentFormPage() {
     });
   }, [existing.data, reset]);
 
-  // Options arrive after mount; re-apply the query-string expense once the list is ready so
-  // the select does not stay empty after the browser drops an unknown option value.
   useEffect(() => {
-    if (isEdit || presetExpenseId === '' || !postedExpenses.isSuccess) {
-      return;
+    if (!isEdit && presetExpenseId !== '' && selectedExpenseQuery.isSuccess) {
+      setValue('expenseId', presetExpenseId);
     }
-
-    setValue('expenseId', presetExpenseId);
-  }, [isEdit, presetExpenseId, postedExpenses.isSuccess, setValue]);
+  }, [isEdit, presetExpenseId, selectedExpenseQuery.isSuccess, setValue]);
 
   const save = useMutation({
     mutationFn: (values: PaymentFormValues) => {
-      const expense =
-        postedExpenses.data?.items.find((item) => item.id === values.expenseId) ??
-        (existing.data !== undefined && existing.data.expenseId === values.expenseId
-          ? {
-              supplierPartyId: existing.data.supplierPartyId,
-            }
-          : undefined);
-
-      if (expense === undefined) {
-        throw new Error('Select a posted expense.');
+      const expense = selectedExpenseQuery.data;
+      if (expense === undefined || expense.id !== values.expenseId || !payable(expense)) {
+        throw new Error('Geçerli, kesinleşmiş ve ters çevrilmemiş bir gider seçin.');
       }
-
       const request = toRequest(values, expense.supplierPartyId);
-
       return isEdit ? updateSupplierPayment(id, request) : createSupplierPayment(request);
     },
     onSuccess: async (payment) => {
       await queryClient.invalidateQueries({ queryKey: ['payments'] });
       await queryClient.invalidateQueries({ queryKey: ['payment', payment.id] });
-      await queryClient.invalidateQueries({
-        queryKey: ['expense-settlement', payment.expenseId],
-      });
+      await queryClient.invalidateQueries({ queryKey: ['expense-settlement', payment.expenseId] });
       navigate(`/payments/${payment.id}`);
     },
-    onError: (error: unknown) => {
-      setFormError(
-        error instanceof ApiError && error.validationErrors !== null
-          ? Object.values(error.validationErrors).flat().join(' ')
-          : toMessage(error),
-      );
-    },
+    onError: (error: unknown) => setFormError(toFinanceErrorMessage(error)),
   });
 
-  if (isEdit && existing.isPending) {
-    return <LoadingState label="Loading payment…" />;
-  }
-
-  if (isEdit && existing.isError) {
-    return <ErrorState error={existing.error} />;
-  }
-
-  if (isEdit && existing.data !== undefined && existing.data.status !== 'Draft') {
+  if (isEdit && existing.isPending) return <LoadingBlock label="Ödeme yükleniyor…" rows={5} />;
+  if (isEdit && existing.isError)
     return (
-      <p className="state state--error" role="alert">
-        Only a draft payment can be edited.
-      </p>
+      <Alert tone="danger" title="Ödeme yüklenemedi">
+        {toFinanceErrorMessage(existing.error)}
+      </Alert>
+    );
+  if (isEdit && existing.data?.status !== 'Draft') {
+    return (
+      <Alert tone="danger" title="Ödeme düzenlenemez">
+        Yalnızca taslak ödemeler düzenlenebilir.
+      </Alert>
     );
   }
 
   const activeAccounts = accounts.data?.items.filter((account) => !account.isArchived) ?? [];
+  const selectedExpense = selectedExpenseQuery.data;
+
+  function validatePaymentAmount(raw: string): true | string {
+    const shape = validateAmountInput(raw);
+    if (shape !== true) return shape;
+    const parsed = parseAmountInput(raw);
+    if (
+      parsed.ok &&
+      settlement.data !== undefined &&
+      parsed.value > settlement.data.remainingAmount
+    ) {
+      return `Tutar kalan borcu aşamaz (${formatTry(settlement.data.remainingAmount)}).`;
+    }
+    return true;
+  }
 
   return (
     <section>
-      <h2>{isEdit ? 'Edit supplier payment' : 'New supplier payment'}</h2>
+      <PageHeader
+        title={isEdit ? 'Ödemeyi Düzenle' : 'Yeni Ödeme'}
+        description={
+          isEdit
+            ? 'Taslak tedarikçi ödemesini güncelleyin.'
+            : 'Kesinleşmiş bir gider için tedarikçi ödemesi oluşturun.'
+        }
+      />
+
+      {formError !== null && (
+        <Alert tone="danger" className="mb-4" title="Ödeme kaydedilemedi">
+          {formError}
+        </Alert>
+      )}
+      {(postedExpenses.isError ||
+        accounts.isError ||
+        selectedExpenseQuery.isError ||
+        settlement.isError) && (
+        <Alert tone="danger" className="mb-4" title="Form verileri yüklenemedi">
+          {toFinanceErrorMessage(
+            postedExpenses.error ??
+              accounts.error ??
+              selectedExpenseQuery.error ??
+              settlement.error,
+          )}
+        </Alert>
+      )}
 
       <form
-        className="record-form"
         noValidate
         onSubmit={(event) => {
           setFormError(null);
           void handleSubmit((values) => save.mutateAsync(values).catch(() => undefined))(event);
         }}
       >
-        {formError !== null && (
-          <p className="state state--error" role="alert">
-            {formError}
-          </p>
-        )}
-
-        <div className="record-form__field">
-          <label htmlFor="expenseId">Posted expense</label>
-          <select
-            id="expenseId"
-            {...register('expenseId', {
-              required: 'Expense is required.',
-              onChange: (event) => setCreateExpenseId(event.target.value),
-            })}
-            aria-invalid={errors.expenseId !== undefined}
-            disabled={isEdit}
-          >
-            <option value="">Select a posted expense</option>
-            {postedExpenses.data?.items
-              .filter((expense) => expense.reversalOfExpenseId === null)
-              .map((expense) => (
+        <Card className="mb-4">
+          <CardHeader
+            title="Ödeme Bilgileri"
+            description="Ödemenin bağlı olduğu gideri, hesabı ve tarihi seçin."
+          />
+          <CardBody className="grid gap-4 sm:grid-cols-2">
+            <Select
+              label="Gider"
+              hint="En fazla 200 kesinleşmiş gider listelenir. Gider detayından başlatılan ödemeler doğrudan yüklenir."
+              error={errors.expenseId?.message}
+              disabled={isEdit}
+              {...register('expenseId', {
+                required: 'Gider zorunludur.',
+                onChange: (event) => setSelectedExpenseId(event.target.value as string),
+              })}
+            >
+              <option value="">Kesinleşmiş gider seçin</option>
+              {expenseOptions.map((expense) => (
                 <option key={expense.id} value={expense.id}>
-                  {expense.expenseNumber} · {expense.supplierDisplayName} ·{' '}
+                  {expense.expenseNumber} · {expense.supplierDisplayName ?? 'Tedarikçi'} ·{' '}
                   {formatTry(expense.amount)}
                 </option>
               ))}
-          </select>
-          {errors.expenseId && (
-            <span className="field-error" role="alert">
-              {errors.expenseId.message}
-            </span>
-          )}
-        </div>
+            </Select>
+            <Select
+              label="Finansal Hesap"
+              error={errors.financialAccountId?.message}
+              {...register('financialAccountId', { required: 'Finansal hesap zorunludur.' })}
+            >
+              <option value="">Aktif hesap seçin</option>
+              {activeAccounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.code} · {account.name} ({FINANCIAL_ACCOUNT_TYPE_LABELS[account.type]})
+                </option>
+              ))}
+            </Select>
+            <Input
+              type="date"
+              label="Ödeme Tarihi"
+              error={errors.paymentDate?.message}
+              {...register('paymentDate', { required: 'Ödeme tarihi zorunludur.' })}
+            />
+          </CardBody>
+        </Card>
 
         {selectedExpense !== undefined && (
-          <p className="muted">
-            Supplier: {selectedExpense.supplierDisplayName ?? selectedExpense.supplierPartyId}
-          </p>
-        )}
-
-        {settlement.isSuccess && (
-          <p className="settlement-hint" role="status">
-            Remaining on this expense: {formatTry(settlement.data.remainingAmount)} (posted payments{' '}
-            {formatTry(settlement.data.postedPaymentAmount)} of{' '}
-            {formatTry(settlement.data.expenseAmount)})
-          </p>
-        )}
-
-        <div className="record-form__field">
-          <label htmlFor="financialAccountId">Financial account</label>
-          <select
-            id="financialAccountId"
-            {...register('financialAccountId', { required: 'Financial account is required.' })}
-            aria-invalid={errors.financialAccountId !== undefined}
-          >
-            <option value="">Select an account</option>
-            {activeAccounts.map((account) => (
-              <option key={account.id} value={account.id}>
-                {account.code} · {account.name} ({account.type})
-              </option>
-            ))}
-          </select>
-          {errors.financialAccountId && (
-            <span className="field-error" role="alert">
-              {errors.financialAccountId.message}
-            </span>
-          )}
-        </div>
-
-        <div className="record-form__row">
-          <div className="record-form__field">
-            <label htmlFor="paymentDate">Payment date</label>
-            <input
-              id="paymentDate"
-              type="date"
-              {...register('paymentDate', { required: 'Payment date is required.' })}
-              aria-invalid={errors.paymentDate !== undefined}
+          <Card className="mb-4">
+            <CardHeader
+              title="Gider ve Tedarikçi Özeti"
+              description="Tutarlar sunucunun güncel settlement-summary yanıtından gelir."
             />
-            {errors.paymentDate && (
-              <span className="field-error" role="alert">
-                {errors.paymentDate.message}
-              </span>
-            )}
-          </div>
+            <CardBody>
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Tedarikçi</dt>
+                  <dd className="mt-1 text-sm">
+                    {selectedExpense.supplierDisplayName ?? selectedExpense.supplierPartyId}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Gider Tutarı</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums">
+                    {settlement.data === undefined ? '—' : formatTry(settlement.data.expenseAmount)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Ödenen Tutar</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums">
+                    {settlement.data === undefined
+                      ? '—'
+                      : formatTry(settlement.data.postedPaymentAmount)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Kalan Borç</dt>
+                  <dd className="mt-1 font-mono text-base font-semibold tabular-nums">
+                    {settlement.data === undefined
+                      ? '—'
+                      : formatTry(settlement.data.remainingAmount)}
+                  </dd>
+                </div>
+              </dl>
+            </CardBody>
+          </Card>
+        )}
 
-          <div className="record-form__field">
-            <label htmlFor="amount">Amount (TRY)</label>
-            <input
-              id="amount"
+        <Card>
+          <CardHeader title="Tutar ve Açıklama" />
+          <CardBody className="grid gap-4 sm:grid-cols-2">
+            <Input
+              label="Tutar"
               inputMode="decimal"
               autoComplete="off"
               placeholder="40000.00"
-              {...register('amount', { validate: validateAmountInput })}
-              aria-invalid={errors.amount !== undefined}
+              error={errors.amount?.message}
+              {...register('amount', { validate: validatePaymentAmount })}
             />
-            {errors.amount && (
-              <span className="field-error" role="alert">
-                {errors.amount.message}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="record-form__field">
-          <label htmlFor="description">Description</label>
-          <textarea
-            id="description"
-            rows={3}
-            {...register('description', {
-              maxLength: { value: 500, message: 'Description must be at most 500 characters.' },
-            })}
-          />
-        </div>
-
-        <div className="record-form__actions">
-          <button type="submit" disabled={isSubmitting || save.isPending}>
-            {save.isPending ? 'Saving…' : 'Save payment'}
-          </button>
-          <button type="button" onClick={() => navigate('/payments')} disabled={save.isPending}>
-            Cancel
-          </button>
-        </div>
+            <Input label="Para Birimi" value="TRY" readOnly aria-readonly="true" />
+            <Textarea
+              label="Açıklama"
+              className="sm:col-span-2"
+              rows={3}
+              error={errors.description?.message}
+              {...register('description', {
+                maxLength: { value: 500, message: 'Açıklama en fazla 500 karakter olabilir.' },
+              })}
+            />
+          </CardBody>
+          <CardFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button
+              variant="outline"
+              onClick={() => navigate(isEdit ? `/payments/${id}` : '/payments')}
+              disabled={save.isPending}
+            >
+              İptal
+            </Button>
+            <Button type="submit" variant="primary" disabled={isSubmitting || save.isPending}>
+              {save.isPending ? 'Kaydediliyor…' : 'Kaydet'}
+            </Button>
+          </CardFooter>
+        </Card>
       </form>
     </section>
   );

@@ -17,9 +17,9 @@ describe('toExpenseActionMessage', () => {
     );
   });
 
-  it('keeps other conflict details from the backend', () => {
+  it('maps already-reversed conflicts through the shared Turkish mapper', () => {
     expect(toExpenseActionMessage(new ApiError(409, 'Expense is already reversed.'))).toBe(
-      'Expense is already reversed.',
+      'Bu kayıt zaten ters çevrilmiş.',
     );
   });
 });

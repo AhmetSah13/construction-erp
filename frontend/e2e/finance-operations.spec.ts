@@ -111,19 +111,33 @@ test.describe('finance operations', () => {
     );
 
     await page.getByRole('link', { name: 'Ödeme Kaydet' }).click();
-    await expect(page.getByLabel('Posted expense')).not.toHaveValue('');
+    await expect(page.getByLabel('Gider')).not.toHaveValue('');
     await page
-      .getByLabel('Financial account')
-      .selectOption({ label: `${accountCode} · ${accountName} Güncel (Bank)` });
-    await page.getByLabel('Payment date').fill('2026-07-30');
-    await page.getByLabel('Amount (TRY)').fill('40000');
-    await page.getByLabel('Description').fill(`E2E partial ${suffix}`);
-    await page.getByRole('button', { name: 'Save payment' }).click();
+      .getByLabel('Finansal Hesap')
+      .selectOption({ label: `${accountCode} · ${accountName} Güncel (Banka)` });
+    await page.getByLabel('Ödeme Tarihi').fill('2026-07-30');
+    await page.getByLabel('Tutar').fill('40000');
+    await page.getByLabel('Açıklama').fill(`E2E partial ${suffix}`);
+    await page.getByRole('button', { name: 'Kaydet' }).click();
 
-    await expect(page.getByRole('button', { name: 'Post' })).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: 'Post' }).click();
-    await page.getByRole('button', { name: 'Yes, post' }).click();
+    await expect(page.getByRole('button', { name: 'Kesinleştir' })).toBeVisible({
+      timeout: 15_000,
+    });
+    const paymentNumber = (await main.getByRole('heading', { level: 2 }).innerText()).trim();
+    await page.getByRole('button', { name: 'Kesinleştir' }).click();
+    await page.getByRole('button', { name: 'Ödemeyi Kesinleştir' }).click();
     await expect(page.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
+
+    await page
+      .getByRole('navigation', { name: 'Ana menü' })
+      .getByRole('link', { name: 'Tedarikçi Ödemeleri' })
+      .click();
+    await expect(
+      main.getByRole('heading', { level: 2, name: 'Tedarikçi Ödemeleri' }),
+    ).toBeVisible();
+    await page.getByLabel('Ara').fill(paymentNumber);
+    await expect(main.getByRole('link', { name: paymentNumber })).toBeVisible();
+    await expect(main.getByText('Kesinleşti', { exact: true }).last()).toBeVisible();
 
     await page
       .getByRole('navigation', { name: 'Ana menü' })
@@ -156,16 +170,19 @@ test.describe('finance operations', () => {
     await expect(main.getByRole('link', { name: /PAY-/ })).toBeVisible();
 
     await page.getByRole('button', { name: 'Ters Çevir' }).click();
-    await page.getByRole('alertdialog').getByRole('button', { name: 'Ters Çevir' }).click();
+    const expenseReverseDialog = page.getByRole('alertdialog');
+    await expenseReverseDialog.getByRole('button', { name: 'Ters Çevir' }).click();
     await expect(
-      main.getByText(
+      expenseReverseDialog.getByText(
         'Bu gider için kesinleşmiş ödeme bulunduğundan gider ters çevrilemez. Önce ilgili ödemeleri ters çevirin.',
       ),
     ).toBeVisible();
+    await expenseReverseDialog.getByRole('button', { name: 'İptal' }).click();
+    await expect(expenseReverseDialog).toBeHidden();
 
     await page.getByRole('link', { name: /PAY-/ }).click();
-    await page.getByRole('button', { name: 'Reverse' }).click();
-    await page.getByRole('button', { name: 'Yes, reverse' }).click();
+    await page.getByRole('button', { name: 'Ters Çevir' }).click();
+    await page.getByRole('button', { name: 'Ödemeyi Ters Çevir' }).click();
     await expect(page.getByText('Ters Çevrildi', { exact: true }).first()).toBeVisible();
 
     await page.getByRole('link', { name: expenseNumber }).click();

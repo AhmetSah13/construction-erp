@@ -2,21 +2,27 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
-import { toMessage } from '../api/errorMessage';
-import ConfirmAction from '../components/ConfirmAction';
-import { ErrorState, LoadingState } from '../components/StateMessage';
+import { Badge, StatusBadge } from '../ui/Badge';
+import Button, { ButtonLink } from '../ui/Button';
+import { Card, CardBody, CardHeader } from '../ui/Card';
+import ConfirmDialog from '../ui/ConfirmDialog';
+import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageHeader from '../ui/PageHeader';
+import { toFinanceErrorMessage } from './financeErrorMessage';
 import { formatTry } from './money';
 import {
   getSupplierPayment,
-  PAYMENT_STATUS_LABELS,
   postSupplierPayment,
   reverseSupplierPayment,
 } from './supplierPaymentsApi';
 
+type ConfirmKind = 'post' | 'reverse' | null;
+
 export default function SupplierPaymentDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmKind, setConfirmKind] = useState<ConfirmKind>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
 
   const payment = useQuery({
     queryKey: ['payment', id],
@@ -24,125 +30,230 @@ export default function SupplierPaymentDetailPage() {
     enabled: id !== undefined,
   });
 
-  const refresh = async (expenseId?: string) => {
-    setActionError(null);
+  const refresh = async (expenseId: string, accountId: string) => {
+    setDialogError(null);
+    setConfirmKind(null);
     await queryClient.invalidateQueries({ queryKey: ['payment', id] });
     await queryClient.invalidateQueries({ queryKey: ['payments'] });
-
-    const relatedExpenseId = expenseId ?? payment.data?.expenseId;
-
-    if (relatedExpenseId !== undefined) {
-      await queryClient.invalidateQueries({
-        queryKey: ['expense-settlement', relatedExpenseId],
-      });
-      await queryClient.invalidateQueries({ queryKey: ['expense', relatedExpenseId] });
-    }
+    await queryClient.invalidateQueries({ queryKey: ['expense', expenseId] });
+    await queryClient.invalidateQueries({ queryKey: ['expense-settlement', expenseId] });
+    await queryClient.invalidateQueries({ queryKey: ['financial-account-summary', accountId] });
+    await queryClient.invalidateQueries({ queryKey: ['financial-account-movements', accountId] });
   };
 
   const post = useMutation({
     mutationFn: () => postSupplierPayment(id!),
-    onSuccess: (updated) => refresh(updated.expenseId),
-    onError: (error: unknown) => setActionError(toMessage(error)),
+    onSuccess: (updated) => refresh(updated.expenseId, updated.financialAccountId),
+    onError: (error: unknown) => setDialogError(toFinanceErrorMessage(error)),
   });
-
   const reverse = useMutation({
     mutationFn: () => reverseSupplierPayment(id!),
-    onSuccess: (updated) => refresh(updated.expenseId),
-    onError: (error: unknown) => setActionError(toMessage(error)),
+    onSuccess: (updated) => refresh(updated.expenseId, updated.financialAccountId),
+    onError: (error: unknown) => setDialogError(toFinanceErrorMessage(error)),
   });
 
-  if (payment.isPending) {
-    return <LoadingState label="Loading payment…" />;
-  }
-
-  if (payment.isError) {
-    return <ErrorState error={payment.error} />;
-  }
+  if (payment.isPending) return <LoadingBlock label="Ödeme yükleniyor…" rows={5} />;
+  if (payment.isError)
+    return (
+      <Alert tone="danger" title="Ödeme yüklenemedi">
+        {toFinanceErrorMessage(payment.error)}
+      </Alert>
+    );
 
   const data = payment.data;
   const canEdit = data.status === 'Draft';
   const canPost = data.status === 'Draft';
   const canReverse = data.status === 'Posted' && data.reversalOfPaymentId === null;
+  const pending = post.isPending || reverse.isPending;
+
+  function openConfirm(kind: Exclude<ConfirmKind, null>): void {
+    setDialogError(null);
+    setConfirmKind(kind);
+  }
+
+  function closeConfirm(): void {
+    if (!pending) {
+      setDialogError(null);
+      setConfirmKind(null);
+    }
+  }
 
   return (
     <section>
-      <header className="page-header">
-        <h2>
-          {data.paymentNumber}
-          <span className="badge">{PAYMENT_STATUS_LABELS[data.status]}</span>
-        </h2>
+      <PageHeader
+        title={data.paymentNumber}
+        description="Ödeme Detayı"
+        actions={
+          <>
+            {canEdit && (
+              <ButtonLink to={`/payments/${data.id}/edit`} variant="primary">
+                Ödemeyi Düzenle
+              </ButtonLink>
+            )}
+            {canPost && (
+              <Button variant="primary" onClick={() => openConfirm('post')}>
+                Kesinleştir
+              </Button>
+            )}
+            {canReverse && (
+              <Button variant="destructive" onClick={() => openConfirm('reverse')}>
+                Ters Çevir
+              </Button>
+            )}
+          </>
+        }
+      />
 
-        <div className="page-header__actions">
-          {canEdit && (
-            <Link className="button-link" to={`/payments/${data.id}/edit`}>
-              Edit
-            </Link>
-          )}
-          {canPost && (
-            <ConfirmAction
-              actionLabel="Post"
-              confirmQuestion={`Post ${data.paymentNumber}?`}
-              confirmLabel="Yes, post"
-              pendingLabel="Posting…"
-              pending={post.isPending}
-              onConfirm={() => post.mutate()}
-            />
-          )}
-          {canReverse && (
-            <ConfirmAction
-              actionLabel="Reverse"
-              confirmQuestion={`Reverse ${data.paymentNumber}?`}
-              confirmLabel="Yes, reverse"
-              pendingLabel="Reversing…"
-              pending={reverse.isPending}
-              onConfirm={() => reverse.mutate()}
-            />
-          )}
-        </div>
-      </header>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <StatusBadge status={data.status} />
+        {data.status === 'Draft' && (
+          <Badge tone="neutral">Taslak ödeme henüz borcu veya hesap hareketlerini etkilemez</Badge>
+        )}
+      </div>
 
-      {actionError !== null && (
-        <p className="state state--error" role="alert">
-          {actionError}
-        </p>
-      )}
+      <Card className="mb-4">
+        <CardHeader title="Ödeme Bilgileri" />
+        <CardBody>
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Ödeme Numarası</dt>
+              <dd className="mt-1 text-sm">{data.paymentNumber}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Durum</dt>
+              <dd className="mt-1">
+                <StatusBadge status={data.status} />
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Gider</dt>
+              <dd className="mt-1 text-sm">
+                <Link
+                  className="text-accent-700 hover:underline"
+                  to={`/expenses/${data.expenseId}`}
+                >
+                  {data.expenseNumber ?? data.expenseId}
+                </Link>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Tedarikçi</dt>
+              <dd className="mt-1 text-sm">
+                <Link
+                  className="text-accent-700 hover:underline"
+                  to={`/parties/${data.supplierPartyId}`}
+                >
+                  {data.supplierDisplayName ?? data.supplierPartyId}
+                </Link>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Finansal Hesap</dt>
+              <dd className="mt-1 text-sm">
+                <Link
+                  className="text-accent-700 hover:underline"
+                  to={`/financial-accounts/${data.financialAccountId}`}
+                >
+                  {data.financialAccountCode ?? data.financialAccountId}
+                </Link>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Ödeme Tarihi</dt>
+              <dd className="mt-1 text-sm">{data.paymentDate}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Tutar</dt>
+              <dd className="mt-1 font-mono text-sm tabular-nums">
+                {formatTry(data.amount)}{' '}
+                <span className="font-sans text-xs text-neutral-500">{data.currency}</span>
+              </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-xs font-medium text-neutral-500">Açıklama</dt>
+              <dd className="mt-1 text-sm">{data.description ?? '—'}</dd>
+            </div>
+            {data.postedAtUtc !== null && (
+              <div>
+                <dt className="text-xs font-medium text-neutral-500">Kesinleşme zamanı</dt>
+                <dd className="mt-1 text-sm">
+                  {new Date(data.postedAtUtc).toLocaleString('tr-TR')}
+                </dd>
+              </div>
+            )}
+            {data.reversedAtUtc !== null && (
+              <div>
+                <dt className="text-xs font-medium text-neutral-500">Ters çevirme zamanı</dt>
+                <dd className="mt-1 text-sm">
+                  {new Date(data.reversedAtUtc).toLocaleString('tr-TR')}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </CardBody>
+      </Card>
 
-      <dl className="detail-list">
-        <dt>Expense</dt>
-        <dd>
-          <Link to={`/expenses/${data.expenseId}`}>{data.expenseNumber ?? data.expenseId}</Link>
-        </dd>
+      <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="İlgili kayıtlar">
+        <Link className="text-accent-700 hover:underline" to={`/expenses/${data.expenseId}`}>
+          İlgili gidere git
+        </Link>
+        <Link className="text-accent-700 hover:underline" to={`/parties/${data.supplierPartyId}`}>
+          İlgili tedarikçiye git
+        </Link>
+        <Link
+          className="text-accent-700 hover:underline"
+          to={`/financial-accounts/${data.financialAccountId}`}
+        >
+          İlgili finansal hesaba git
+        </Link>
+        <Link className="text-accent-700 hover:underline" to="/payments">
+          Tedarikçi ödemelerine dön
+        </Link>
+      </nav>
 
-        <dt>Supplier</dt>
-        <dd>
-          <Link to={`/parties/${data.supplierPartyId}`}>
-            {data.supplierDisplayName ?? data.supplierPartyId}
-          </Link>
-        </dd>
-
-        <dt>Account</dt>
-        <dd>
-          <Link to={`/financial-accounts/${data.financialAccountId}`}>
-            {data.financialAccountCode ?? data.financialAccountId}
-          </Link>
-        </dd>
-
-        <dt>Date</dt>
-        <dd>{data.paymentDate}</dd>
-
-        <dt>Description</dt>
-        <dd>{data.description ?? '—'}</dd>
-
-        <dt>Amount</dt>
-        <dd>{formatTry(data.amount)}</dd>
-
-        <dt>Status</dt>
-        <dd>{PAYMENT_STATUS_LABELS[data.status]}</dd>
-      </dl>
-
-      <p>
-        <Link to="/payments">Back to supplier payments</Link>
-      </p>
+      <ConfirmDialog
+        open={confirmKind === 'post'}
+        title={`${data.paymentNumber} kesinleştirilsin mi?`}
+        description={
+          <p>
+            Bu ödeme kesinleştirilecek. Tedarikçi borcu azalacak ve seçilen finansal hesap üzerinde
+            çıkış hareketi oluşacaktır. Kesinleşen ödeme doğrudan düzenlenemez.
+          </p>
+        }
+        confirmLabel="Ödemeyi Kesinleştir"
+        pendingLabel="Kesinleştiriliyor…"
+        pending={post.isPending}
+        error={confirmKind === 'post' ? dialogError : null}
+        onCancel={closeConfirm}
+        onConfirm={() => {
+          if (!post.isPending) {
+            setDialogError(null);
+            post.mutate();
+          }
+        }}
+      />
+      <ConfirmDialog
+        open={confirmKind === 'reverse'}
+        title={`${data.paymentNumber} ters çevrilsin mi?`}
+        description={
+          <p>
+            Bu ödeme için eşit tutarda ters kayıt oluşturulacak. Tedarikçi borcu yeniden artacak ve
+            finansal geçmiş korunacaktır.
+          </p>
+        }
+        confirmLabel="Ödemeyi Ters Çevir"
+        pendingLabel="Ters çevriliyor…"
+        pending={reverse.isPending}
+        tone="destructive"
+        error={confirmKind === 'reverse' ? dialogError : null}
+        onCancel={closeConfirm}
+        onConfirm={() => {
+          if (!reverse.isPending) {
+            setDialogError(null);
+            reverse.mutate();
+          }
+        }}
+      />
     </section>
   );
 }

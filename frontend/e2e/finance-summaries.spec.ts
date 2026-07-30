@@ -86,16 +86,18 @@ test.describe('finance summaries', () => {
     await expect(page.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
 
     await page.getByRole('link', { name: 'Ödeme Kaydet' }).click();
-    await expect(page.getByLabel('Posted expense')).not.toHaveValue('');
+    await expect(page.getByLabel('Gider')).not.toHaveValue('');
     await page
-      .getByLabel('Financial account')
-      .selectOption({ label: `${accountCode} · Cash ${suffix} (Cash)` });
-    await page.getByLabel('Payment date').fill('2026-07-30');
-    await page.getByLabel('Amount (TRY)').fill('40000');
-    await page.getByRole('button', { name: 'Save payment' }).click();
-    await expect(page.getByRole('button', { name: 'Post' })).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: 'Post' }).click();
-    await page.getByRole('button', { name: 'Yes, post' }).click();
+      .getByLabel('Finansal Hesap')
+      .selectOption({ label: `${accountCode} · Cash ${suffix} (Kasa)` });
+    await page.getByLabel('Ödeme Tarihi').fill('2026-07-30');
+    await page.getByLabel('Tutar').fill('40000');
+    await page.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(page.getByRole('button', { name: 'Kesinleştir' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole('button', { name: 'Kesinleştir' }).click();
+    await page.getByRole('button', { name: 'Ödemeyi Kesinleştir' }).click();
     await expect(page.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
 
     await page.getByRole('link', { name: supplierName }).click();
