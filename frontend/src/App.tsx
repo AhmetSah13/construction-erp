@@ -5,6 +5,15 @@ import AppLayout from './app/AppLayout';
 import DashboardPage from './app/DashboardPage';
 import LoginPage from './auth/LoginPage';
 import { fetchCurrentUser, type AuthenticatedUser } from './auth/authApi';
+import ExpenseDetailPage from './finance/ExpenseDetailPage';
+import ExpenseFormPage from './finance/ExpenseFormPage';
+import ExpensesListPage from './finance/ExpensesListPage';
+import FinancialAccountDetailPage from './finance/FinancialAccountDetailPage';
+import FinancialAccountFormPage from './finance/FinancialAccountFormPage';
+import FinancialAccountsListPage from './finance/FinancialAccountsListPage';
+import SupplierPaymentDetailPage from './finance/SupplierPaymentDetailPage';
+import SupplierPaymentFormPage from './finance/SupplierPaymentFormPage';
+import SupplierPaymentsListPage from './finance/SupplierPaymentsListPage';
 import PartiesListPage from './parties/PartiesListPage';
 import PartyDetailPage from './parties/PartyDetailPage';
 import PartyFormPage from './parties/PartyFormPage';
@@ -84,6 +93,21 @@ export default function App() {
         <Route path="parties/new" element={<PartyFormPage />} />
         <Route path="parties/:id" element={<PartyDetailPage />} />
         <Route path="parties/:id/edit" element={<PartyFormPage />} />
+
+        <Route path="financial-accounts" element={<FinancialAccountsListPage />} />
+        <Route path="financial-accounts/new" element={<FinancialAccountFormPage />} />
+        <Route path="financial-accounts/:id" element={<FinancialAccountDetailPage />} />
+        <Route path="financial-accounts/:id/edit" element={<FinancialAccountFormPage />} />
+
+        <Route path="expenses" element={<ExpensesListPage />} />
+        <Route path="expenses/new" element={<ExpenseFormPage />} />
+        <Route path="expenses/:id" element={<ExpenseDetailPage />} />
+        <Route path="expenses/:id/edit" element={<ExpenseFormPage />} />
+
+        <Route path="payments" element={<SupplierPaymentsListPage />} />
+        <Route path="payments/new" element={<SupplierPaymentFormPage />} />
+        <Route path="payments/:id" element={<SupplierPaymentDetailPage />} />
+        <Route path="payments/:id/edit" element={<SupplierPaymentFormPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

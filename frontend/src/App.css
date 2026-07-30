@@ -334,3 +334,30 @@ button:disabled {
 .detail-list dd {
   margin: 0;
 }
+
+.settlement-panel,
+.related-payments {
+  margin: 1.5rem 0;
+}
+
+.settlement-panel h3,
+.related-payments h3 {
+  font-size: 1.05rem;
+  margin: 0 0 0.75rem;
+}
+
+.settlement-hint {
+  background: color-mix(in srgb, currentcolor 6%, transparent);
+  border-radius: 0.25rem;
+  margin: 0;
+  padding: 0.75rem 1rem;
+}
+
+.app-nav__section {
+  align-self: center;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  margin-left: 0.5rem;
+  opacity: 0.65;
+  text-transform: uppercase;
+}

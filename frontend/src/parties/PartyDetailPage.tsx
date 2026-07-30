@@ -65,11 +65,7 @@ export default function PartyDetailPage() {
               />
             </>
           ) : (
-            <button
-              type="button"
-              onClick={() => restore.mutate()}
-              disabled={restore.isPending}
-            >
+            <button type="button" onClick={() => restore.mutate()} disabled={restore.isPending}>
               {restore.isPending ? 'Restoring…' : 'Restore'}
             </button>
           )}
