@@ -1,0 +1,84 @@
+using ConstructionERP.Domain.Finance;
+using ConstructionERP.Domain.Parties;
+using ConstructionERP.Domain.Projects;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace ConstructionERP.Infrastructure.Persistence.Configurations;
+
+internal sealed class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
+{
+    public void Configure(EntityTypeBuilder<Expense> builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        builder.ToTable(
+            "Expenses",
+            table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_Expenses_Amount_Positive",
+                    $@"""Amount"" > 0");
+            });
+
+        builder.HasKey(expense => expense.Id);
+        builder.Property(expense => expense.Id).ValueGeneratedNever();
+
+        builder.Property(expense => expense.ExpenseNumber)
+            .IsRequired()
+            .HasMaxLength(Expense.ExpenseNumberMaxLength);
+
+        builder.Property(expense => expense.Description)
+            .IsRequired()
+            .HasMaxLength(Expense.DescriptionMaxLength);
+
+        builder.Property(expense => expense.Amount)
+            .IsRequired()
+            .HasPrecision(Money.AmountPrecision, Money.AmountScale);
+
+        builder.Property(expense => expense.Currency)
+            .IsRequired()
+            .HasMaxLength(Expense.CurrencyMaxLength);
+
+        builder.Property(expense => expense.Status)
+            .IsRequired()
+            .HasConversion<string>()
+            .HasMaxLength(32);
+
+        builder.Property(expense => expense.ExpenseDate).IsRequired();
+        builder.Property(expense => expense.CreatedAtUtc).IsRequired();
+        builder.Property(expense => expense.UpdatedAtUtc).IsRequired();
+
+        builder.HasIndex(expense => expense.ExpenseNumber)
+            .IsUnique()
+            .HasDatabaseName("IX_Expenses_ExpenseNumber");
+
+        builder.HasIndex(expense => new { expense.Status, expense.ExpenseDate })
+            .HasDatabaseName("IX_Expenses_Status_ExpenseDate");
+
+        builder.HasIndex(expense => expense.SupplierPartyId)
+            .HasDatabaseName("IX_Expenses_SupplierPartyId");
+
+        builder.HasIndex(expense => expense.ProjectId)
+            .HasDatabaseName("IX_Expenses_ProjectId");
+
+        builder.HasIndex(expense => expense.ReversalOfExpenseId)
+            .HasDatabaseName("IX_Expenses_ReversalOfExpenseId");
+
+        builder.HasOne<Party>()
+            .WithMany()
+            .HasForeignKey(expense => expense.SupplierPartyId)
+            .OnDelete(DeleteBehavior.Restrict)
+            .IsRequired();
+
+        builder.HasOne<Project>()
+            .WithMany()
+            .HasForeignKey(expense => expense.ProjectId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Expense>()
+            .WithMany()
+            .HasForeignKey(expense => expense.ReversalOfExpenseId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

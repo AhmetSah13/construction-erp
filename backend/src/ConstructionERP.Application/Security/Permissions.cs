@@ -30,6 +30,18 @@ public static class Permissions
         public const string Restore = "Parties.Restore";
     }
 
+    public static class Finance
+    {
+        public static class Expenses
+        {
+            public const string Read = "Finance.Expenses.Read";
+            public const string Create = "Finance.Expenses.Create";
+            public const string Update = "Finance.Expenses.Update";
+            public const string Post = "Finance.Expenses.Post";
+            public const string Reverse = "Finance.Expenses.Reverse";
+        }
+    }
+
     /// <summary>Every permission that must have a registered policy.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -43,5 +55,10 @@ public static class Permissions
         Parties.Update,
         Parties.Archive,
         Parties.Restore,
+        Finance.Expenses.Read,
+        Finance.Expenses.Create,
+        Finance.Expenses.Update,
+        Finance.Expenses.Post,
+        Finance.Expenses.Reverse,
     ];
 }

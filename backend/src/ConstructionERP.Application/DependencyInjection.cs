@@ -1,3 +1,4 @@
+using ConstructionERP.Application.Finance;
 using ConstructionERP.Application.Parties;
 using ConstructionERP.Application.Projects;
 using FluentValidation;
@@ -27,6 +28,7 @@ public static class DependencyInjection
 
         services.AddScoped<ProjectService>();
         services.AddScoped<PartyService>();
+        services.AddScoped<ExpenseService>();
 
         return services;
     }
