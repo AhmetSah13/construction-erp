@@ -31,10 +31,13 @@ public sealed class FinancialMovement
         Guid? projectId,
         Guid? financialAccountId,
         Guid? paymentId,
+        Guid? customerReceivableId,
+        Guid? customerCollectionId,
+        FinancialPositionType positionType,
         FinancialMovementKind kind,
         decimal signedAmount,
         string currency,
-        Guid expenseId,
+        Guid? expenseId,
         string description,
         DateOnly valueDate,
         DateTime recordedAtUtc)
@@ -60,6 +63,9 @@ public sealed class FinancialMovement
         ProjectId = projectId;
         FinancialAccountId = financialAccountId;
         PaymentId = paymentId;
+        CustomerReceivableId = customerReceivableId;
+        CustomerCollectionId = customerCollectionId;
+        PositionType = positionType;
         Kind = kind;
         SignedAmount = signedAmount;
         Currency = Currencies.Normalize(currency);
@@ -81,6 +87,14 @@ public sealed class FinancialMovement
     /// <summary>The payment document that caused this movement, when applicable.</summary>
     public Guid? PaymentId { get; private set; }
 
+    /// <summary>The customer receivable document related to this movement.</summary>
+    public Guid? CustomerReceivableId { get; private set; }
+
+    /// <summary>The customer collection document that caused this movement.</summary>
+    public Guid? CustomerCollectionId { get; private set; }
+
+    public FinancialPositionType PositionType { get; private set; }
+
     public FinancialMovementKind Kind { get; private set; }
 
     /// <summary>
@@ -91,7 +105,7 @@ public sealed class FinancialMovement
     public string Currency { get; private set; }
 
     /// <summary>The expense document this movement relates to.</summary>
-    public Guid ExpenseId { get; private set; }
+    public Guid? ExpenseId { get; private set; }
 
     public string Description { get; private set; }
 
@@ -115,6 +129,9 @@ public sealed class FinancialMovement
             expense.ProjectId,
             financialAccountId: null,
             paymentId: null,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            FinancialPositionType.Payable,
             FinancialMovementKind.SupplierExpenseLiability,
             expense.Amount,
             expense.Currency,
@@ -150,6 +167,9 @@ public sealed class FinancialMovement
             original.ProjectId,
             financialAccountId: null,
             paymentId: null,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            FinancialPositionType.Payable,
             FinancialMovementKind.SupplierExpenseLiabilityReversal,
             -original.Amount,
             original.Currency,
@@ -188,6 +208,9 @@ public sealed class FinancialMovement
             expense.ProjectId,
             payment.FinancialAccountId,
             payment.Id,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            FinancialPositionType.Payable,
             FinancialMovementKind.SupplierPaymentSettlement,
             -payment.Amount,
             payment.Currency,
@@ -225,6 +248,9 @@ public sealed class FinancialMovement
             expense.ProjectId,
             original.FinancialAccountId,
             reversal.Id,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            FinancialPositionType.Payable,
             FinancialMovementKind.SupplierPaymentSettlementReversal,
             original.Amount,
             original.Currency,
@@ -232,5 +258,61 @@ public sealed class FinancialMovement
             reversal.Description ?? $"Reversal of {original.PaymentNumber}",
             reversal.PaymentDate,
             recordedAtUtc);
+    }
+
+    public static FinancialMovement ForPostedReceivable(
+        CustomerReceivable receivable, DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(receivable);
+        if (receivable.Status != ReceivableStatus.Posted)
+            throw new DomainRuleViolationException("Only a posted receivable can produce a movement.");
+        return new FinancialMovement(Guid.CreateVersion7(), receivable.CustomerPartyId,
+            receivable.ProjectId, null, null, receivable.Id, null,
+            FinancialPositionType.Receivable, FinancialMovementKind.CustomerReceivable,
+            receivable.Amount, receivable.Currency, null, receivable.Description,
+            receivable.ReceivableDate, recordedAtUtc);
+    }
+
+    public static FinancialMovement ForReversedReceivable(
+        CustomerReceivable original, CustomerReceivable reversal, DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(original); ArgumentNullException.ThrowIfNull(reversal);
+        if (original.Status != ReceivableStatus.Reversed || reversal.ReversalOfReceivableId != original.Id)
+            throw new DomainRuleViolationException("The receivable reversal is not valid.");
+        return new FinancialMovement(Guid.CreateVersion7(), original.CustomerPartyId,
+            original.ProjectId, null, null, reversal.Id, null,
+            FinancialPositionType.Receivable, FinancialMovementKind.CustomerReceivableReversal,
+            -original.Amount, original.Currency, null, reversal.Description,
+            reversal.ReceivableDate, recordedAtUtc);
+    }
+
+    public static FinancialMovement ForPostedCollection(
+        CustomerCollection collection, CustomerReceivable receivable, DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(collection); ArgumentNullException.ThrowIfNull(receivable);
+        if (collection.Status != CollectionStatus.Posted || collection.CustomerReceivableId != receivable.Id)
+            throw new DomainRuleViolationException("Only a posted collection for the receivable can produce a movement.");
+        return new FinancialMovement(Guid.CreateVersion7(), collection.CustomerPartyId,
+            receivable.ProjectId, collection.FinancialAccountId, null, receivable.Id, collection.Id,
+            FinancialPositionType.Receivable, FinancialMovementKind.CustomerCollectionSettlement,
+            -collection.Amount, collection.Currency, null,
+            collection.Description ?? $"Collection {collection.CollectionNumber} for {receivable.ReceivableNumber}",
+            collection.CollectionDate, recordedAtUtc);
+    }
+
+    public static FinancialMovement ForReversedCollection(
+        CustomerCollection original, CustomerCollection reversal, CustomerReceivable receivable,
+        DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(original); ArgumentNullException.ThrowIfNull(reversal);
+        ArgumentNullException.ThrowIfNull(receivable);
+        if (original.Status != CollectionStatus.Reversed || reversal.ReversalOfCollectionId != original.Id)
+            throw new DomainRuleViolationException("The collection reversal is not valid.");
+        return new FinancialMovement(Guid.CreateVersion7(), original.CustomerPartyId,
+            receivable.ProjectId, original.FinancialAccountId, null, receivable.Id, reversal.Id,
+            FinancialPositionType.Receivable, FinancialMovementKind.CustomerCollectionSettlementReversal,
+            original.Amount, original.Currency, null,
+            reversal.Description ?? $"Reversal of {original.CollectionNumber}",
+            reversal.CollectionDate, recordedAtUtc);
     }
 }

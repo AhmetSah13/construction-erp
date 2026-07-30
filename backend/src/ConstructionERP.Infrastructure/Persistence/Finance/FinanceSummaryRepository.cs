@@ -30,7 +30,8 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
         var currency = Currencies.Try;
 
         var partyMovements = dbContext.FinancialMovements.AsNoTracking()
-            .Where(movement => movement.PartyId == partyId);
+            .Where(movement => movement.PartyId == partyId
+                && movement.PositionType == FinancialPositionType.Payable);
 
         if (query.ProjectId is { } projectId)
         {
@@ -188,7 +189,8 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
         }
 
         var movements = dbContext.FinancialMovements.AsNoTracking()
-            .Where(movement => movement.ProjectId == projectId);
+            .Where(movement => movement.ProjectId == projectId
+                && movement.PositionType == FinancialPositionType.Payable);
 
         if (query.FromDate is { } fromDate)
         {
@@ -305,6 +307,12 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             .GroupBy(_ => 1)
             .Select(group => new
             {
+                TotalInflow = group
+                    .Where(movement => movement.Kind == FinancialMovementKind.CustomerCollectionSettlement)
+                    .Sum(movement => -movement.SignedAmount),
+                TotalReversedInflow = group
+                    .Where(movement => movement.Kind == FinancialMovementKind.CustomerCollectionSettlementReversal)
+                    .Sum(movement => movement.SignedAmount),
                 TotalOutflow = group
                     .Where(movement => movement.Kind == FinancialMovementKind.SupplierPaymentSettlement)
                     .Sum(movement => -movement.SignedAmount),
@@ -312,7 +320,12 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                     .Where(movement =>
                         movement.Kind == FinancialMovementKind.SupplierPaymentSettlementReversal)
                     .Sum(movement => movement.SignedAmount),
-                NetMovementAmount = group.Sum(movement => movement.SignedAmount),
+                NetMovementAmount = group.Sum(movement =>
+                    movement.Kind == FinancialMovementKind.CustomerCollectionSettlement
+                        ? -movement.SignedAmount
+                        : movement.Kind == FinancialMovementKind.CustomerCollectionSettlementReversal
+                            ? -movement.SignedAmount
+                            : movement.SignedAmount),
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -321,6 +334,8 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             account.Code,
             account.Name,
             account.Currency,
+            totals?.TotalInflow ?? 0m,
+            totals?.TotalReversedInflow ?? 0m,
             totals?.TotalOutflow ?? 0m,
             totals?.TotalReversedOutflow ?? 0m,
             totals?.NetMovementAmount ?? 0m);
@@ -362,10 +377,17 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
         var rows = await (
             from movement in movements
             join expense in dbContext.Expenses.AsNoTracking()
-                on movement.ExpenseId equals expense.Id
+                on movement.ExpenseId equals expense.Id into expenses
+            from expense in expenses.DefaultIfEmpty()
             join payment in dbContext.SupplierPayments.AsNoTracking()
                 on movement.PaymentId equals payment.Id into payments
             from payment in payments.DefaultIfEmpty()
+            join receivable in dbContext.CustomerReceivables.AsNoTracking()
+                on movement.CustomerReceivableId equals receivable.Id into receivables
+            from receivable in receivables.DefaultIfEmpty()
+            join collection in dbContext.CustomerCollections.AsNoTracking()
+                on movement.CustomerCollectionId equals collection.Id into collections
+            from collection in collections.DefaultIfEmpty()
             join party in dbContext.Parties.AsNoTracking()
                 on movement.PartyId equals party.Id
             orderby movement.ValueDate descending, movement.RecordedAtUtc descending, movement.Id descending
@@ -373,13 +395,23 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                 movement.Id,
                 movement.ValueDate,
                 movement.Kind,
-                payment != null ? payment.PaymentNumber : expense.ExpenseNumber,
+                collection != null ? collection.CollectionNumber
+                    : payment != null ? payment.PaymentNumber
+                    : receivable != null ? receivable.ReceivableNumber
+                    : expense != null ? expense.ExpenseNumber : string.Empty,
                 movement.Description,
                 movement.PartyId,
                 party.DisplayName,
                 movement.ExpenseId,
-                expense.ExpenseNumber,
+                expense != null ? expense.ExpenseNumber : null,
+                movement.PaymentId,
+                movement.CustomerReceivableId,
+                movement.CustomerCollectionId,
                 movement.SignedAmount,
+                movement.Kind == FinancialMovementKind.CustomerCollectionSettlement
+                    ? -movement.SignedAmount : 0m,
+                movement.Kind == FinancialMovementKind.CustomerCollectionSettlementReversal
+                    ? movement.SignedAmount : 0m,
                 movement.Kind == FinancialMovementKind.SupplierPaymentSettlement
                     ? -movement.SignedAmount
                     : 0m,
@@ -400,6 +432,99 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                 pagination.Page,
                 pagination.PageSize,
                 totalCount));
+    }
+
+    public async Task<ReceivableStatementResponse?> GetReceivableStatementAsync(
+        Guid partyId, ReceivableStatementQuery query, CancellationToken cancellationToken = default)
+    {
+        var party = await dbContext.Parties.AsNoTracking().Where(x => x.Id == partyId)
+            .Select(x => new { x.Id, x.DisplayName }).FirstOrDefaultAsync(cancellationToken);
+        if (party is null) return null;
+        var pagination = Pagination.From(query.Page, query.PageSize);
+        var all = dbContext.FinancialMovements.AsNoTracking()
+            .Where(x => x.PartyId == partyId && x.PositionType == FinancialPositionType.Receivable);
+        if (query.ProjectId is { } projectId) all = all.Where(x => x.ProjectId == projectId);
+        var opening = query.FromDate is { } from
+            ? await all.Where(x => x.ValueDate < from).SumAsync(x => (decimal?)x.SignedAmount, cancellationToken) ?? 0m
+            : 0m;
+        var period = all;
+        if (query.FromDate is { } periodFrom) period = period.Where(x => x.ValueDate >= periodFrom);
+        if (query.ToDate is { } periodTo) period = period.Where(x => x.ValueDate <= periodTo);
+        var totals = await period.GroupBy(_ => 1).Select(g => new
+        {
+            ReceivableIncrease = g
+                .Where(x => x.Kind == FinancialMovementKind.CustomerReceivable
+                    || x.Kind == FinancialMovementKind.CustomerReceivableReversal)
+                .Sum(x => x.SignedAmount),
+            Collections = g
+                .Where(x => x.Kind == FinancialMovementKind.CustomerCollectionSettlement)
+                .Sum(x => -x.SignedAmount)
+                - g.Where(x => x.Kind == FinancialMovementKind.CustomerCollectionSettlementReversal)
+                    .Sum(x => x.SignedAmount),
+            Net = g.Sum(x => x.SignedAmount), Count = g.Count(),
+        }).FirstOrDefaultAsync(cancellationToken);
+        var ordered = period.OrderBy(x => x.ValueDate).ThenBy(x => x.RecordedAtUtc).ThenBy(x => x.Id);
+        var pageOpening = opening;
+        if (pagination.Skip > 0) pageOpening += await ordered.Take(pagination.Skip)
+            .SumAsync(x => (decimal?)x.SignedAmount, cancellationToken) ?? 0m;
+        var ids = await ordered.Skip(pagination.Skip).Take(pagination.PageSize).Select(x => x.Id).ToListAsync(cancellationToken);
+        var raw = await (from movement in dbContext.FinancialMovements.AsNoTracking()
+            where ids.Contains(movement.Id)
+            join receivable in dbContext.CustomerReceivables.AsNoTracking()
+                on movement.CustomerReceivableId equals receivable.Id into receivables
+            from receivable in receivables.DefaultIfEmpty()
+            join collection in dbContext.CustomerCollections.AsNoTracking()
+                on movement.CustomerCollectionId equals collection.Id into collections
+            from collection in collections.DefaultIfEmpty()
+            join project in dbContext.Projects.AsNoTracking()
+                on movement.ProjectId equals project.Id into projects
+            from project in projects.DefaultIfEmpty()
+            select new { movement.Id, movement.ValueDate, movement.RecordedAtUtc, movement.Kind,
+                movement.SignedAmount, movement.Description, movement.ProjectId,
+                ProjectCode = project != null ? project.Code : null,
+                ProjectName = project != null ? project.Name : null,
+                ReceivableNumber = receivable != null ? receivable.ReceivableNumber : null,
+                CollectionNumber = collection != null ? collection.CollectionNumber : null,
+                movement.CustomerReceivableId, movement.CustomerCollectionId, movement.FinancialAccountId })
+            .ToListAsync(cancellationToken);
+        var running = pageOpening; var rows = new List<ReceivableStatementRow>(raw.Count);
+        foreach (var row in raw.OrderBy(x => x.ValueDate).ThenBy(x => x.RecordedAtUtc).ThenBy(x => x.Id))
+        {
+            running += row.SignedAmount;
+            rows.Add(new(row.Id, row.ValueDate, row.Kind,
+                row.CollectionNumber ?? row.ReceivableNumber ?? string.Empty, row.Description,
+                row.ProjectId, row.ProjectCode, row.ProjectName,
+                row.SignedAmount > 0m ? row.SignedAmount : 0m,
+                row.SignedAmount < 0m ? -row.SignedAmount : 0m, running,
+                row.CustomerReceivableId, row.CustomerCollectionId, row.FinancialAccountId));
+        }
+        return new(party.Id, party.DisplayName, Currencies.Try, query.FromDate, query.ToDate,
+            query.ProjectId, opening, totals?.ReceivableIncrease ?? 0m, totals?.Collections ?? 0m,
+            opening + (totals?.Net ?? 0m),
+            new(rows, pagination.Page, pagination.PageSize, totals?.Count ?? 0));
+    }
+
+    public async Task<ProjectRevenueSummaryResponse?> GetProjectRevenueSummaryAsync(
+        Guid projectId, CancellationToken cancellationToken = default)
+    {
+        var project = await dbContext.Projects.AsNoTracking().Where(x => x.Id == projectId)
+            .Select(x => new { x.Id, x.Code, x.Name }).FirstOrDefaultAsync(cancellationToken);
+        if (project is null) return null;
+        var totals = await dbContext.FinancialMovements.AsNoTracking()
+            .Where(x => x.ProjectId == projectId && x.PositionType == FinancialPositionType.Receivable)
+            .GroupBy(_ => 1).Select(g => new
+            {
+                Posted = g.Where(x => x.Kind == FinancialMovementKind.CustomerReceivable).Sum(x => x.SignedAmount),
+                Reversed = g.Where(x => x.Kind == FinancialMovementKind.CustomerReceivableReversal).Sum(x => -x.SignedAmount),
+                Net = g.Where(x => x.Kind == FinancialMovementKind.CustomerReceivable || x.Kind == FinancialMovementKind.CustomerReceivableReversal).Sum(x => x.SignedAmount),
+                Collected = g.Where(x => x.Kind == FinancialMovementKind.CustomerCollectionSettlement).Sum(x => -x.SignedAmount)
+                    - g.Where(x => x.Kind == FinancialMovementKind.CustomerCollectionSettlementReversal).Sum(x => x.SignedAmount),
+                Count = g.Count(x => x.Kind == FinancialMovementKind.CustomerReceivable),
+            }).FirstOrDefaultAsync(cancellationToken);
+        var net = totals?.Net ?? 0m; var collected = totals?.Collected ?? 0m;
+        return new(project.Id, project.Code, project.Name, Currencies.Try,
+            totals?.Posted ?? 0m, totals?.Reversed ?? 0m, net, collected,
+            net - collected, totals?.Count ?? 0);
     }
 
     private static bool IsPaymentKind(FinancialMovementKind kind) =>

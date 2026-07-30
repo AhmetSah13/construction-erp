@@ -1,3 +1,4 @@
+using ConstructionERP.Domain.Finance;
 using ConstructionERP.Domain.Parties;
 using ConstructionERP.Domain.Projects;
 using ConstructionERP.Infrastructure.Persistence;
@@ -169,6 +170,77 @@ public sealed class DatabaseConstraintTests(PostgresDatabaseFixture database) : 
         Assert.Equal(2, stored.RoleAssignments.Count);
         Assert.Equal([PartyRole.Subcontractor, PartyRole.Other], stored.Roles.Order());
     }
+
+    [Fact]
+    public async Task CustomerReceivableNumber_IsRejectedByPostgreSqlUniqueConstraint()
+    {
+        await using var dbContext = CreateDbContext();
+        var customer = CreateCustomer();
+        dbContext.Parties.Add(customer);
+        dbContext.CustomerReceivables.Add(CustomerReceivable.CreateDraft(
+            Guid.CreateVersion7(), ReceivableDetails(customer.Id), "REC-DUPLICATE", Now));
+        dbContext.CustomerReceivables.Add(CustomerReceivable.CreateDraft(
+            Guid.CreateVersion7(), ReceivableDetails(customer.Id), "REC-DUPLICATE", Now));
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(
+            () => dbContext.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation,
+            Assert.IsType<PostgresException>(exception.InnerException).SqlState);
+    }
+
+    [Fact]
+    public async Task CustomerCollectionNumber_IsRejectedByPostgreSqlUniqueConstraint()
+    {
+        await using var dbContext = CreateDbContext();
+        var customer = CreateCustomer();
+        var account = FinancialAccount.Create(
+            new FinancialAccountDetails("BANK-DUP", "Duplicate test bank", FinancialAccountType.Bank),
+            Now);
+        var receivable = CustomerReceivable.CreateDraft(
+            Guid.CreateVersion7(), ReceivableDetails(customer.Id), "REC-COLLECTION-DUP", Now);
+        dbContext.AddRange(customer, account, receivable);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var details = new CustomerCollectionDetails(receivable.Id, customer.Id, account.Id,
+            new DateOnly(2026, 7, 30), "Duplicate", 10m);
+        dbContext.CustomerCollections.Add(CustomerCollection.CreateDraft(
+            Guid.CreateVersion7(), details, "COL-DUPLICATE", Now));
+        dbContext.CustomerCollections.Add(CustomerCollection.CreateDraft(
+            Guid.CreateVersion7(), details, "COL-DUPLICATE", Now));
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(
+            () => dbContext.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation,
+            Assert.IsType<PostgresException>(exception.InnerException).SqlState);
+    }
+
+    [Fact]
+    public async Task FinancialMovementPositionType_IsRequiredAndHasNoDatabaseDefault()
+    {
+        await using var connection = new NpgsqlConnection(database.ConnectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT column_default, is_nullable
+            FROM information_schema.columns
+            WHERE table_schema = 'public'
+              AND table_name = 'FinancialMovements'
+              AND column_name = 'PositionType'
+            """;
+        await using var reader = await command.ExecuteReaderAsync(TestContext.Current.CancellationToken);
+
+        Assert.True(await reader.ReadAsync(TestContext.Current.CancellationToken));
+        Assert.True(await reader.IsDBNullAsync(0, TestContext.Current.CancellationToken));
+        Assert.Equal("NO", reader.GetString(1));
+    }
+
+    private static Party CreateCustomer() => Party.Create(
+        "Constraint Customer", PartyKind.Organization, [PartyRole.Customer],
+        PartyContactDetails.None, Now);
+
+    private static CustomerReceivableDetails ReceivableDetails(Guid customerId) => new(
+        customerId, null, new DateOnly(2026, 7, 30), null, "Constraint receivable", 100m);
 
     private ConstructionErpDbContext CreateDbContext() =>
         new(new DbContextOptionsBuilder<ConstructionErpDbContext>()

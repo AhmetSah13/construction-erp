@@ -32,6 +32,8 @@ public static class DependencyInjection
         services.AddScoped<FinancialAccountService>();
         services.AddScoped<SupplierPaymentService>();
         services.AddScoped<FinanceSummaryService>();
+        services.AddScoped<CustomerReceivableService>();
+        services.AddScoped<CustomerCollectionService>();
 
         return services;
     }

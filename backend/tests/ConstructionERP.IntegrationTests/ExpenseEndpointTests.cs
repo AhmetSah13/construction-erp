@@ -299,11 +299,11 @@ public sealed class ExpenseEndpointTests(PostgresDatabaseFixture database) : IAs
             await db.Database.ExecuteSqlInterpolatedAsync(
                 $"""
                  INSERT INTO "FinancialMovements"
-                 ("Id", "PartyId", "ProjectId", "Kind", "SignedAmount", "Currency", "ExpenseId",
-                  "Description", "ValueDate", "RecordedAtUtc")
+                 ("Id", "PartyId", "ProjectId", "PositionType", "Kind", "SignedAmount", "Currency",
+                  "ExpenseId", "Description", "ValueDate", "RecordedAtUtc")
                  VALUES
                  ({movementId}, {expense.SupplierPartyId}, {expense.ProjectId},
-                  'SupplierExpenseLiability', 1.00, 'TRY', {expense.Id},
+                  'Payable', 'SupplierExpenseLiability', 1.00, 'TRY', {expense.Id},
                   'Blocking movement', DATE '2026-07-30', TIMESTAMPTZ '2026-07-30 10:00:00+00');
                  """,
                 TestContext.Current.CancellationToken);

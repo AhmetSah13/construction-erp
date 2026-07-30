@@ -111,6 +111,7 @@ public sealed class SupplierPaymentTests
 
         var movement = FinancialMovement.ForPostedPayment(payment, expense, Now.AddMinutes(5));
 
+        Assert.Equal(FinancialPositionType.Payable, movement.PositionType);
         Assert.Equal(FinancialMovementKind.SupplierPaymentSettlement, movement.Kind);
         Assert.Equal(-40_000m, movement.SignedAmount);
         Assert.Equal(payment.Id, movement.PaymentId);

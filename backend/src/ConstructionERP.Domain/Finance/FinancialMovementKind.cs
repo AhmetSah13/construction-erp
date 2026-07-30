@@ -19,4 +19,16 @@ public enum FinancialMovementKind
 
     /// <summary>A payment reversal restored the previously settled liability.</summary>
     SupplierPaymentSettlementReversal = 4,
+
+    /// <summary>A posted operational receivable increased what a customer owes.</summary>
+    CustomerReceivable = 5,
+
+    /// <summary>A receivable reversal cancelled the customer amount owed.</summary>
+    CustomerReceivableReversal = 6,
+
+    /// <summary>A posted customer collection reduced the customer amount owed.</summary>
+    CustomerCollectionSettlement = 7,
+
+    /// <summary>A collection reversal restored the customer amount owed.</summary>
+    CustomerCollectionSettlementReversal = 8,
 }

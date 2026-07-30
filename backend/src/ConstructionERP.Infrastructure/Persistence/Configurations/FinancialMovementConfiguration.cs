@@ -41,6 +41,11 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
             .HasConversion<string>()
             .HasMaxLength(64);
 
+        builder.Property(movement => movement.PositionType)
+            .IsRequired()
+            .HasConversion<string>()
+            .HasMaxLength(32);
+
         builder.Property(movement => movement.ValueDate).IsRequired();
         builder.Property(movement => movement.RecordedAtUtc).IsRequired();
 
@@ -56,6 +61,15 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
             .IsUnique()
             .HasFilter(@"""PaymentId"" IS NOT NULL")
             .HasDatabaseName("IX_FinancialMovements_PaymentId_Kind");
+
+        builder.HasIndex(movement => new { movement.CustomerReceivableId, movement.Kind })
+            .IsUnique()
+            .HasFilter(@"""CustomerReceivableId"" IS NOT NULL AND ""Kind"" IN ('CustomerReceivable', 'CustomerReceivableReversal')")
+            .HasDatabaseName("IX_FinancialMovements_CustomerReceivableId_Kind_ReceivableEffects");
+
+        builder.HasIndex(movement => new { movement.CustomerCollectionId, movement.Kind })
+            .IsUnique().HasFilter(@"""CustomerCollectionId"" IS NOT NULL")
+            .HasDatabaseName("IX_FinancialMovements_CustomerCollectionId_Kind");
 
         builder.HasIndex(movement => new { movement.PartyId, movement.ValueDate })
             .HasDatabaseName("IX_FinancialMovements_PartyId_ValueDate");
@@ -88,12 +102,19 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
         builder.HasOne<Expense>()
             .WithMany()
             .HasForeignKey(movement => movement.ExpenseId)
-            .OnDelete(DeleteBehavior.Restrict)
-            .IsRequired();
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<SupplierPayment>()
             .WithMany()
             .HasForeignKey(movement => movement.PaymentId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<CustomerReceivable>()
+            .WithMany().HasForeignKey(movement => movement.CustomerReceivableId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<CustomerCollection>()
+            .WithMany().HasForeignKey(movement => movement.CustomerCollectionId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

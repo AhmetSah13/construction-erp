@@ -26,4 +26,10 @@ public interface IFinanceSummaryRepository
         Guid accountId,
         FinancialAccountMovementListQuery query,
         CancellationToken cancellationToken = default);
+
+    Task<ReceivableStatementResponse?> GetReceivableStatementAsync(Guid partyId,
+        ReceivableStatementQuery query, CancellationToken cancellationToken = default);
+
+    Task<ProjectRevenueSummaryResponse?> GetProjectRevenueSummaryAsync(Guid projectId,
+        CancellationToken cancellationToken = default);
 }

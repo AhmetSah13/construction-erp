@@ -22,6 +22,159 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ConstructionERP.Domain.Finance.CustomerCollection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateOnly>("CollectionDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("CollectionNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<Guid>("CustomerPartyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CustomerReceivableId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("FinancialAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PostedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReversalOfCollectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CollectionNumber")
+                        .IsUnique();
+
+                    b.HasIndex("CustomerPartyId");
+
+                    b.HasIndex("CustomerReceivableId");
+
+                    b.HasIndex("FinancialAccountId");
+
+                    b.HasIndex("ReversalOfCollectionId");
+
+                    b.HasIndex("Status", "CollectionDate");
+
+                    b.ToTable("CustomerCollections", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerCollections_Amount_Positive", "\"Amount\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Finance.CustomerReceivable", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<Guid>("CustomerPartyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("PostedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("ReceivableDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ReceivableNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid?>("ReversalOfReceivableId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerPartyId");
+
+                    b.HasIndex("DueDate");
+
+                    b.HasIndex("ProjectId");
+
+                    b.HasIndex("ReceivableNumber")
+                        .IsUnique();
+
+                    b.HasIndex("ReversalOfReceivableId");
+
+                    b.HasIndex("Status", "ReceivableDate");
+
+                    b.ToTable("CustomerReceivables", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerReceivables_Amount_Positive", "\"Amount\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("ConstructionERP.Domain.Finance.Expense", b =>
                 {
                     b.Property<Guid>("Id")
@@ -160,12 +313,18 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
 
+                    b.Property<Guid?>("CustomerCollectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CustomerReceivableId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
-                    b.Property<Guid>("ExpenseId")
+                    b.Property<Guid?>("ExpenseId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("FinancialAccountId")
@@ -181,6 +340,11 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("PaymentId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PositionType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
 
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("uuid");
@@ -199,6 +363,16 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ExpenseId")
                         .HasDatabaseName("IX_FinancialMovements_ExpenseId");
+
+                    b.HasIndex("CustomerCollectionId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FinancialMovements_CustomerCollectionId_Kind")
+                        .HasFilter("\"CustomerCollectionId\" IS NOT NULL");
+
+                    b.HasIndex("CustomerReceivableId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FinancialMovements_CustomerReceivableId_Kind_ReceivableEffects")
+                        .HasFilter("\"CustomerReceivableId\" IS NOT NULL AND \"Kind\" IN ('CustomerReceivable', 'CustomerReceivableReversal')");
 
                     b.HasIndex("ExpenseId", "Kind")
                         .IsUnique()
@@ -640,6 +814,51 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("ConstructionERP.Domain.Finance.CustomerCollection", b =>
+                {
+                    b.HasOne("ConstructionERP.Domain.Parties.Party", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerPartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Finance.CustomerReceivable", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerReceivableId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Finance.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("FinancialAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Finance.CustomerCollection", null)
+                        .WithMany()
+                        .HasForeignKey("ReversalOfCollectionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Finance.CustomerReceivable", b =>
+                {
+                    b.HasOne("ConstructionERP.Domain.Parties.Party", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerPartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Finance.CustomerReceivable", null)
+                        .WithMany()
+                        .HasForeignKey("ReversalOfReceivableId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ConstructionERP.Domain.Finance.Expense", b =>
                 {
                     b.HasOne("ConstructionERP.Domain.Projects.Project", null)
@@ -661,11 +880,20 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("ConstructionERP.Domain.Finance.FinancialMovement", b =>
                 {
+                    b.HasOne("ConstructionERP.Domain.Finance.CustomerCollection", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerCollectionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Finance.CustomerReceivable", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerReceivableId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConstructionERP.Domain.Finance.Expense", null)
                         .WithMany()
                         .HasForeignKey("ExpenseId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ConstructionERP.Domain.Finance.FinancialAccount", null)
                         .WithMany()
