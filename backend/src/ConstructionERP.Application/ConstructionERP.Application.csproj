@@ -4,4 +4,9 @@
     <ProjectReference Include="..\ConstructionERP.Domain\ConstructionERP.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+  </ItemGroup>
+
 </Project>

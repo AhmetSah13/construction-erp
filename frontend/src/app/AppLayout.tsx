@@ -1,13 +1,21 @@
 import { useState } from 'react';
+import { NavLink, Outlet } from 'react-router-dom';
 
 import { signOut, type AuthenticatedUser } from '../auth/authApi';
 
-interface AppShellProps {
+interface AppLayoutProps {
   readonly user: AuthenticatedUser;
   readonly onSignedOut: () => void;
 }
 
-export default function AppShell({ user, onSignedOut }: AppShellProps) {
+const NAVIGATION = [
+  { to: '/', label: 'Dashboard', end: true },
+  { to: '/projects', label: 'Projects', end: false },
+  { to: '/parties', label: 'Parties', end: false },
+] as const;
+
+/** The frame every authenticated page is rendered inside. */
+export default function AppLayout({ user, onSignedOut }: AppLayoutProps) {
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,18 +45,27 @@ export default function AppShell({ user, onSignedOut }: AppShellProps) {
         </div>
       </header>
 
+      <nav className="app-nav" aria-label="Main">
+        {NAVIGATION.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) => (isActive ? 'app-nav__link is-active' : 'app-nav__link')}
+          >
+            {item.label}
+          </NavLink>
+        ))}
+      </nav>
+
       {error !== null && (
-        <p className="sign-in__error" role="alert">
+        <p className="state state--error" role="alert">
           {error}
         </p>
       )}
 
       <main>
-        <p>
-          Signed in as <strong>{user.email}</strong>.
-        </p>
-        <p>Roles: {user.roles.length > 0 ? user.roles.join(', ') : 'none'}</p>
-        <p>Business modules have not been implemented yet.</p>
+        <Outlet />
       </main>
     </div>
   );

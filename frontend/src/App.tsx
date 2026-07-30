@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
+import { Link, Route, Routes } from 'react-router-dom';
 
-import AppShell from './app/AppShell';
+import AppLayout from './app/AppLayout';
+import DashboardPage from './app/DashboardPage';
 import LoginPage from './auth/LoginPage';
 import { fetchCurrentUser, type AuthenticatedUser } from './auth/authApi';
+import PartiesListPage from './parties/PartiesListPage';
+import PartyDetailPage from './parties/PartyDetailPage';
+import PartyFormPage from './parties/PartyFormPage';
+import ProjectDetailPage from './projects/ProjectDetailPage';
+import ProjectFormPage from './projects/ProjectFormPage';
+import ProjectsListPage from './projects/ProjectsListPage';
 
 /**
  * The authenticated state is derived from the server on every load: the session cookie is
@@ -51,9 +59,45 @@ export default function App() {
     );
   }
 
+  // Every page is behind authentication, so there is no route table for anonymous visitors:
+  // they get the sign-in form whatever address they arrived at. The API enforces the same
+  // rule, so a bookmarked URL cannot reveal anything either.
   if (state.status === 'anonymous') {
     return <LoginPage onSignedIn={(user) => setState({ status: 'authenticated', user })} />;
   }
 
-  return <AppShell user={state.user} onSignedOut={() => setState({ status: 'anonymous' })} />;
+  return (
+    <Routes>
+      <Route
+        element={
+          <AppLayout user={state.user} onSignedOut={() => setState({ status: 'anonymous' })} />
+        }
+      >
+        <Route index element={<DashboardPage />} />
+
+        <Route path="projects" element={<ProjectsListPage />} />
+        <Route path="projects/new" element={<ProjectFormPage />} />
+        <Route path="projects/:id" element={<ProjectDetailPage />} />
+        <Route path="projects/:id/edit" element={<ProjectFormPage />} />
+
+        <Route path="parties" element={<PartiesListPage />} />
+        <Route path="parties/new" element={<PartyFormPage />} />
+        <Route path="parties/:id" element={<PartyDetailPage />} />
+        <Route path="parties/:id/edit" element={<PartyFormPage />} />
+
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  );
+}
+
+function NotFoundPage() {
+  return (
+    <section>
+      <h2>Page not found</h2>
+      <p>
+        <Link to="/">Go to the dashboard</Link>
+      </p>
+    </section>
+  );
 }
