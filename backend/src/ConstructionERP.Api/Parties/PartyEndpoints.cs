@@ -1,4 +1,5 @@
 using ConstructionERP.Api.Validation;
+using ConstructionERP.Application.Finance;
 using ConstructionERP.Application.Parties;
 using ConstructionERP.Application.Security;
 
@@ -51,6 +52,12 @@ public static class PartyEndpoints
             .WithName("RestoreParty")
             .WithSummary("Restores an archived party. Active parties are refused.");
 
+        group.MapGet("/{partyId:guid}/statement", GetStatementAsync)
+            .RequireAuthorization(Permissions.Parties.Read)
+            .WithName("GetPartyStatement")
+            .WithSummary(
+                "Derived supplier statement from financial movements. Archived parties remain reportable.");
+
         return endpoints;
     }
 
@@ -65,6 +72,13 @@ public static class PartyEndpoints
         PartyService parties,
         CancellationToken cancellationToken) =>
         (await parties.GetAsync(id, cancellationToken)).ToOkResult();
+
+    private static async Task<IResult> GetStatementAsync(
+        Guid partyId,
+        [AsParameters] PartyStatementQuery query,
+        FinanceSummaryService summaries,
+        CancellationToken cancellationToken) =>
+        (await summaries.GetPartyStatementAsync(partyId, query, cancellationToken)).ToOkResult();
 
     private static async Task<IResult> CreateAsync(
         PartyWriteRequest request,

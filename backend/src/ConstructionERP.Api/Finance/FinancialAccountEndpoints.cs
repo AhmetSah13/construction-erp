@@ -40,6 +40,17 @@ public static class FinancialAccountEndpoints
             .WithName("ArchiveFinancialAccount")
             .WithSummary("Archives a financial account without deleting it.");
 
+        group.MapGet("/{accountId:guid}/summary", GetSummaryAsync)
+            .RequireAuthorization(Permissions.Finance.Accounts.Read)
+            .WithName("GetFinancialAccountSummary")
+            .WithSummary(
+                "Derived outflow totals for a cash or bank account. Not a real-world bank balance.");
+
+        group.MapGet("/{accountId:guid}/movements", ListMovementsAsync)
+            .RequireAuthorization(Permissions.Finance.Accounts.Read)
+            .WithName("ListFinancialAccountMovements")
+            .WithSummary("Paginated payment movements for a financial account.");
+
         return endpoints;
     }
 
@@ -54,6 +65,20 @@ public static class FinancialAccountEndpoints
         FinancialAccountService accounts,
         CancellationToken cancellationToken) =>
         (await accounts.GetAsync(id, cancellationToken)).ToOkResult();
+
+    private static async Task<IResult> GetSummaryAsync(
+        Guid accountId,
+        FinanceSummaryService summaries,
+        CancellationToken cancellationToken) =>
+        (await summaries.GetFinancialAccountSummaryAsync(accountId, cancellationToken)).ToOkResult();
+
+    private static async Task<IResult> ListMovementsAsync(
+        Guid accountId,
+        [AsParameters] FinancialAccountMovementListQuery query,
+        FinanceSummaryService summaries,
+        CancellationToken cancellationToken) =>
+        (await summaries.GetFinancialAccountMovementsAsync(accountId, query, cancellationToken))
+            .ToOkResult();
 
     private static async Task<IResult> CreateAsync(
         FinancialAccountWriteRequest request,
