@@ -75,6 +75,11 @@ describe('App', () => {
     expect(within(navigation).getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
     expect(within(navigation).getByRole('link', { name: 'Projects' })).toBeInTheDocument();
     expect(within(navigation).getByRole('link', { name: 'Parties' })).toBeInTheDocument();
+    expect(
+      within(navigation).getByRole('link', { name: 'Financial accounts' }),
+    ).toBeInTheDocument();
+    expect(within(navigation).getByRole('link', { name: 'Expenses' })).toBeInTheDocument();
+    expect(within(navigation).getByRole('link', { name: 'Supplier payments' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
 

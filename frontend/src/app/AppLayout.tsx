@@ -12,6 +12,9 @@ const NAVIGATION = [
   { to: '/', label: 'Dashboard', end: true },
   { to: '/projects', label: 'Projects', end: false },
   { to: '/parties', label: 'Parties', end: false },
+  { to: '/financial-accounts', label: 'Financial accounts', end: false },
+  { to: '/expenses', label: 'Expenses', end: false },
+  { to: '/payments', label: 'Supplier payments', end: false },
 ] as const;
 
 /** The frame every authenticated page is rendered inside. */
@@ -46,7 +49,22 @@ export default function AppLayout({ user, onSignedOut }: AppLayoutProps) {
       </header>
 
       <nav className="app-nav" aria-label="Main">
-        {NAVIGATION.map((item) => (
+        {NAVIGATION.slice(0, 3).map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) => (isActive ? 'app-nav__link is-active' : 'app-nav__link')}
+          >
+            {item.label}
+          </NavLink>
+        ))}
+
+        <span className="app-nav__section" aria-hidden="true">
+          Finance
+        </span>
+
+        {NAVIGATION.slice(3).map((item) => (
           <NavLink
             key={item.to}
             to={item.to}
