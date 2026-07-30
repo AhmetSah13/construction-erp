@@ -4,13 +4,14 @@ namespace ConstructionERP.Domain.Finance;
 
 /// <summary>
 /// An authoritative, append-only financial movement. Balances are derived by summing these
-/// rows; there is no mutable balance column on Party or Project.
+/// rows; there is no mutable balance column on Party, Project or FinancialAccount.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <see cref="SignedAmount"/> is positive when the company owes the party more (a posted
-/// expense) and negative when that liability is cancelled (a reversal). Future payment
-/// movements will use the same table without rewriting posted expense rows.
+/// expense or a payment reversal) and negative when that liability falls (an expense
+/// reversal or a supplier payment). Payments append settlement rows without rewriting
+/// expense movements (ADR-007).
 /// </para>
 /// </remarks>
 public sealed class FinancialMovement
@@ -28,6 +29,8 @@ public sealed class FinancialMovement
         Guid id,
         Guid partyId,
         Guid? projectId,
+        Guid? financialAccountId,
+        Guid? paymentId,
         FinancialMovementKind kind,
         decimal signedAmount,
         string currency,
@@ -55,6 +58,8 @@ public sealed class FinancialMovement
         Id = id;
         PartyId = partyId;
         ProjectId = projectId;
+        FinancialAccountId = financialAccountId;
+        PaymentId = paymentId;
         Kind = kind;
         SignedAmount = signedAmount;
         Currency = Currencies.Normalize(currency);
@@ -70,6 +75,12 @@ public sealed class FinancialMovement
 
     public Guid? ProjectId { get; private set; }
 
+    /// <summary>Cash/bank account affected by payment (and later collection) movements.</summary>
+    public Guid? FinancialAccountId { get; private set; }
+
+    /// <summary>The payment document that caused this movement, when applicable.</summary>
+    public Guid? PaymentId { get; private set; }
+
     public FinancialMovementKind Kind { get; private set; }
 
     /// <summary>
@@ -79,7 +90,7 @@ public sealed class FinancialMovement
 
     public string Currency { get; private set; }
 
-    /// <summary>The expense document that caused this movement.</summary>
+    /// <summary>The expense document this movement relates to.</summary>
     public Guid ExpenseId { get; private set; }
 
     public string Description { get; private set; }
@@ -102,6 +113,8 @@ public sealed class FinancialMovement
             Guid.CreateVersion7(),
             expense.SupplierPartyId,
             expense.ProjectId,
+            financialAccountId: null,
+            paymentId: null,
             FinancialMovementKind.SupplierExpenseLiability,
             expense.Amount,
             expense.Currency,
@@ -135,12 +148,89 @@ public sealed class FinancialMovement
             Guid.CreateVersion7(),
             original.SupplierPartyId,
             original.ProjectId,
+            financialAccountId: null,
+            paymentId: null,
             FinancialMovementKind.SupplierExpenseLiabilityReversal,
             -original.Amount,
             original.Currency,
             reversal.Id,
             reversal.Description,
             reversal.ExpenseDate,
+            recordedAtUtc);
+    }
+
+    public static FinancialMovement ForPostedPayment(
+        SupplierPayment payment,
+        Expense expense,
+        DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(payment);
+        ArgumentNullException.ThrowIfNull(expense);
+
+        if (payment.Status != PaymentStatus.Posted)
+        {
+            throw new DomainRuleViolationException(
+                "Only a posted payment can produce a settlement movement.");
+        }
+
+        if (payment.ExpenseId != expense.Id)
+        {
+            throw new DomainRuleViolationException(
+                "The payment must reference the expense being settled.");
+        }
+
+        var description = payment.Description
+                          ?? $"Payment {payment.PaymentNumber} for {expense.ExpenseNumber}";
+
+        return new FinancialMovement(
+            Guid.CreateVersion7(),
+            payment.SupplierPartyId,
+            expense.ProjectId,
+            payment.FinancialAccountId,
+            payment.Id,
+            FinancialMovementKind.SupplierPaymentSettlement,
+            -payment.Amount,
+            payment.Currency,
+            payment.ExpenseId,
+            description,
+            payment.PaymentDate,
+            recordedAtUtc);
+    }
+
+    public static FinancialMovement ForReversedPayment(
+        SupplierPayment original,
+        SupplierPayment reversal,
+        Expense expense,
+        DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(reversal);
+        ArgumentNullException.ThrowIfNull(expense);
+
+        if (original.Status != PaymentStatus.Reversed)
+        {
+            throw new DomainRuleViolationException(
+                "Only a reversed payment can produce a settlement-reversal movement.");
+        }
+
+        if (reversal.ReversalOfPaymentId != original.Id)
+        {
+            throw new DomainRuleViolationException(
+                "The reversal payment must reference the original payment.");
+        }
+
+        return new FinancialMovement(
+            Guid.CreateVersion7(),
+            original.SupplierPartyId,
+            expense.ProjectId,
+            original.FinancialAccountId,
+            reversal.Id,
+            FinancialMovementKind.SupplierPaymentSettlementReversal,
+            original.Amount,
+            original.Currency,
+            original.ExpenseId,
+            reversal.Description ?? $"Reversal of {original.PaymentNumber}",
+            reversal.PaymentDate,
             recordedAtUtc);
     }
 }

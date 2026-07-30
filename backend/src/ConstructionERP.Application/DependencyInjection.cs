@@ -29,6 +29,8 @@ public static class DependencyInjection
         services.AddScoped<ProjectService>();
         services.AddScoped<PartyService>();
         services.AddScoped<ExpenseService>();
+        services.AddScoped<FinancialAccountService>();
+        services.AddScoped<SupplierPaymentService>();
 
         return services;
     }
