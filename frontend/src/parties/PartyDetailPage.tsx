@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import ArchiveAction from '../components/ArchiveAction';
 import { toMessage } from '../api/errorMessage';
 import { ErrorState, LoadingState } from '../components/StateMessage';
+import PartyStatementPanel from '../finance/PartyStatementPanel';
 import { archiveParty, getParty, restoreParty } from './partiesApi';
 
 export default function PartyDetailPage() {
@@ -100,6 +101,10 @@ export default function PartyDetailPage() {
         <dt>Address</dt>
         <dd>{party.data.address ?? '—'}</dd>
       </dl>
+
+      {(party.data.roles.includes('Supplier') || party.data.roles.includes('Subcontractor')) && (
+        <PartyStatementPanel partyId={party.data.id} />
+      )}
 
       <p>
         <Link to="/parties">Back to parties</Link>

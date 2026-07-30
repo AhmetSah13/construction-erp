@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import ArchiveAction from '../components/ArchiveAction';
 import { toMessage } from '../api/errorMessage';
 import { ErrorState, LoadingState } from '../components/StateMessage';
+import ProjectCostPanel from '../finance/ProjectCostPanel';
 import { archiveProject, getProject, PROJECT_STATUS_LABELS, restoreProject } from './projectsApi';
 
 export default function ProjectDetailPage() {
@@ -102,6 +103,8 @@ export default function ProjectDetailPage() {
         <dt>Expected end date</dt>
         <dd>{project.data.expectedEndDate ?? '—'}</dd>
       </dl>
+
+      <ProjectCostPanel projectId={project.data.id} />
 
       <p>
         <Link to="/projects">Back to projects</Link>

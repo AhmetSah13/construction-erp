@@ -1,4 +1,5 @@
 using ConstructionERP.Api.Validation;
+using ConstructionERP.Application.Finance;
 using ConstructionERP.Application.Projects;
 using ConstructionERP.Application.Security;
 
@@ -51,6 +52,12 @@ public static class ProjectEndpoints
             .WithName("RestoreProject")
             .WithSummary("Restores an archived project. Active projects are refused.");
 
+        group.MapGet("/{projectId:guid}/cost-summary", GetCostSummaryAsync)
+            .RequireAuthorization(Permissions.Projects.Read)
+            .WithName("GetProjectCostSummary")
+            .WithSummary(
+                "Project cost from posted expense liability movements. Payments do not reduce cost.");
+
         return endpoints;
     }
 
@@ -65,6 +72,13 @@ public static class ProjectEndpoints
         ProjectService projects,
         CancellationToken cancellationToken) =>
         (await projects.GetAsync(id, cancellationToken)).ToOkResult();
+
+    private static async Task<IResult> GetCostSummaryAsync(
+        Guid projectId,
+        [AsParameters] ProjectCostSummaryQuery query,
+        FinanceSummaryService summaries,
+        CancellationToken cancellationToken) =>
+        (await summaries.GetProjectCostSummaryAsync(projectId, query, cancellationToken)).ToOkResult();
 
     private static async Task<IResult> CreateAsync(
         ProjectWriteRequest request,

@@ -10,6 +10,7 @@ import {
   FINANCIAL_ACCOUNT_TYPE_LABELS,
   getFinancialAccount,
 } from './financialAccountsApi';
+import FinancialAccountActivityPanel from './FinancialAccountActivityPanel';
 
 export default function FinancialAccountDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -79,6 +80,8 @@ export default function FinancialAccountDetailPage() {
         <dt>Currency</dt>
         <dd>{account.data.currency}</dd>
       </dl>
+
+      <FinancialAccountActivityPanel accountId={account.data.id} />
 
       <p>
         <Link to="/financial-accounts">Back to financial accounts</Link>
