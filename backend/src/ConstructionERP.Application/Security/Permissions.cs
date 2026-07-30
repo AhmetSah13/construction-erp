@@ -18,6 +18,7 @@ public static class Permissions
         public const string Create = "Projects.Create";
         public const string Update = "Projects.Update";
         public const string Archive = "Projects.Archive";
+        public const string Restore = "Projects.Restore";
     }
 
     public static class Parties
@@ -26,6 +27,7 @@ public static class Permissions
         public const string Create = "Parties.Create";
         public const string Update = "Parties.Update";
         public const string Archive = "Parties.Archive";
+        public const string Restore = "Parties.Restore";
     }
 
     /// <summary>Every permission that must have a registered policy.</summary>
@@ -35,9 +37,11 @@ public static class Permissions
         Projects.Create,
         Projects.Update,
         Projects.Archive,
+        Projects.Restore,
         Parties.Read,
         Parties.Create,
         Parties.Update,
         Parties.Archive,
+        Parties.Restore,
     ];
 }

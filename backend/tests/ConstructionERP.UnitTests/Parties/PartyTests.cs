@@ -190,4 +190,31 @@ public sealed class PartyTests
 
         Assert.Throws<ArchivedRecordModificationException>(() => party.Archive(Now.AddDays(1)));
     }
+
+    [Fact]
+    public void Restore_ReopensAnArchivedParty()
+    {
+        var party = CreateSupplier();
+        var archivedAt = Now.AddDays(1);
+        var restoredAt = Now.AddDays(2);
+
+        party.Archive(archivedAt);
+        party.Restore(restoredAt);
+
+        Assert.False(party.IsArchived);
+        Assert.True(party.IsAssignable);
+        Assert.Equal(restoredAt, party.UpdatedAtUtc);
+    }
+
+    [Fact]
+    public void Restore_IsRefusedWhenThePartyIsActive()
+    {
+        var party = CreateSupplier();
+
+        var exception = Assert.Throws<DomainRuleViolationException>(
+            () => party.Restore(Now.AddDays(1)));
+
+        Assert.Contains("active party", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(party.IsArchived);
+    }
 }

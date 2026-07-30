@@ -4,7 +4,7 @@ using ConstructionERP.Domain.Parties;
 namespace ConstructionERP.Application.Parties;
 
 /// <summary>
-/// The Parties use cases: search, read, create, update and archive.
+/// The Parties use cases: search, read, create, update, archive and restore.
 /// </summary>
 /// <remarks>
 /// Request shape is checked by <see cref="PartyWriteRequestValidator"/> before a request
@@ -114,6 +114,31 @@ public sealed class PartyService(IPartyRepository parties, TimeProvider timeProv
         }
 
         party.Archive(timeProvider.GetUtcNow().UtcDateTime);
+
+        await parties.SaveChangesAsync(cancellationToken);
+
+        return OperationResult.Success(ToResponse(party));
+    }
+
+    public async Task<OperationResult<PartyResponse>> RestoreAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var party = await parties.FindAsync(id, cancellationToken);
+
+        if (party is null)
+        {
+            return OperationResult.Failure<PartyResponse>(NotFound(id));
+        }
+
+        if (!party.IsArchived)
+        {
+            return OperationResult.Failure<PartyResponse>(OperationError.Conflict(
+                "Not archived.",
+                "This party is not archived."));
+        }
+
+        party.Restore(timeProvider.GetUtcNow().UtcDateTime);
 
         await parties.SaveChangesAsync(cancellationToken);
 

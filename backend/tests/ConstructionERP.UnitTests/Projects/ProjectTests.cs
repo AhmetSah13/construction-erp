@@ -183,4 +183,30 @@ public sealed class ProjectTests
 
         Assert.Throws<ArchivedRecordModificationException>(() => project.Archive(Now.AddDays(1)));
     }
+
+    [Fact]
+    public void Restore_ReopensAnArchivedProject()
+    {
+        var project = Project.Create(ValidDetails(), Now);
+        var archivedAt = Now.AddDays(1);
+        var restoredAt = Now.AddDays(2);
+
+        project.Archive(archivedAt);
+        project.Restore(restoredAt);
+
+        Assert.False(project.IsArchived);
+        Assert.Equal(restoredAt, project.UpdatedAtUtc);
+    }
+
+    [Fact]
+    public void Restore_IsRefusedWhenTheProjectIsActive()
+    {
+        var project = Project.Create(ValidDetails(), Now);
+
+        var exception = Assert.Throws<DomainRuleViolationException>(
+            () => project.Restore(Now.AddDays(1)));
+
+        Assert.Contains("active project", exception.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.False(project.IsArchived);
+    }
 }

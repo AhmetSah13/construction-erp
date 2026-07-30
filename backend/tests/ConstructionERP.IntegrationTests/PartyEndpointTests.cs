@@ -215,6 +215,39 @@ public sealed class PartyEndpointTests(PostgresDatabaseFixture database) : IAsyn
     }
 
     [Fact]
+    public async Task Restore_ReturnsAnArchivedPartyToTheDefaultList()
+    {
+        using var factory = new ApiFactory(database.ConnectionString);
+        using var client = await factory.CreateAdministratorClientAsync();
+
+        var party = await CreateAsync(client, ValidRequest());
+
+        using var archive = await client.PostEmptyAsync($"/api/parties/{party.Id}/archive");
+        archive.EnsureSuccessStatusCode();
+
+        using var restore = await client.PostEmptyAsync($"/api/parties/{party.Id}/restore");
+
+        Assert.Equal(HttpStatusCode.OK, restore.StatusCode);
+        Assert.False((await restore.ReadAsync<PartyResponse>()).IsArchived);
+
+        var visible = await ListAsync(client, "/api/parties");
+        Assert.Contains(visible.Items, item => item.Id == party.Id);
+    }
+
+    [Fact]
+    public async Task Restore_IsRefusedForAnActiveParty()
+    {
+        using var factory = new ApiFactory(database.ConnectionString);
+        using var client = await factory.CreateAdministratorClientAsync();
+
+        var party = await CreateAsync(client, ValidRequest());
+
+        using var response = await client.PostEmptyAsync($"/api/parties/{party.Id}/restore");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
     public async Task List_SearchesFiltersAndPaginates()
     {
         using var factory = new ApiFactory(database.ConnectionString);

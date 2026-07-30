@@ -62,3 +62,7 @@ export function updateParty(id: string, request: PartyWriteRequest): Promise<Par
 export function archiveParty(id: string): Promise<Party> {
   return apiPost<Party>(`/api/parties/${id}/archive`);
 }
+
+export function restoreParty(id: string): Promise<Party> {
+  return apiPost<Party>(`/api/parties/${id}/restore`);
+}

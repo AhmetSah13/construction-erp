@@ -7,7 +7,7 @@ interface ArchiveActionProps {
 }
 
 /**
- * Archiving cannot be undone in this version, so it asks first.
+ * Archiving hides a record from default lists; restore reopens it from the detail page.
  *
  * The confirmation is rendered inline rather than through `window.confirm`, so it is styled
  * with the rest of the page, does not block the tab, and can be asserted on in tests.

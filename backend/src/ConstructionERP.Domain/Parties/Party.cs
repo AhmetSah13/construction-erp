@@ -115,14 +115,29 @@ public sealed class Party
     }
 
     /// <summary>
-    /// Closes the party to further use without deleting it. Archiving is not reversible in
-    /// this version; a restore operation is a separate, explicit task.
+    /// Closes the party to further use without deleting it. An archived party is restored
+    /// only through the explicit <see cref="Restore"/> operation.
     /// </summary>
     public void Archive(DateTime utcNow)
     {
         EnsureNotArchived();
 
         IsArchived = true;
+        UpdatedAtUtc = utcNow;
+    }
+
+    /// <summary>
+    /// Reopens an archived party. Restoring an active party is refused.
+    /// </summary>
+    public void Restore(DateTime utcNow)
+    {
+        if (!IsArchived)
+        {
+            throw new DomainRuleViolationException(
+                "An active party cannot be restored.");
+        }
+
+        IsArchived = false;
         UpdatedAtUtc = utcNow;
     }
 

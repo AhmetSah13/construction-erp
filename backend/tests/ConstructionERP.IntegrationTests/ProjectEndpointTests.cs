@@ -245,6 +245,39 @@ public sealed class ProjectEndpointTests(PostgresDatabaseFixture database) : IAs
     }
 
     [Fact]
+    public async Task Restore_ReturnsAnArchivedProjectToTheDefaultList()
+    {
+        using var factory = new ApiFactory(database.ConnectionString);
+        using var client = await factory.CreateAdministratorClientAsync();
+
+        var project = await CreateAsync(client, ValidRequest());
+
+        using var archive = await client.PostEmptyAsync($"/api/projects/{project.Id}/archive");
+        archive.EnsureSuccessStatusCode();
+
+        using var restore = await client.PostEmptyAsync($"/api/projects/{project.Id}/restore");
+
+        Assert.Equal(HttpStatusCode.OK, restore.StatusCode);
+        Assert.False((await restore.ReadAsync<ProjectResponse>()).IsArchived);
+
+        var visible = await ListAsync(client, "/api/projects");
+        Assert.Contains(visible.Items, item => item.Id == project.Id);
+    }
+
+    [Fact]
+    public async Task Restore_IsRefusedForAnActiveProject()
+    {
+        using var factory = new ApiFactory(database.ConnectionString);
+        using var client = await factory.CreateAdministratorClientAsync();
+
+        var project = await CreateAsync(client, ValidRequest());
+
+        using var response = await client.PostEmptyAsync($"/api/projects/{project.Id}/restore");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Get_ReturnsNotFound_ForAnUnknownIdentifier()
     {
         using var factory = new ApiFactory(database.ConnectionString);

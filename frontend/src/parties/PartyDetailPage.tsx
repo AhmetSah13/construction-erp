@@ -5,12 +5,12 @@ import { Link, useParams } from 'react-router-dom';
 import ArchiveAction from '../components/ArchiveAction';
 import { toMessage } from '../api/errorMessage';
 import { ErrorState, LoadingState } from '../components/StateMessage';
-import { archiveParty, getParty } from './partiesApi';
+import { archiveParty, getParty, restoreParty } from './partiesApi';
 
 export default function PartyDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
-  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const party = useQuery({
     queryKey: ['party', id],
@@ -18,14 +18,22 @@ export default function PartyDetailPage() {
     enabled: id !== undefined,
   });
 
+  const refresh = async () => {
+    setActionError(null);
+    await queryClient.invalidateQueries({ queryKey: ['party', id] });
+    await queryClient.invalidateQueries({ queryKey: ['parties'] });
+  };
+
   const archive = useMutation({
     mutationFn: () => archiveParty(id!),
-    onSuccess: async () => {
-      setArchiveError(null);
-      await queryClient.invalidateQueries({ queryKey: ['party', id] });
-      await queryClient.invalidateQueries({ queryKey: ['parties'] });
-    },
-    onError: (error: unknown) => setArchiveError(toMessage(error)),
+    onSuccess: refresh,
+    onError: (error: unknown) => setActionError(toMessage(error)),
+  });
+
+  const restore = useMutation({
+    mutationFn: () => restoreParty(id!),
+    onSuccess: refresh,
+    onError: (error: unknown) => setActionError(toMessage(error)),
   });
 
   if (party.isPending) {
@@ -44,23 +52,33 @@ export default function PartyDetailPage() {
           {party.data.isArchived && <span className="badge">Archived</span>}
         </h2>
 
-        {!party.data.isArchived && (
-          <div className="page-header__actions">
-            <Link className="button-link" to={`/parties/${party.data.id}/edit`}>
-              Edit
-            </Link>
-            <ArchiveAction
-              label={party.data.displayName}
-              pending={archive.isPending}
-              onConfirm={() => archive.mutate()}
-            />
-          </div>
-        )}
+        <div className="page-header__actions">
+          {!party.data.isArchived ? (
+            <>
+              <Link className="button-link" to={`/parties/${party.data.id}/edit`}>
+                Edit
+              </Link>
+              <ArchiveAction
+                label={party.data.displayName}
+                pending={archive.isPending}
+                onConfirm={() => archive.mutate()}
+              />
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => restore.mutate()}
+              disabled={restore.isPending}
+            >
+              {restore.isPending ? 'Restoring…' : 'Restore'}
+            </button>
+          )}
+        </div>
       </header>
 
-      {archiveError !== null && (
+      {actionError !== null && (
         <p className="state state--error" role="alert">
-          {archiveError}
+          {actionError}
         </p>
       )}
 

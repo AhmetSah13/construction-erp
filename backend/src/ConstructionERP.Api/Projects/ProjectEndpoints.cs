@@ -46,6 +46,11 @@ public static class ProjectEndpoints
             .WithName("ArchiveProject")
             .WithSummary("Archives a project without deleting it.");
 
+        group.MapPost("/{id:guid}/restore", RestoreAsync)
+            .RequireAuthorization(Permissions.Projects.Restore)
+            .WithName("RestoreProject")
+            .WithSummary("Restores an archived project. Active projects are refused.");
+
         return endpoints;
     }
 
@@ -80,4 +85,10 @@ public static class ProjectEndpoints
         ProjectService projects,
         CancellationToken cancellationToken) =>
         (await projects.ArchiveAsync(id, cancellationToken)).ToOkResult();
+
+    private static async Task<IResult> RestoreAsync(
+        Guid id,
+        ProjectService projects,
+        CancellationToken cancellationToken) =>
+        (await projects.RestoreAsync(id, cancellationToken)).ToOkResult();
 }
