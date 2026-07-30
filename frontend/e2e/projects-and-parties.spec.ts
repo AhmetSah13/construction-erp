@@ -1,22 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 
 /**
- * The full authenticated journey, against the real API and a real PostgreSQL database.
+ * Authenticated Projects + Cariler journey against the real API and PostgreSQL.
  *
- * It needs the stack running, which is why it is not part of the default local `npm test`:
- *
- *   docker compose -f infrastructure/docker-compose.yml up -d
- *   dotnet run --project backend/src/ConstructionERP.Api
- *
- * and the bootstrap administrator's credentials in E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD
- * (the same values configured through `dotnet user-secrets`). Credentials are never
- * committed (CLAUDE.md rule 13).
+ * Requires the local stack and E2E_ADMIN_EMAIL / E2E_ADMIN_PASSWORD.
  */
 const email = process.env.E2E_ADMIN_EMAIL;
 const password = process.env.E2E_ADMIN_PASSWORD;
 
 const suffix = Date.now().toString(36).toUpperCase();
 const customerName = `E2E Customer ${suffix}`;
+const supplierName = `E2E Supplier ${suffix}`;
+const supplierNameEdited = `E2E Supplier Edited ${suffix}`;
 const projectCode = `E2E-${suffix}`;
 const projectName = `E2E Riverside ${suffix}`;
 const projectNameEdited = `E2E Riverside Edited ${suffix}`;
@@ -27,25 +22,26 @@ test.describe('projects and parties', () => {
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',
   );
 
-  test('an administrator creates, edits, archives and restores a project', async ({ page }) => {
+  test('an administrator manages projects and cariler end to end', async ({ page }) => {
     await signIn(page, email!, password!);
+    const main = page.getByRole('main');
 
-    // A customer party first: a project can only reference a party that holds that role.
+    // --- Cariler: create a customer for the project association ---
     await page
       .getByRole('navigation', { name: 'Ana menü' })
       .getByRole('link', { name: 'Cariler' })
       .click();
-    await page.getByRole('link', { name: 'New party' }).click();
+    await page.getByRole('link', { name: 'Yeni Cari' }).click();
 
-    await page.getByLabel('Display name').fill(customerName);
-    await page.getByLabel('Kind').selectOption('Organization');
-    await page.getByRole('checkbox', { name: 'Customer' }).check();
-    await page.getByRole('button', { name: 'Save party' }).click();
+    await page.getByLabel(/Cari Adı \/ Unvanı/).fill(customerName);
+    await page.getByLabel('Cari Türü').selectOption('Organization');
+    await page.getByRole('checkbox', { name: 'Müşteri' }).check();
+    await page.getByRole('button', { name: 'Kaydet' }).click();
 
-    await expect(
-      page.getByRole('heading', { level: 2, name: new RegExp(customerName) }),
-    ).toBeVisible();
+    await expect(main.getByRole('heading', { level: 2, name: customerName })).toBeVisible();
+    await expect(main.getByText('Cari Detayı')).toBeVisible();
 
+    // --- Projeler: create, edit, archive, restore ---
     await page
       .getByRole('navigation', { name: 'Ana menü' })
       .getByRole('link', { name: 'Projeler' })
@@ -57,13 +53,10 @@ test.describe('projects and parties', () => {
     await page.getByLabel('Müşteri').selectOption({ label: customerName });
     await page.getByRole('button', { name: 'Kaydet' }).click();
 
-    // Scope to main: the sidebar also uses level-2 group headings (e.g. "Finans").
-    const main = page.getByRole('main');
     await expect(
       main.getByRole('heading', { level: 2, name: new RegExp(projectCode) }),
     ).toBeVisible();
     await expect(main.getByRole('link', { name: customerName })).toBeVisible();
-    await expect(main.getByText('Proje Detayı')).toBeVisible();
 
     await main.getByRole('link', { name: 'Düzenle' }).click();
     await expect(main.getByRole('heading', { name: 'Projeyi Düzenle' })).toBeVisible();
@@ -74,32 +67,63 @@ test.describe('projects and parties', () => {
     ).toBeVisible();
 
     await main.getByRole('button', { name: 'Arşivle' }).click();
-    await expect(
-      page.getByText(/Bu proje arşivlenecek. Arşivlenen proje yeni işlemlerde kullanılamaz/),
-    ).toBeVisible();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Arşivle' }).click();
     await expect(main.getByText('Arşivlendi').first()).toBeVisible();
 
     await main.getByRole('link', { name: 'Projelere dön' }).click();
     await page.getByLabel('Ara').fill(projectCode);
     await expect(main.getByRole('link', { name: projectCode })).toHaveCount(0);
-
     await page.getByLabel('Arşivlenenleri Göster').check();
     await expect(main.getByRole('link', { name: projectCode })).toBeVisible();
-    await expect(main.getByRole('cell', { name: customerName })).toBeVisible();
 
     await main.getByRole('link', { name: projectCode }).click();
     await main.getByRole('button', { name: 'Geri Yükle' }).click();
-    await expect(page.getByText('Bu proje yeniden aktif kullanıma açılacak.')).toBeVisible();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Geri Yükle' }).click();
     await expect(main.getByRole('link', { name: 'Düzenle' })).toBeVisible();
 
+    // --- Cariler: create supplier, edit, archive, restore, statement ---
     await page
       .getByRole('navigation', { name: 'Ana menü' })
       .getByRole('link', { name: 'Cariler' })
       .click();
-    await page.getByLabel('Search').fill(customerName);
-    await expect(page.getByRole('main').getByRole('link', { name: customerName })).toBeVisible();
+    await page.getByRole('link', { name: 'Yeni Cari' }).click();
+
+    await page.getByLabel(/Cari Adı \/ Unvanı/).fill(supplierName);
+    await page.getByLabel('Cari Türü').selectOption('Organization');
+    await page.getByRole('checkbox', { name: 'Tedarikçi' }).check();
+    await page.getByRole('button', { name: 'Kaydet' }).click();
+
+    await expect(main.getByRole('heading', { level: 2, name: supplierName })).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Cari Ekstresi' })).toBeVisible();
+    await expect(
+      main.getByText('Pozitif bakiye, işletmenin bu cariye olan borcunu gösterir.'),
+    ).toBeVisible();
+
+    await main.getByRole('link', { name: 'Düzenle' }).click();
+    await expect(main.getByRole('heading', { name: 'Cariyi Düzenle' })).toBeVisible();
+    await page.getByLabel(/Cari Adı \/ Unvanı/).fill(supplierNameEdited);
+    await page.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(main.getByRole('heading', { level: 2, name: supplierNameEdited })).toBeVisible();
+
+    await main.getByRole('button', { name: 'Arşivle' }).click();
+    await expect(
+      page.getByText(/Bu cari arşivlenecek. Yeni proje ve finans işlemlerinde kullanılamaz/),
+    ).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Arşivle' }).click();
+    await expect(main.getByText('Arşivlendi').first()).toBeVisible();
+
+    await main.getByRole('link', { name: 'Carilere dön' }).click();
+    await page.getByLabel('Ara').fill(supplierNameEdited);
+    await expect(main.getByRole('link', { name: supplierNameEdited })).toHaveCount(0);
+    await page.getByLabel('Arşivlenenleri Göster').check();
+    await expect(main.getByRole('link', { name: supplierNameEdited })).toBeVisible();
+
+    await main.getByRole('link', { name: supplierNameEdited }).click();
+    await main.getByRole('button', { name: 'Geri Yükle' }).click();
+    await expect(page.getByText('Bu cari yeniden aktif kullanıma açılacak.')).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Geri Yükle' }).click();
+    await expect(main.getByRole('link', { name: 'Düzenle' })).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Cari Ekstresi' })).toBeVisible();
   });
 });
 

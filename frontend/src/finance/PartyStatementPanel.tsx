@@ -2,10 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { toMessage } from '../api/errorMessage';
 import { DEFAULT_PAGE_SIZE } from '../api/pagination';
 import Pager from '../components/Pager';
-import { EmptyState, ErrorState, LoadingState } from '../components/StateMessage';
 import { listProjects } from '../projects/projectsApi';
+import { Card, CardBody, CardHeader } from '../ui/Card';
+import { Input, Select } from '../ui/Field';
+import { Alert, EmptyState, LoadingBlock } from '../ui/Feedback';
 import {
   FINANCIAL_MOVEMENT_KIND_LABELS,
   getPartyStatement,
@@ -48,116 +51,168 @@ export default function PartyStatementPanel({ partyId }: PartyStatementPanelProp
   }
 
   return (
-    <section className="finance-panel" aria-labelledby="party-statement-heading">
-      <h3 id="party-statement-heading">Supplier statement</h3>
-      <p className="muted">
-        Balances are derived from posted movements. Positive closing balance means the company still
-        owes this supplier.
-      </p>
+    <section className="finance-panel" aria-label="Cari Ekstresi">
+      <Card>
+        <CardHeader
+          title="Cari Ekstresi"
+          description="Bakiyeler kesinleşmiş hareketlerden türetilir; React tarafında hesaplanmaz."
+        />
+        <CardBody>
+          <p className="mb-4 text-sm text-neutral-600">
+            Pozitif bakiye, işletmenin bu cariye olan borcunu gösterir.
+          </p>
 
-      <div className="filters">
-        <label className="filters__field">
-          <span>From date</span>
-          <input
-            type="date"
-            value={fromDate}
-            aria-label="Statement from date"
-            onChange={(event) => replaceFilter(() => setFromDate(event.target.value))}
-          />
-        </label>
-        <label className="filters__field">
-          <span>To date</span>
-          <input
-            type="date"
-            value={toDate}
-            aria-label="Statement to date"
-            onChange={(event) => replaceFilter(() => setToDate(event.target.value))}
-          />
-        </label>
-        <label className="filters__field">
-          <span>Project</span>
-          <select
-            value={projectId}
-            aria-label="Statement project"
-            onChange={(event) => replaceFilter(() => setProjectId(event.target.value))}
-          >
-            <option value="">All projects</option>
-            {projects.data?.items.map((project) => (
-              <option key={project.id} value={project.id}>
-                {project.code} · {project.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+          <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Input
+              type="date"
+              label="Başlangıç tarihi"
+              value={fromDate}
+              aria-label="Ekstre başlangıç tarihi"
+              onChange={(event) => replaceFilter(() => setFromDate(event.target.value))}
+            />
+            <Input
+              type="date"
+              label="Bitiş tarihi"
+              value={toDate}
+              aria-label="Ekstre bitiş tarihi"
+              onChange={(event) => replaceFilter(() => setToDate(event.target.value))}
+            />
+            <Select
+              label="Proje"
+              value={projectId}
+              aria-label="Ekstre projesi"
+              onChange={(event) => replaceFilter(() => setProjectId(event.target.value))}
+            >
+              <option value="">Tüm projeler</option>
+              {projects.data?.items.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.code} · {project.name}
+                </option>
+              ))}
+            </Select>
+          </div>
 
-      {statement.isPending && <LoadingState label="Loading statement…" />}
-      {statement.isError && <ErrorState error={statement.error} />}
-
-      {statement.isSuccess && (
-        <>
-          <dl className="detail-list">
-            <dt>Opening balance</dt>
-            <dd>{formatTry(statement.data.openingBalance)}</dd>
-            <dt>Total debit</dt>
-            <dd>{formatTry(statement.data.totalDebit)}</dd>
-            <dt>Total credit</dt>
-            <dd>{formatTry(statement.data.totalCredit)}</dd>
-            <dt>Closing balance</dt>
-            <dd>{formatTry(statement.data.closingBalance)}</dd>
-          </dl>
-
-          {statement.data.rows.items.length === 0 ? (
-            <EmptyState>No movements match this filter.</EmptyState>
-          ) : (
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Date</th>
-                    <th scope="col">Type</th>
-                    <th scope="col">Reference</th>
-                    <th scope="col">Description</th>
-                    <th scope="col">Project</th>
-                    <th scope="col">Debit</th>
-                    <th scope="col">Credit</th>
-                    <th scope="col">Balance</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {statement.data.rows.items.map((row) => (
-                    <tr key={row.movementId}>
-                      <td>{row.date}</td>
-                      <td>{FINANCIAL_MOVEMENT_KIND_LABELS[row.movementType]}</td>
-                      <td>{row.referenceNumber}</td>
-                      <td>{row.description}</td>
-                      <td>
-                        {row.projectId === null ? (
-                          '—'
-                        ) : (
-                          <Link to={`/projects/${row.projectId}`}>
-                            {row.projectCode ?? row.projectId}
-                          </Link>
-                        )}
-                      </td>
-                      <td>{row.debit === 0 ? '—' : formatTry(row.debit)}</td>
-                      <td>{row.credit === 0 ? '—' : formatTry(row.credit)}</td>
-                      <td>{formatTry(row.runningBalance)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-
-              <Pager
-                page={statement.data.rows.page}
-                pageSize={statement.data.rows.pageSize}
-                totalCount={statement.data.rows.totalCount}
-                onPageChange={setPage}
-              />
-            </div>
+          {statement.isPending && <LoadingBlock label="Cari ekstresi yükleniyor…" rows={4} />}
+          {statement.isError && (
+            <Alert tone="danger" title="Ekstre yüklenemedi">
+              {toMessage(statement.error)}
+            </Alert>
           )}
-        </>
-      )}
+
+          {statement.isSuccess && (
+            <>
+              <dl className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                  <dt className="text-xs font-medium text-neutral-500">Açılış Bakiyesi</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                    {formatTry(statement.data.openingBalance)}
+                  </dd>
+                </div>
+                <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                  <dt className="text-xs font-medium text-neutral-500">Borç</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                    {formatTry(statement.data.totalDebit)}
+                  </dd>
+                </div>
+                <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                  <dt className="text-xs font-medium text-neutral-500">Alacak</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                    {formatTry(statement.data.totalCredit)}
+                  </dd>
+                </div>
+                <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                  <dt className="text-xs font-medium text-neutral-500">Kapanış Bakiyesi</dt>
+                  <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-neutral-900">
+                    {formatTry(statement.data.closingBalance)}
+                  </dd>
+                </div>
+              </dl>
+
+              {statement.data.rows.items.length === 0 ? (
+                <EmptyState
+                  title="Hareket bulunamadı"
+                  description="Bu filtreye uyan ekstre hareketi yok."
+                />
+              ) : (
+                <>
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[48rem] border-collapse text-left text-sm">
+                      <thead>
+                        <tr className="border-b border-border text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
+                          <th scope="col" className="py-2 pr-3">
+                            Tarih
+                          </th>
+                          <th scope="col" className="py-2 pr-3">
+                            Tür
+                          </th>
+                          <th scope="col" className="py-2 pr-3">
+                            Referans
+                          </th>
+                          <th scope="col" className="py-2 pr-3">
+                            Açıklama
+                          </th>
+                          <th scope="col" className="py-2 pr-3">
+                            Proje
+                          </th>
+                          <th scope="col" className="py-2 pr-3">
+                            Borç
+                          </th>
+                          <th scope="col" className="py-2 pr-3">
+                            Alacak
+                          </th>
+                          <th scope="col" className="py-2">
+                            Bakiye
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {statement.data.rows.items.map((row) => (
+                          <tr key={row.movementId} className="border-b border-border">
+                            <td className="py-2 pr-3">{row.date}</td>
+                            <td className="py-2 pr-3">
+                              {FINANCIAL_MOVEMENT_KIND_LABELS[row.movementType]}
+                            </td>
+                            <td className="py-2 pr-3">{row.referenceNumber}</td>
+                            <td className="py-2 pr-3">{row.description}</td>
+                            <td className="py-2 pr-3">
+                              {row.projectId === null ? (
+                                '—'
+                              ) : (
+                                <Link
+                                  to={`/projects/${row.projectId}`}
+                                  className="text-accent-700 hover:underline"
+                                >
+                                  {row.projectCode ?? row.projectId}
+                                </Link>
+                              )}
+                            </td>
+                            <td className="py-2 pr-3 font-mono tabular-nums">
+                              {row.debit === 0 ? '—' : formatTry(row.debit)}
+                            </td>
+                            <td className="py-2 pr-3 font-mono tabular-nums">
+                              {row.credit === 0 ? '—' : formatTry(row.credit)}
+                            </td>
+                            <td className="py-2 font-mono tabular-nums">
+                              {formatTry(row.runningBalance)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <Pager
+                    page={statement.data.rows.page}
+                    pageSize={statement.data.rows.pageSize}
+                    totalCount={statement.data.rows.totalCount}
+                    onPageChange={setPage}
+                  />
+                </>
+              )}
+            </>
+          )}
+        </CardBody>
+      </Card>
     </section>
   );
 }

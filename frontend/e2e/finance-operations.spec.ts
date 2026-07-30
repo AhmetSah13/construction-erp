@@ -25,27 +25,32 @@ test.describe('finance operations', () => {
 
   test('administrator posts an expense, settles partially, then reverses', async ({ page }) => {
     await signIn(page, email!, password!);
+    const main = page.getByRole('main');
 
     await page
       .getByRole('navigation', { name: 'Ana menü' })
       .getByRole('link', { name: 'Cariler' })
       .click();
-    await page.getByRole('link', { name: 'New party' }).click();
-    await page.getByLabel('Display name').fill(supplierName);
-    await page.getByLabel('Kind').selectOption('Organization');
-    await page.getByRole('checkbox', { name: 'Supplier' }).check();
-    await page.getByRole('button', { name: 'Save party' }).click();
-    await expect(page.getByRole('heading', { level: 2 })).toContainText(supplierName);
+    await page.getByRole('link', { name: 'Yeni Cari' }).click();
+    await page.getByLabel(/Cari Adı \/ Unvanı/).fill(supplierName);
+    await page.getByLabel('Cari Türü').selectOption('Organization');
+    await page.getByRole('checkbox', { name: 'Tedarikçi' }).check();
+    await page.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(main.getByRole('heading', { level: 2, name: supplierName })).toBeVisible();
+    await expect(main.getByText('Cari Detayı')).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Cari Ekstresi' })).toBeVisible();
 
     await page
       .getByRole('navigation', { name: 'Ana menü' })
       .getByRole('link', { name: 'Projeler' })
       .click();
-    await page.getByRole('link', { name: 'New project' }).click();
-    await page.getByLabel('Code').fill(projectCode);
-    await page.getByLabel('Name').fill(projectName);
-    await page.getByRole('button', { name: 'Save project' }).click();
-    await expect(page.getByRole('heading', { level: 2 })).toContainText(projectCode);
+    await page.getByRole('link', { name: 'Yeni Proje' }).click();
+    await page.getByLabel(/Proje Kodu/).fill(projectCode);
+    await page.getByLabel(/Proje Adı/).fill(projectName);
+    await page.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(
+      main.getByRole('heading', { level: 2, name: new RegExp(projectCode) }),
+    ).toBeVisible();
 
     await page
       .getByRole('navigation', { name: 'Ana menü' })
@@ -56,7 +61,9 @@ test.describe('finance operations', () => {
     await page.getByLabel('Name').fill(accountName);
     await page.getByLabel('Type').selectOption('Bank');
     await page.getByRole('button', { name: 'Save account' }).click();
-    await expect(page.getByRole('heading', { level: 2 })).toContainText(accountCode);
+    await expect(
+      main.getByRole('heading', { level: 2, name: new RegExp(accountCode) }),
+    ).toBeVisible();
 
     await page
       .getByRole('navigation', { name: 'Ana menü' })
@@ -70,10 +77,10 @@ test.describe('finance operations', () => {
     await page.getByLabel('Description').fill(`E2E cement ${suffix}`);
     await page.getByRole('button', { name: 'Save expense' }).click();
 
-    await expect(page.getByRole('heading', { level: 2 })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Post' })).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: 'Post' }).click();
     await page.getByRole('button', { name: 'Yes, post' }).click();
-    await expect(page.getByText('Posted', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
 
     await page.getByRole('link', { name: 'Record payment' }).click();
     await expect(page.getByLabel('Posted expense')).not.toHaveValue('');
@@ -88,7 +95,7 @@ test.describe('finance operations', () => {
     await expect(page.getByRole('button', { name: 'Post' })).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: 'Post' }).click();
     await page.getByRole('button', { name: 'Yes, post' }).click();
-    await expect(page.getByText('Posted', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
 
     const expenseLink = page.getByRole('link', { name: /EXP-/ }).first();
     await expenseLink.click();
@@ -98,7 +105,7 @@ test.describe('finance operations', () => {
     await page.getByRole('link', { name: /PAY-/ }).click();
     await page.getByRole('button', { name: 'Reverse' }).click();
     await page.getByRole('button', { name: 'Yes, reverse' }).click();
-    await expect(page.getByText('Reversed', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Ters Çevrildi', { exact: true }).first()).toBeVisible();
 
     await page.getByRole('link', { name: /EXP-/ }).click();
     await expect(page.locator('.settlement-panel').getByText('₺100.000,00').nth(1)).toBeVisible();
@@ -106,7 +113,7 @@ test.describe('finance operations', () => {
 
     await page.getByRole('button', { name: 'Reverse' }).click();
     await page.getByRole('button', { name: 'Yes, reverse' }).click();
-    await expect(page.getByText('Reversed', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('Ters Çevrildi', { exact: true }).first()).toBeVisible();
   });
 });
 
@@ -117,5 +124,7 @@ async function signIn(page: Page, administratorEmail: string, administratorPassw
   await page.getByLabel('Parola').fill(administratorPassword);
   await page.getByRole('button', { name: 'Oturum aç' }).click();
 
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Ana menü' })).toBeVisible({
+    timeout: 15_000,
+  });
 }

@@ -11,10 +11,10 @@ export const FINANCIAL_MOVEMENT_KINDS = [
 export type FinancialMovementKind = (typeof FINANCIAL_MOVEMENT_KINDS)[number];
 
 export const FINANCIAL_MOVEMENT_KIND_LABELS: Record<FinancialMovementKind, string> = {
-  SupplierExpenseLiability: 'Expense',
-  SupplierExpenseLiabilityReversal: 'Expense reversal',
-  SupplierPaymentSettlement: 'Payment',
-  SupplierPaymentSettlementReversal: 'Payment reversal',
+  SupplierExpenseLiability: 'Gider',
+  SupplierExpenseLiabilityReversal: 'Gider ters kayıt',
+  SupplierPaymentSettlement: 'Ödeme',
+  SupplierPaymentSettlementReversal: 'Ödeme ters kayıt',
 };
 
 export interface PartyStatementRow {
