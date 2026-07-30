@@ -46,6 +46,11 @@ public static class PartyEndpoints
             .WithName("ArchiveParty")
             .WithSummary("Archives a party without deleting it.");
 
+        group.MapPost("/{id:guid}/restore", RestoreAsync)
+            .RequireAuthorization(Permissions.Parties.Restore)
+            .WithName("RestoreParty")
+            .WithSummary("Restores an archived party. Active parties are refused.");
+
         return endpoints;
     }
 
@@ -80,4 +85,10 @@ public static class PartyEndpoints
         PartyService parties,
         CancellationToken cancellationToken) =>
         (await parties.ArchiveAsync(id, cancellationToken)).ToOkResult();
+
+    private static async Task<IResult> RestoreAsync(
+        Guid id,
+        PartyService parties,
+        CancellationToken cancellationToken) =>
+        (await parties.RestoreAsync(id, cancellationToken)).ToOkResult();
 }

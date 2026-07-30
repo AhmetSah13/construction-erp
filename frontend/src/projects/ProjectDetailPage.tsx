@@ -5,12 +5,12 @@ import { Link, useParams } from 'react-router-dom';
 import ArchiveAction from '../components/ArchiveAction';
 import { toMessage } from '../api/errorMessage';
 import { ErrorState, LoadingState } from '../components/StateMessage';
-import { archiveProject, getProject, PROJECT_STATUS_LABELS } from './projectsApi';
+import { archiveProject, getProject, PROJECT_STATUS_LABELS, restoreProject } from './projectsApi';
 
 export default function ProjectDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
-  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const project = useQuery({
     queryKey: ['project', id],
@@ -18,14 +18,22 @@ export default function ProjectDetailPage() {
     enabled: id !== undefined,
   });
 
+  const refresh = async () => {
+    setActionError(null);
+    await queryClient.invalidateQueries({ queryKey: ['project', id] });
+    await queryClient.invalidateQueries({ queryKey: ['projects'] });
+  };
+
   const archive = useMutation({
     mutationFn: () => archiveProject(id!),
-    onSuccess: async () => {
-      setArchiveError(null);
-      await queryClient.invalidateQueries({ queryKey: ['project', id] });
-      await queryClient.invalidateQueries({ queryKey: ['projects'] });
-    },
-    onError: (error: unknown) => setArchiveError(toMessage(error)),
+    onSuccess: refresh,
+    onError: (error: unknown) => setActionError(toMessage(error)),
+  });
+
+  const restore = useMutation({
+    mutationFn: () => restoreProject(id!),
+    onSuccess: refresh,
+    onError: (error: unknown) => setActionError(toMessage(error)),
   });
 
   if (project.isPending) {
@@ -44,23 +52,33 @@ export default function ProjectDetailPage() {
           {project.data.isArchived && <span className="badge">Archived</span>}
         </h2>
 
-        {!project.data.isArchived && (
-          <div className="page-header__actions">
-            <Link className="button-link" to={`/projects/${project.data.id}/edit`}>
-              Edit
-            </Link>
-            <ArchiveAction
-              label={project.data.code}
-              pending={archive.isPending}
-              onConfirm={() => archive.mutate()}
-            />
-          </div>
-        )}
+        <div className="page-header__actions">
+          {!project.data.isArchived ? (
+            <>
+              <Link className="button-link" to={`/projects/${project.data.id}/edit`}>
+                Edit
+              </Link>
+              <ArchiveAction
+                label={project.data.code}
+                pending={archive.isPending}
+                onConfirm={() => archive.mutate()}
+              />
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => restore.mutate()}
+              disabled={restore.isPending}
+            >
+              {restore.isPending ? 'Restoring…' : 'Restore'}
+            </button>
+          )}
+        </div>
       </header>
 
-      {archiveError !== null && (
+      {actionError !== null && (
         <p className="state state--error" role="alert">
-          {archiveError}
+          {actionError}
         </p>
       )}
 

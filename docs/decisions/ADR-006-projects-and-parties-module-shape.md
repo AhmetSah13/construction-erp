@@ -21,9 +21,9 @@ shape of a module, not only about these two aggregates.
 | `Api` | Endpoints, permission policies, the validation filter, and the problem-details mapping. |
 
 Entities have private constructors and private setters; state changes go through named
-methods (`Create`, `Update`, `Archive`) that enforce the invariants. `TimeProvider` is
-injected rather than reading `DateTime.UtcNow` inside the domain, so timestamps are
-assertable.
+methods (`Create`, `Update`, `Archive`, `Restore`) that enforce the invariants.
+`TimeProvider` is injected rather than reading `DateTime.UtcNow` inside the domain, so
+timestamps are assertable.
 
 ### One write contract per aggregate
 
@@ -49,11 +49,18 @@ a query per row.
 exceptions remain a safety net and are mapped by `BusinessExceptionHandler`; reaching it
 means a rule was not mirrored by the layers in front of the entity.
 
-### Archiving replaces deletion
+### Archiving and restore
 
 No `DELETE` endpoint exists on either module, and the foreign key from `Projects` to
-`Parties` is `ON DELETE RESTRICT`. Archiving is one-way in this version; a restore operation
-is a separate, explicit task.
+`Parties` is `ON DELETE RESTRICT`. Soft archive is the substitute for deletion:
+
+- Archive is soft and explicit (`POST …/archive`); the row stays, with `IsArchived = true`.
+- Archived records cannot be modified directly (`Update` / a second archive return
+  Conflict; the domain refuses the same changes).
+- Restoration uses dedicated restore endpoints (`POST …/restore`) and the matching
+  `Restore` domain methods and `Projects.Restore` / `Parties.Restore` permissions.
+- Restoring an already active record returns Conflict.
+- No database schema change was required: restore flips the existing `IsArchived` flag.
 
 ### Case-insensitive project code
 
@@ -93,11 +100,9 @@ Reordering an enum member cannot silently change the meaning of stored data.
 - The validator and the entity state some rules twice, by design; they must be changed
   together.
 - `NormalizedCode` is a second column to keep in sync, done in one place in the entity.
-- Archiving cannot yet be undone, so a mistake needs a database fix until restore exists.
 
 ## Follow-up
 
-- A restore operation for archived projects and parties.
 - Narrower roles once more than one kind of user exists.
 - `Respawn` now resets the business tables between integration tests, closing the follow-up
   recorded in ADR-004.

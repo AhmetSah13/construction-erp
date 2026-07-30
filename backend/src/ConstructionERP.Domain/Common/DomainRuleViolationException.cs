@@ -32,8 +32,7 @@ public class DomainRuleViolationException : Exception
 /// </summary>
 /// <remarks>
 /// Archiving is the system's substitute for deletion (CLAUDE.md rule 16): the row stays,
-/// but it is closed to further change until a future task introduces an explicit restore
-/// operation.
+/// but it is closed to further change until an explicit restore reopens it.
 /// </remarks>
 public sealed class ArchivedRecordModificationException : DomainRuleViolationException
 {

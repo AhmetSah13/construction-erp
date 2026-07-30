@@ -6,7 +6,7 @@ using ConstructionERP.Domain.Projects;
 namespace ConstructionERP.Application.Projects;
 
 /// <summary>
-/// The Projects use cases: search, read, create, update and archive.
+/// The Projects use cases: search, read, create, update, archive and restore.
 /// </summary>
 /// <remarks>
 /// Two rules here need the database and therefore cannot live in the validator or the
@@ -132,6 +132,35 @@ public sealed class ProjectService(
         }
 
         project.Archive(timeProvider.GetUtcNow().UtcDateTime);
+
+        await projects.SaveChangesAsync(cancellationToken);
+
+        var response = await projects.FindResponseAsync(id, cancellationToken);
+
+        return response is null
+            ? OperationResult.Failure<ProjectResponse>(NotFound(id))
+            : OperationResult.Success(response);
+    }
+
+    public async Task<OperationResult<ProjectResponse>> RestoreAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var project = await projects.FindAsync(id, cancellationToken);
+
+        if (project is null)
+        {
+            return OperationResult.Failure<ProjectResponse>(NotFound(id));
+        }
+
+        if (!project.IsArchived)
+        {
+            return OperationResult.Failure<ProjectResponse>(OperationError.Conflict(
+                "Not archived.",
+                "This project is not archived."));
+        }
+
+        project.Restore(timeProvider.GetUtcNow().UtcDateTime);
 
         await projects.SaveChangesAsync(cancellationToken);
 

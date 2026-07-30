@@ -89,14 +89,29 @@ public sealed class Project
     }
 
     /// <summary>
-    /// Closes the project to further use without deleting it. Archiving is not reversible in
-    /// this version; a restore operation is a separate, explicit task.
+    /// Closes the project to further use without deleting it. An archived project is restored
+    /// only through the explicit <see cref="Restore"/> operation.
     /// </summary>
     public void Archive(DateTime utcNow)
     {
         EnsureNotArchived();
 
         IsArchived = true;
+        UpdatedAtUtc = utcNow;
+    }
+
+    /// <summary>
+    /// Reopens an archived project. Restoring an active project is refused.
+    /// </summary>
+    public void Restore(DateTime utcNow)
+    {
+        if (!IsArchived)
+        {
+            throw new DomainRuleViolationException(
+                "An active project cannot be restored.");
+        }
+
+        IsArchived = false;
         UpdatedAtUtc = utcNow;
     }
 

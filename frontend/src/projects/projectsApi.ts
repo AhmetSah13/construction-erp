@@ -67,3 +67,7 @@ export function updateProject(id: string, request: ProjectWriteRequest): Promise
 export function archiveProject(id: string): Promise<Project> {
   return apiPost<Project>(`/api/projects/${id}/archive`);
 }
+
+export function restoreProject(id: string): Promise<Project> {
+  return apiPost<Project>(`/api/projects/${id}/restore`);
+}
