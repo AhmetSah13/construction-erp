@@ -1,14 +1,16 @@
 import { apiGet, apiPost, apiPut, toQueryString } from '../api/http';
 import type { PagedResult } from '../api/pagination';
+import { FINANCIAL_STATUS_LABELS_TR } from '../ui/statusLabels';
 
 export const EXPENSE_STATUSES = ['Draft', 'Posted', 'Reversed'] as const;
 export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
 
-export const EXPENSE_STATUS_LABELS: Record<ExpenseStatus, string> = {
-  Draft: 'Draft',
-  Posted: 'Posted',
-  Reversed: 'Reversed',
-};
+/**
+ * The label shown for a status; the wire value stays the enum name. The Turkish
+ * wording lives in the design system, so the same lifecycle reads identically
+ * on an expense, on a payment and inside a `StatusBadge`.
+ */
+export const EXPENSE_STATUS_LABELS: Record<ExpenseStatus, string> = FINANCIAL_STATUS_LABELS_TR;
 
 export interface Expense {
   readonly id: string;

@@ -1,374 +1,425 @@
-:root {
-  color-scheme: light dark;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
-  line-height: 1.5;
-}
+@import 'tailwindcss';
+@import './styles/tokens.css';
 
-body {
-  margin: 0;
-}
+/* ---------------------------------------------------------------------------
+   Base layer — the defaults every page inherits.
+   --------------------------------------------------------------------------- */
 
-.app-shell {
-  margin: 0 auto;
-  max-width: 60rem;
-  padding: 2rem 1.5rem;
-}
+@layer base {
+  html {
+    /* Light is the production interface for this phase; opting out of
+       `color-scheme: light dark` stops the browser from theming form controls
+       and scrollbars dark on a machine set to dark mode, which would leave the
+       app half-styled. */
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
 
-.app-shell h1 {
-  font-size: clamp(1.5rem, 4vw, 2.25rem);
-  margin-bottom: 0.5rem;
-}
+  body {
+    background-color: var(--color-surface-sunken);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+  }
 
-.app-shell__header {
-  align-items: baseline;
-  border-bottom: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  justify-content: space-between;
-  margin-bottom: 1.5rem;
-}
+  h1,
+  h2,
+  h3,
+  h4 {
+    color: var(--color-text);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
 
-.app-shell__session {
-  align-items: center;
-  display: flex;
-  gap: 0.75rem;
-}
+  /* Figures line up down a column: financial tables are read vertically. */
+  table,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
 
-.sign-in {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  max-width: 22rem;
-}
+  /* A single visible focus treatment for everything the browser focuses,
+     including elements that predate the design system. */
+  :focus-visible {
+    outline-width: var(--focus-ring-width);
+    outline-style: solid;
+    outline-color: var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+  }
 
-.sign-in h2 {
-  font-size: 1.125rem;
-  margin: 0;
-}
+  ::placeholder {
+    color: var(--color-text-subtle);
+  }
 
-.sign-in__field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.sign-in__field input {
-  border: 1px solid color-mix(in srgb, currentcolor 35%, transparent);
-  border-radius: 0.25rem;
-  font: inherit;
-  padding: 0.5rem;
-}
-
-.sign-in__field input[aria-invalid='true'] {
-  border-color: #c0392b;
-}
-
-.sign-in__error {
-  color: #c0392b;
-  font-size: 0.875rem;
-  margin: 0;
-}
-
-button {
-  border: 1px solid color-mix(in srgb, currentcolor 35%, transparent);
-  border-radius: 0.25rem;
-  cursor: pointer;
-  font: inherit;
-  padding: 0.5rem 1rem;
-}
-
-button:disabled {
-  cursor: progress;
-  opacity: 0.6;
+  /* Decorative motion is not part of this design language, and any transition
+     that survives is removed for readers who ask for that. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
 }
 
 /* ---------------------------------------------------------------------------
-   Business pages: navigation, filters, tables, forms and record detail.
-   Layout is fluid and wide content scrolls inside its own container, so the
-   page body never scrolls sideways on a phone.
+   Business pages — projects, parties, expenses, payments and accounts.
+
+   These screens are not redesigned in this phase; they keep the class names
+   they already use. What changes here is only that those classes now draw
+   their colours, borders, radii and spacing from the design tokens, so the
+   pages sit inside the new shell without looking like a different product.
+   Their markup and behaviour are untouched.
    --------------------------------------------------------------------------- */
 
-.app-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  margin-bottom: 1.5rem;
-}
+@layer components {
+  .page-header {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    justify-content: space-between;
+    margin-bottom: 1.25rem;
+  }
 
-.app-nav__link {
-  border: 1px solid transparent;
-  border-radius: 0.25rem;
-  color: inherit;
-  padding: 0.4rem 0.75rem;
-  text-decoration: none;
-}
+  .page-header h2 {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    font-size: var(--text-xl);
+    gap: 0.5rem;
+    line-height: var(--text-xl--line-height);
+    margin: 0;
+  }
 
-.app-nav__link:hover {
-  background: color-mix(in srgb, currentcolor 8%, transparent);
-}
+  .page-header__actions {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
 
-.app-nav__link.is-active {
-  border-color: color-mix(in srgb, currentcolor 35%, transparent);
-  font-weight: 600;
-}
+  /* Buttons and link-buttons on business pages. The shell and the Phase 1
+     screens use the `Button` component instead; these element selectors keep
+     the not-yet-redesigned pages consistent with it. */
+  button {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+    cursor: pointer;
+    font: inherit;
+    font-weight: 500;
+    padding: 0.375rem 0.75rem;
+  }
 
-.page-header {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  justify-content: space-between;
-  margin-bottom: 1rem;
-}
+  button:hover:not(:disabled) {
+    background-color: var(--color-surface-muted);
+  }
 
-.page-header h2 {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0;
-}
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
 
-.page-header__actions {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
+  .button-link,
+  .archive-action__confirm {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+    display: inline-block;
+    font-weight: 500;
+    padding: 0.375rem 0.75rem;
+    text-decoration: none;
+  }
 
-.button-link {
-  border: 1px solid color-mix(in srgb, currentcolor 35%, transparent);
-  border-radius: 0.25rem;
-  color: inherit;
-  padding: 0.5rem 1rem;
-  text-decoration: none;
-}
+  .button-link:hover {
+    background-color: var(--color-surface-muted);
+  }
 
-.filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
+  .filters {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 1rem;
+    padding: 1rem;
+  }
 
-.filters__field {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 12rem;
-  gap: 0.25rem;
-}
+  .filters__field {
+    display: flex;
+    flex: 1 1 12rem;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
 
-.filters__field input,
-.filters__field select {
-  border: 1px solid color-mix(in srgb, currentcolor 35%, transparent);
-  border-radius: 0.25rem;
-  font: inherit;
-  padding: 0.45rem;
-}
+  .filters__field > span,
+  .record-form__field > label,
+  .record-form__field legend {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+    font-weight: 500;
+  }
 
-.filters__checkbox,
-.checkbox {
-  align-items: center;
-  display: flex;
-  gap: 0.4rem;
-}
+  .filters__field input,
+  .filters__field select,
+  .record-form__field input,
+  .record-form__field select,
+  .record-form__field textarea {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    color: var(--color-text);
+    font: inherit;
+    padding: 0.375rem 0.5rem;
+    width: 100%;
+  }
 
-.table-scroll {
-  overflow-x: auto;
-}
+  .filters__field input:focus-visible,
+  .filters__field select:focus-visible,
+  .record-form__field input:focus-visible,
+  .record-form__field select:focus-visible,
+  .record-form__field textarea:focus-visible {
+    border-color: var(--color-accent-500);
+  }
 
-.data-table {
-  border-collapse: collapse;
-  min-width: 40rem;
-  width: 100%;
-}
+  .record-form__field input[aria-invalid='true'],
+  .record-form__field select[aria-invalid='true'] {
+    border-color: var(--color-danger-500);
+  }
 
-.data-table th,
-.data-table td {
-  border-bottom: 1px solid color-mix(in srgb, currentcolor 15%, transparent);
-  padding: 0.5rem 0.6rem;
-  text-align: left;
-  vertical-align: top;
-}
+  .filters__checkbox,
+  .checkbox {
+    align-items: center;
+    display: flex;
+    gap: 0.4rem;
+  }
 
-.data-table thead th {
-  font-size: 0.8rem;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
+  .filters__checkbox input[type='checkbox'],
+  .checkbox input[type='checkbox'] {
+    accent-color: var(--color-accent-600);
+    height: 1rem;
+    width: 1rem;
+  }
 
-.data-table tbody th {
-  font-weight: 600;
-}
+  /* Wide tables scroll inside their own container, so no page ever scrolls
+     sideways on a phone. */
+  .table-scroll {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    overflow-x: auto;
+  }
 
-.data-table__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
+  .data-table {
+    border-collapse: collapse;
+    min-width: 40rem;
+    width: 100%;
+  }
 
-.badge {
-  border: 1px solid color-mix(in srgb, currentcolor 35%, transparent);
-  border-radius: 999px;
-  font-size: 0.7rem;
-  margin-left: 0.4rem;
-  padding: 0.05rem 0.5rem;
-  text-transform: uppercase;
-}
+  .data-table th,
+  .data-table td {
+    border-bottom: 1px solid var(--color-border);
+    padding: 0.5rem 0.75rem;
+    text-align: left;
+    vertical-align: top;
+  }
 
-.muted {
-  opacity: 0.6;
-}
+  .data-table thead th {
+    background-color: var(--color-surface-muted);
+    color: var(--color-text-muted);
+    font-size: var(--text-2xs);
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
 
-.pager {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 1rem;
-}
+  .data-table tbody tr:last-child th,
+  .data-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
 
-.pager__status {
-  font-size: 0.875rem;
-  opacity: 0.8;
-}
+  .data-table tbody tr:hover {
+    background-color: var(--color-neutral-25);
+  }
 
-.archive-action {
-  align-items: center;
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
+  .data-table tbody th {
+    font-weight: 600;
+  }
 
-.archive-action__question {
-  font-size: 0.875rem;
-}
+  .data-table a {
+    color: var(--color-accent-700);
+    font-weight: 500;
+    text-decoration: none;
+  }
 
-.state {
-  margin: 1rem 0;
-}
+  .data-table a:hover {
+    text-decoration: underline;
+  }
 
-.state--empty,
-.state--loading {
-  opacity: 0.75;
-}
+  .data-table__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
 
-.state--error {
-  color: #c0392b;
-}
+  .badge {
+    background-color: var(--color-surface-muted);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    color: var(--color-text-muted);
+    display: inline-block;
+    font-size: var(--text-2xs);
+    font-weight: 500;
+    margin-left: 0.4rem;
+    padding: 0.05rem 0.4rem;
+  }
 
-.field-error {
-  color: #c0392b;
-  font-size: 0.875rem;
-}
+  .muted {
+    color: var(--color-text-subtle);
+  }
 
-.record-form {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  max-width: 44rem;
-}
+  .pager {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1rem;
+  }
 
-.record-form__row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
+  .pager__status {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
 
-.record-form__row > .record-form__field {
-  flex: 1 1 14rem;
-}
+  .archive-action {
+    align-items: center;
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
 
-.record-form__field {
-  border: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  margin: 0;
-  padding: 0;
-}
+  .archive-action__question {
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
 
-.record-form__field input,
-.record-form__field select,
-.record-form__field textarea {
-  border: 1px solid color-mix(in srgb, currentcolor 35%, transparent);
-  border-radius: 0.25rem;
-  font: inherit;
-  padding: 0.5rem;
-  width: 100%;
-}
+  .state {
+    margin: 1rem 0;
+  }
 
-.record-form__field input[aria-invalid='true'],
-.record-form__field select[aria-invalid='true'] {
-  border-color: #c0392b;
-}
+  .state--empty,
+  .state--loading {
+    color: var(--color-text-muted);
+  }
 
-.record-form__field legend {
-  padding: 0 0 0.3rem;
-}
+  .state--error {
+    background-color: var(--color-danger-50);
+    border: 1px solid var(--color-danger-200);
+    border-radius: var(--radius-md);
+    color: var(--color-danger-700);
+    padding: 0.625rem 0.875rem;
+  }
 
-.record-form__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
+  .field-error {
+    color: var(--color-danger-600);
+    font-size: var(--text-xs);
+  }
 
-.detail-list {
-  display: grid;
-  gap: 0.4rem 1rem;
-  grid-template-columns: minmax(8rem, max-content) 1fr;
-  margin: 0 0 1.5rem;
-}
+  .record-form {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: var(--spacing-content-narrow);
+    padding: 1.25rem;
+  }
 
-.detail-list dt {
-  font-weight: 600;
-  opacity: 0.8;
-}
+  .record-form__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+  }
 
-.detail-list dd {
-  margin: 0;
-}
+  .record-form__row > .record-form__field {
+    flex: 1 1 14rem;
+  }
 
-.settlement-panel,
-.related-payments {
-  margin: 1.5rem 0;
-}
+  .record-form__field {
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin: 0;
+    min-width: 0;
+    padding: 0;
+  }
 
-.settlement-panel h3,
-.related-payments h3 {
-  font-size: 1.05rem;
-  margin: 0 0 0.75rem;
-}
+  .record-form__field legend {
+    padding: 0 0 0.3rem;
+  }
 
-.settlement-hint {
-  background: color-mix(in srgb, currentcolor 6%, transparent);
-  border-radius: 0.25rem;
-  margin: 0;
-  padding: 0.75rem 1rem;
-}
+  .record-form__actions {
+    border-top: 1px solid var(--color-border);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-top: 1rem;
+  }
 
-.app-nav__section {
-  align-self: center;
-  font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  margin-left: 0.5rem;
-  opacity: 0.65;
-  text-transform: uppercase;
-}
+  .detail-list {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    display: grid;
+    gap: 0.6rem 1.5rem;
+    grid-template-columns: minmax(8rem, max-content) 1fr;
+    margin: 0 0 1.5rem;
+    padding: 1.25rem;
+  }
 
-.finance-panel {
-  border-top: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
-  margin: 1.75rem 0 1rem;
-  padding-top: 1.25rem;
-}
+  .detail-list dt {
+    color: var(--color-text-muted);
+    font-weight: 500;
+  }
 
-.finance-panel h3 {
-  font-size: 1.05rem;
-  margin: 0 0 0.4rem;
+  .detail-list dd {
+    margin: 0;
+  }
+
+  .settlement-panel,
+  .related-payments,
+  .finance-panel {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    margin: 1.25rem 0;
+    padding: 1.25rem;
+  }
+
+  .settlement-panel h3,
+  .related-payments h3,
+  .finance-panel h3 {
+    font-size: var(--text-lg);
+    margin: 0 0 0.75rem;
+  }
+
+  .settlement-hint {
+    background-color: var(--color-info-50);
+    border: 1px solid var(--color-info-200);
+    border-radius: var(--radius-md);
+    color: var(--color-info-700);
+    margin: 0;
+    padding: 0.625rem 0.875rem;
+  }
 }

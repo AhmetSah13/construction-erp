@@ -13,6 +13,30 @@ vi.mock('./auth/authApi', () => ({
   signOut: vi.fn(),
 }));
 
+const emptyPage = { items: [], page: 1, pageSize: 1, totalCount: 0, totalPages: 0 };
+
+// The dashboard reads record counts from four list endpoints. They are not what these
+// tests are about, so each one is stubbed to an empty page.
+vi.mock('./projects/projectsApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./projects/projectsApi')>()),
+  listProjects: vi.fn(() => Promise.resolve(emptyPage)),
+}));
+
+vi.mock('./parties/partiesApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./parties/partiesApi')>()),
+  listParties: vi.fn(() => Promise.resolve(emptyPage)),
+}));
+
+vi.mock('./finance/expensesApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./finance/expensesApi')>()),
+  listExpenses: vi.fn(() => Promise.resolve(emptyPage)),
+}));
+
+vi.mock('./finance/supplierPaymentsApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./finance/supplierPaymentsApi')>()),
+  listSupplierPayments: vi.fn(() => Promise.resolve(emptyPage)),
+}));
+
 const fetchCurrentUserMock = vi.mocked(fetchCurrentUser);
 const signInMock = vi.mocked(signIn);
 const signOutMock = vi.mocked(signOut);
@@ -40,19 +64,26 @@ const administrator: AuthenticatedUser = {
   roles: ['Administrator'],
 };
 
+/** Opens the header's user dropdown and returns the sign-out item inside it. */
+async function openUserMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('button', { name: administrator.displayName }));
+
+  return screen.getByRole('menuitem', { name: 'Çıkış yap' });
+}
+
 describe('App', () => {
   beforeEach(() => {
     vi.resetAllMocks();
   });
 
-  it('renders the application shell heading', async () => {
+  it('reports that the session is being checked before anything is rendered', async () => {
     fetchCurrentUserMock.mockResolvedValue(null);
 
     renderApp();
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Construction ERP' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Oturum kontrol ediliyor…');
 
-    await screen.findByRole('button', { name: 'Sign in' });
+    await screen.findByRole('button', { name: 'Oturum aç' });
   });
 
   it('shows the login form when there is no session', async () => {
@@ -60,8 +91,9 @@ describe('App', () => {
 
     renderApp();
 
-    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Oturum aç' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Construction ERP' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Çıkış yap' })).not.toBeInTheDocument();
   });
 
   it('shows the authenticated shell when the session cookie is still valid', async () => {
@@ -69,18 +101,76 @@ describe('App', () => {
 
     renderApp();
 
-    expect(await screen.findByText('Bootstrap Administrator')).toBeInTheDocument();
-    const navigation = screen.getByRole('navigation', { name: 'Main' });
-
-    expect(within(navigation).getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
-    expect(within(navigation).getByRole('link', { name: 'Projects' })).toBeInTheDocument();
-    expect(within(navigation).getByRole('link', { name: 'Parties' })).toBeInTheDocument();
     expect(
-      within(navigation).getByRole('link', { name: 'Financial accounts' }),
+      await screen.findByRole('button', { name: administrator.displayName }),
     ).toBeInTheDocument();
-    expect(within(navigation).getByRole('link', { name: 'Expenses' })).toBeInTheDocument();
-    expect(within(navigation).getByRole('link', { name: 'Supplier payments' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+  });
+
+  it('labels the main navigation in Turkish, grouped as the product describes it', async () => {
+    fetchCurrentUserMock.mockResolvedValue(administrator);
+
+    renderApp();
+
+    const navigation = await screen.findByRole('navigation', { name: 'Ana menü' });
+
+    for (const label of [
+      'Genel Bakış',
+      'Projeler',
+      'Cariler',
+      'Finansal Hesaplar',
+      'Giderler',
+      'Tedarikçi Ödemeleri',
+    ]) {
+      expect(within(navigation).getByRole('link', { name: label })).toBeInTheDocument();
+    }
+
+    expect(within(navigation).getByRole('heading', { name: 'Finans' })).toBeInTheDocument();
+
+    // "Party" is the domain model's word, not the user's.
+    expect(
+      within(navigation).queryByRole('link', { name: /part(y|ies)/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('marks the route the reader is on as the current page', async () => {
+    const user = userEvent.setup();
+
+    fetchCurrentUserMock.mockResolvedValue(administrator);
+
+    renderApp();
+
+    const navigation = await screen.findByRole('navigation', { name: 'Ana menü' });
+
+    expect(within(navigation).getByRole('link', { name: 'Genel Bakış' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await user.click(within(navigation).getByRole('link', { name: 'Projeler' }));
+
+    expect(within(navigation).getByRole('link', { name: 'Projeler' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    expect(within(navigation).getByRole('link', { name: 'Genel Bakış' })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
+  it('names the current page in the header', async () => {
+    const user = userEvent.setup();
+
+    fetchCurrentUserMock.mockResolvedValue(administrator);
+
+    renderApp();
+
+    const navigation = await screen.findByRole('navigation', { name: 'Ana menü' });
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Genel Bakış');
+
+    await user.click(within(navigation).getByRole('link', { name: 'Tedarikçi Ödemeleri' }));
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tedarikçi Ödemeleri');
   });
 
   it('falls back to the login form when the session lookup fails', async () => {
@@ -88,7 +178,7 @@ describe('App', () => {
 
     renderApp();
 
-    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Oturum aç' })).toBeInTheDocument();
   });
 
   it('moves from the login form to the authenticated shell after a successful sign-in', async () => {
@@ -99,15 +189,16 @@ describe('App', () => {
 
     renderApp();
 
-    await user.type(await screen.findByLabelText('Email'), administrator.email);
-    await user.type(screen.getByLabelText('Password'), 'Correct-Password-1');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(await screen.findByLabelText('E-posta'), administrator.email);
+    await user.type(screen.getByLabelText('Parola'), 'Correct-Password-1');
+    await user.click(screen.getByRole('button', { name: 'Oturum aç' }));
 
-    expect(await screen.findByRole('button', { name: 'Sign out' })).toBeInTheDocument();
-    expect(screen.getByText('Bootstrap Administrator')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: administrator.displayName }),
+    ).toBeInTheDocument();
   });
 
-  it('returns to the login form after signing out', async () => {
+  it('signs out from the user menu rather than from a permanent button', async () => {
     const user = userEvent.setup();
 
     fetchCurrentUserMock.mockResolvedValue(administrator);
@@ -115,11 +206,16 @@ describe('App', () => {
 
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await screen.findByRole('button', { name: administrator.displayName });
+
+    // Sign-out is one level down: it is not reachable until the menu is opened.
+    expect(screen.queryByRole('menuitem', { name: 'Çıkış yap' })).not.toBeInTheDocument();
+
+    await user.click(await openUserMenu(user));
 
     expect(signOutMock).toHaveBeenCalledTimes(1);
-    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
-    expect(screen.queryByText('Bootstrap Administrator')).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Oturum aç' })).toBeInTheDocument();
+    expect(screen.queryByText(administrator.email)).not.toBeInTheDocument();
   });
 
   it('keeps the session and reports the failure when signing out does not succeed', async () => {
@@ -130,12 +226,14 @@ describe('App', () => {
 
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await user.click(await openUserMenu(user));
 
-    expect(await screen.findByText('Could not sign out. Please try again.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Oturum kapatılamadı. Lütfen tekrar deneyin.'),
+    ).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+      expect(screen.getByRole('menuitem', { name: 'Çıkış yap' })).toBeEnabled();
     });
   });
 });

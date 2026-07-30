@@ -20,10 +20,10 @@ describe('LoginPage', () => {
 
     render(<LoginPage onSignedIn={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.click(screen.getByRole('button', { name: 'Oturum aç' }));
 
-    expect(await screen.findByText('Email is required.')).toBeInTheDocument();
-    expect(screen.getByText('Password is required.')).toBeInTheDocument();
+    expect(await screen.findByText('E-posta adresi gerekli.')).toBeInTheDocument();
+    expect(screen.getByText('Parola gerekli.')).toBeInTheDocument();
     expect(signInMock).not.toHaveBeenCalled();
   });
 
@@ -32,11 +32,11 @@ describe('LoginPage', () => {
 
     render(<LoginPage onSignedIn={vi.fn()} />);
 
-    await user.type(screen.getByLabelText('Email'), 'not-an-email');
-    await user.type(screen.getByLabelText('Password'), 'Some-Password-1');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('E-posta'), 'not-an-email');
+    await user.type(screen.getByLabelText('Parola'), 'Some-Password-1');
+    await user.click(screen.getByRole('button', { name: 'Oturum aç' }));
 
-    expect(await screen.findByText('Enter a valid email address.')).toBeInTheDocument();
+    expect(await screen.findByText('Geçerli bir e-posta adresi girin.')).toBeInTheDocument();
     expect(signInMock).not.toHaveBeenCalled();
   });
 
@@ -47,16 +47,16 @@ describe('LoginPage', () => {
 
     render(<LoginPage onSignedIn={vi.fn()} />);
 
-    await user.type(screen.getByLabelText('Email'), 'admin@construction-erp.test');
-    await user.type(screen.getByLabelText('Password'), 'wrong-password');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('E-posta'), 'admin@construction-erp.test');
+    await user.type(screen.getByLabelText('Parola'), 'wrong-password');
+    await user.click(screen.getByRole('button', { name: 'Oturum aç' }));
 
     expect(
       await screen.findByText('The email address or password is incorrect.'),
     ).toBeInTheDocument();
 
     // The form stays usable so the credentials can be corrected.
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Oturum aç' })).toBeEnabled();
   });
 
   it('reports a network failure', async () => {
@@ -66,12 +66,12 @@ describe('LoginPage', () => {
 
     render(<LoginPage onSignedIn={vi.fn()} />);
 
-    await user.type(screen.getByLabelText('Email'), 'admin@construction-erp.test');
-    await user.type(screen.getByLabelText('Password'), 'Some-Password-1');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('E-posta'), 'admin@construction-erp.test');
+    await user.type(screen.getByLabelText('Parola'), 'Some-Password-1');
+    await user.click(screen.getByRole('button', { name: 'Oturum aç' }));
 
     expect(
-      await screen.findByText('Could not reach the server. Please try again.'),
+      await screen.findByText('Sunucuya ulaşılamadı. Lütfen tekrar deneyin.'),
     ).toBeInTheDocument();
   });
 
@@ -86,12 +86,12 @@ describe('LoginPage', () => {
 
     render(<LoginPage onSignedIn={vi.fn()} />);
 
-    await user.type(screen.getByLabelText('Email'), 'admin@construction-erp.test');
-    await user.type(screen.getByLabelText('Password'), 'x');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('E-posta'), 'admin@construction-erp.test');
+    await user.type(screen.getByLabelText('Parola'), 'x');
+    await user.click(screen.getByRole('button', { name: 'Oturum aç' }));
 
     expect(await screen.findByText('Password is required.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Parola')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('hands the signed-in user to its parent', async () => {
@@ -109,9 +109,9 @@ describe('LoginPage', () => {
 
     render(<LoginPage onSignedIn={onSignedIn} />);
 
-    await user.type(screen.getByLabelText('Email'), '  admin@construction-erp.test  ');
-    await user.type(screen.getByLabelText('Password'), 'Correct-Password-1');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('E-posta'), '  admin@construction-erp.test  ');
+    await user.type(screen.getByLabelText('Parola'), 'Correct-Password-1');
+    await user.click(screen.getByRole('button', { name: 'Oturum aç' }));
 
     expect(signInMock).toHaveBeenCalledWith('admin@construction-erp.test', 'Correct-Password-1');
     expect(onSignedIn).toHaveBeenCalledWith(authenticated);

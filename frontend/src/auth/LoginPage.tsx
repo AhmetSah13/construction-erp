@@ -1,6 +1,10 @@
-import { useId, useState, type FormEvent } from 'react';
+import { HardHat } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 
 import { ApiError } from '../api/http';
+import Button from '../ui/Button';
+import { Alert } from '../ui/Feedback';
+import { Input } from '../ui/Field';
 import { signIn, type AuthenticatedUser } from './authApi';
 
 interface LoginPageProps {
@@ -22,21 +26,24 @@ function validate(email: string, password: string): FieldErrors {
   let emailError: string | null = null;
 
   if (email.trim() === '') {
-    emailError = 'Email is required.';
+    emailError = 'E-posta adresi gerekli.';
   } else if (!EMAIL_PATTERN.test(email.trim())) {
-    emailError = 'Enter a valid email address.';
+    emailError = 'Geçerli bir e-posta adresi girin.';
   }
 
   return {
     email: emailError,
-    password: password === '' ? 'Password is required.' : null,
+    password: password === '' ? 'Parola gerekli.' : null,
   };
 }
 
+/**
+ * The only screen an anonymous visitor can reach.
+ *
+ * A single centred panel: there is exactly one thing to do here, and nothing on
+ * the page competes with it.
+ */
 export default function LoginPage({ onSignedIn }: LoginPageProps) {
-  const emailId = useId();
-  const passwordId = useId();
-
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>(NO_FIELD_ERRORS);
@@ -69,69 +76,70 @@ export default function LoginPage({ onSignedIn }: LoginPageProps) {
       }
 
       setFormError(
-        error instanceof ApiError ? error.message : 'Could not reach the server. Please try again.',
+        error instanceof ApiError ? error.message : 'Sunucuya ulaşılamadı. Lütfen tekrar deneyin.',
       );
       setSubmitting(false);
     }
   }
 
   return (
-    <main className="app-shell">
-      <h1>Construction ERP</h1>
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-surface-sunken px-4 py-10">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <span
+            className="mb-3 inline-flex size-11 items-center justify-center rounded-lg bg-accent-600 shadow-sm"
+            aria-hidden="true"
+          >
+            <HardHat className="size-6 text-neutral-0" />
+          </span>
 
-      <form className="sign-in" onSubmit={(event) => void handleSubmit(event)} noValidate>
-        <h2>Sign in</h2>
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">
+            Construction ERP
+          </h1>
+          <p className="mt-1 text-sm text-neutral-600">Şantiye ve finans yönetim sistemi</p>
+        </div>
 
-        {formError !== null && (
-          <p className="sign-in__error" role="alert">
-            {formError}
-          </p>
-        )}
+        <form
+          className="flex flex-col gap-4 rounded-xl border border-border bg-surface p-6 shadow-sm"
+          onSubmit={(event) => void handleSubmit(event)}
+          noValidate
+        >
+          <h2 className="text-base font-semibold text-neutral-900">Oturum aç</h2>
 
-        <div className="sign-in__field">
-          <label htmlFor={emailId}>Email</label>
-          <input
-            id={emailId}
+          {formError !== null && <Alert tone="danger">{formError}</Alert>}
+
+          <Input
+            label="E-posta"
             name="email"
             type="email"
             autoComplete="username"
+            autoFocus
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            aria-invalid={fieldErrors.email !== null}
-            aria-describedby={fieldErrors.email !== null ? `${emailId}-error` : undefined}
+            error={fieldErrors.email}
             disabled={submitting}
           />
-          {fieldErrors.email !== null && (
-            <span className="sign-in__error" id={`${emailId}-error`} role="alert">
-              {fieldErrors.email}
-            </span>
-          )}
-        </div>
 
-        <div className="sign-in__field">
-          <label htmlFor={passwordId}>Password</label>
-          <input
-            id={passwordId}
+          <Input
+            label="Parola"
             name="password"
             type="password"
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            aria-invalid={fieldErrors.password !== null}
-            aria-describedby={fieldErrors.password !== null ? `${passwordId}-error` : undefined}
+            error={fieldErrors.password}
             disabled={submitting}
           />
-          {fieldErrors.password !== null && (
-            <span className="sign-in__error" id={`${passwordId}-error`} role="alert">
-              {fieldErrors.password}
-            </span>
-          )}
-        </div>
 
-        <button type="submit" disabled={submitting}>
-          {submitting ? 'Signing in…' : 'Sign in'}
-        </button>
-      </form>
+          <Button type="submit" variant="primary" block disabled={submitting} className="mt-1">
+            {submitting ? 'Oturum açılıyor…' : 'Oturum aç'}
+          </Button>
+        </form>
+
+        <p className="mt-4 text-center text-xs text-neutral-500">
+          Bu sistem yalnızca yetkili çalışanlar içindir.
+        </p>
+      </div>
     </main>
   );
 }

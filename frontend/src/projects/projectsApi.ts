@@ -1,17 +1,17 @@
 import { apiGet, apiPost, apiPut, toQueryString } from '../api/http';
 import type { PagedResult } from '../api/pagination';
+import { PROJECT_STATUS_LABELS_TR } from '../ui/statusLabels';
 
 export const PROJECT_STATUSES = ['Draft', 'Active', 'OnHold', 'Completed', 'Cancelled'] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
 
-/** The label shown for a status; the wire value stays the enum name. */
-export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
-  Draft: 'Draft',
-  Active: 'Active',
-  OnHold: 'On hold',
-  Completed: 'Completed',
-  Cancelled: 'Cancelled',
-};
+/**
+ * The label shown for a status; the wire value stays the enum name.
+ *
+ * The Turkish wording lives in the design system, so a status reads the same
+ * here as it does inside a `StatusBadge`.
+ */
+export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = PROJECT_STATUS_LABELS_TR;
 
 export interface Project {
   readonly id: string;
