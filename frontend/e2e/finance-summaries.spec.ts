@@ -69,21 +69,23 @@ test.describe('finance summaries', () => {
       .getByRole('navigation', { name: 'Ana menü' })
       .getByRole('link', { name: 'Giderler' })
       .click();
-    await expect(page.getByRole('heading', { level: 2, name: 'Expenses' })).toBeVisible();
-    await page.getByRole('link', { name: 'New expense' }).click();
-    await expect(page.getByRole('heading', { level: 2, name: 'New expense' })).toBeVisible();
-    await page.getByLabel('Supplier').selectOption({ label: supplierName });
-    await page.getByLabel('Project').selectOption({ label: `${projectCode} · ${projectName}` });
-    await page.getByLabel('Expense date').fill('2026-07-30');
-    await page.getByLabel('Amount (TRY)').fill('100000');
-    await page.getByLabel('Description').fill(`Summary cement ${suffix}`);
-    await page.getByRole('button', { name: 'Save expense' }).click();
-    await expect(page.getByRole('button', { name: 'Post' })).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: 'Post' }).click();
-    await page.getByRole('button', { name: 'Yes, post' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Giderler' })).toBeVisible();
+    await page.getByRole('link', { name: 'Yeni Gider' }).click();
+    await expect(page.getByRole('heading', { level: 2, name: 'Yeni Gider' })).toBeVisible();
+    await page.getByLabel(/Tedarikçi/).selectOption({ label: `${supplierName} (Tedarikçi)` });
+    await page.getByLabel(/^Proje$/).selectOption({ label: `${projectCode} · ${projectName}` });
+    await page.getByLabel(/Gider Tarihi/).fill('2026-07-30');
+    await page.getByLabel(/^Tutar/).fill('100000');
+    await page.getByLabel(/Açıklama/).fill(`Summary cement ${suffix}`);
+    await page.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(page.getByRole('button', { name: 'Kesinleştir' })).toBeVisible({
+      timeout: 15_000,
+    });
+    await page.getByRole('button', { name: 'Kesinleştir' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Gideri Kesinleştir' }).click();
     await expect(page.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
 
-    await page.getByRole('link', { name: 'Record payment' }).click();
+    await page.getByRole('link', { name: 'Ödeme Kaydet' }).click();
     await expect(page.getByLabel('Posted expense')).not.toHaveValue('');
     await page
       .getByLabel('Financial account')

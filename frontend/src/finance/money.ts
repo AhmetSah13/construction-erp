@@ -29,21 +29,20 @@ export function parseAmountInput(
   const trimmed = raw.trim();
 
   if (trimmed === '') {
-    return { ok: false, message: 'Amount is required.' };
+    return { ok: false, message: 'Tutar zorunludur.' };
   }
 
   if (!AMOUNT_PATTERN.test(trimmed)) {
     return {
       ok: false,
-      message:
-        'Enter a positive amount with up to two decimal places (for example 100000 or 40.50).',
+      message: 'En fazla iki ondalık basamaklı pozitif bir tutar girin (örnek: 100000 veya 40.50).',
     };
   }
 
   const value = Number(trimmed);
 
   if (!Number.isFinite(value) || value <= 0) {
-    return { ok: false, message: 'Amount must be greater than zero.' };
+    return { ok: false, message: 'Tutar sıfırdan büyük olmalıdır.' };
   }
 
   return { ok: true, value };
