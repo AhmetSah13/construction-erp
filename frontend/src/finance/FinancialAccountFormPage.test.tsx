@@ -5,7 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/http';
 import { renderWithProviders } from '../test/renderWithProviders';
 import FinancialAccountFormPage from './FinancialAccountFormPage';
-import { createFinancialAccount, type FinancialAccount } from './financialAccountsApi';
+import {
+  createFinancialAccount,
+  getFinancialAccount,
+  updateFinancialAccount,
+  type FinancialAccount,
+} from './financialAccountsApi';
 
 vi.mock('./financialAccountsApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./financialAccountsApi')>()),
@@ -15,6 +20,8 @@ vi.mock('./financialAccountsApi', async (importOriginal) => ({
 }));
 
 const createMock = vi.mocked(createFinancialAccount);
+const updateMock = vi.mocked(updateFinancialAccount);
+const getMock = vi.mocked(getFinancialAccount);
 
 const created: FinancialAccount = {
   id: '0198f2d0-0000-7000-8000-000000000101',
@@ -37,10 +44,11 @@ describe('FinancialAccountFormPage', () => {
 
     renderWithProviders(<FinancialAccountFormPage />, { route: '/financial-accounts/new' });
 
-    await user.click(screen.getByRole('button', { name: 'Save account' }));
+    expect(screen.getByRole('heading', { name: 'Yeni Hesap' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
-    expect(await screen.findByText('Code is required.')).toBeInTheDocument();
-    expect(screen.getByText('Name is required.')).toBeInTheDocument();
+    expect(await screen.findByText('Hesap kodu zorunludur.')).toBeInTheDocument();
+    expect(screen.getByText('Hesap adı zorunludur.')).toBeInTheDocument();
     expect(createMock).not.toHaveBeenCalled();
   });
 
@@ -51,10 +59,10 @@ describe('FinancialAccountFormPage', () => {
 
     renderWithProviders(<FinancialAccountFormPage />, { route: '/financial-accounts/new' });
 
-    await user.type(screen.getByLabelText('Code'), 'BANK-1');
-    await user.type(screen.getByLabelText('Name'), 'Ziraat');
-    await user.selectOptions(screen.getByLabelText('Type'), 'Bank');
-    await user.click(screen.getByRole('button', { name: 'Save account' }));
+    await user.type(screen.getByLabelText(/Hesap Kodu/), 'BANK-1');
+    await user.type(screen.getByLabelText(/Hesap Adı/), 'Ziraat');
+    await user.selectOptions(screen.getByLabelText(/Hesap Türü/), 'Bank');
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
     await waitFor(() => {
       expect(createMock).toHaveBeenCalledWith({
@@ -68,6 +76,46 @@ describe('FinancialAccountFormPage', () => {
     expect(await screen.findByTestId('navigated')).toBeInTheDocument();
   });
 
+  it('loads an existing account for edit and saves updates', async () => {
+    const user = userEvent.setup();
+
+    getMock.mockResolvedValue(created);
+    updateMock.mockResolvedValue({ ...created, name: 'Ziraat Güncel' });
+
+    renderWithProviders(<FinancialAccountFormPage />, {
+      route: `/financial-accounts/${created.id}/edit`,
+      path: '/financial-accounts/:id/edit',
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Hesabı Düzenle' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Hesap Kodu/)).toHaveValue('BANK-1');
+
+    await user.clear(screen.getByLabelText(/Hesap Adı/));
+    await user.type(screen.getByLabelText(/Hesap Adı/), 'Ziraat Güncel');
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+
+    await waitFor(() => {
+      expect(updateMock).toHaveBeenCalledWith(created.id, {
+        code: 'BANK-1',
+        name: 'Ziraat Güncel',
+        type: 'Bank',
+        currency: 'TRY',
+      });
+    });
+  });
+
+  it('blocks editing an archived account', async () => {
+    getMock.mockResolvedValue({ ...created, isArchived: true });
+
+    renderWithProviders(<FinancialAccountFormPage />, {
+      route: `/financial-accounts/${created.id}/edit`,
+      path: '/financial-accounts/:id/edit',
+    });
+
+    expect(await screen.findByText(/arşivlendiği için artık düzenlenemez/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Kaydet' })).not.toBeInTheDocument();
+  });
+
   it('shows a duplicate-code conflict from the API', async () => {
     const user = userEvent.setup();
 
@@ -75,9 +123,9 @@ describe('FinancialAccountFormPage', () => {
 
     renderWithProviders(<FinancialAccountFormPage />, { route: '/financial-accounts/new' });
 
-    await user.type(screen.getByLabelText('Code'), 'BANK-1');
-    await user.type(screen.getByLabelText('Name'), 'Ziraat');
-    await user.click(screen.getByRole('button', { name: 'Save account' }));
+    await user.type(screen.getByLabelText(/Hesap Kodu/), 'BANK-1');
+    await user.type(screen.getByLabelText(/Hesap Adı/), 'Ziraat');
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
     expect(
       await screen.findByText('An account with this code already exists.'),

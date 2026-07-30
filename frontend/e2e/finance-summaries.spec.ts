@@ -55,14 +55,15 @@ test.describe('finance summaries', () => {
       .getByRole('navigation', { name: 'Ana menü' })
       .getByRole('link', { name: 'Finansal Hesaplar' })
       .click();
-    await page.getByRole('link', { name: 'New account' }).click();
-    await page.getByLabel('Code').fill(accountCode);
-    await page.getByLabel('Name').fill(`Cash ${suffix}`);
-    await page.getByLabel('Type').selectOption('Cash');
-    await page.getByRole('button', { name: 'Save account' }).click();
+    await page.getByRole('link', { name: 'Yeni Hesap' }).click();
+    await page.getByLabel(/Hesap Kodu/).fill(accountCode);
+    await page.getByLabel(/Hesap Adı/).fill(`Cash ${suffix}`);
+    await page.getByLabel(/Hesap Türü/).selectOption('Cash');
+    await page.getByRole('button', { name: 'Kaydet' }).click();
     await expect(
       main.getByRole('heading', { level: 2, name: new RegExp(accountCode) }),
     ).toBeVisible();
+    await expect(main.getByText('Kasa', { exact: true }).first()).toBeVisible();
 
     await page
       .getByRole('navigation', { name: 'Ana menü' })

@@ -5,8 +5,8 @@ export const FINANCIAL_ACCOUNT_TYPES = ['Cash', 'Bank'] as const;
 export type FinancialAccountType = (typeof FINANCIAL_ACCOUNT_TYPES)[number];
 
 export const FINANCIAL_ACCOUNT_TYPE_LABELS: Record<FinancialAccountType, string> = {
-  Cash: 'Cash',
-  Bank: 'Bank',
+  Cash: 'Kasa',
+  Bank: 'Banka',
 };
 
 export interface FinancialAccount {
