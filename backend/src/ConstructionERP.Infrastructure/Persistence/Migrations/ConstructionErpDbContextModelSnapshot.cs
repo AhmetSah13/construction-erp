@@ -99,6 +99,57 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ConstructionERP.Domain.Finance.FinancialAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("NormalizedCode")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedCode")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FinancialAccounts_NormalizedCode");
+
+                    b.HasIndex("IsArchived", "Type")
+                        .HasDatabaseName("IX_FinancialAccounts_IsArchived_Type");
+
+                    b.ToTable("FinancialAccounts", (string)null);
+                });
+
             modelBuilder.Entity("ConstructionERP.Domain.Finance.FinancialMovement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -117,12 +168,18 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ExpenseId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("FinancialAccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
                     b.Property<Guid>("PartyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PaymentId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("ProjectId")
@@ -140,12 +197,24 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ExpenseId")
+                        .HasDatabaseName("IX_FinancialMovements_ExpenseId");
+
                     b.HasIndex("ExpenseId", "Kind")
                         .IsUnique()
-                        .HasDatabaseName("IX_FinancialMovements_ExpenseId_Kind");
+                        .HasDatabaseName("IX_FinancialMovements_ExpenseId_Kind_ExpenseEffects")
+                        .HasFilter("\"Kind\" IN ('SupplierExpenseLiability', 'SupplierExpenseLiabilityReversal')");
+
+                    b.HasIndex("FinancialAccountId", "ValueDate")
+                        .HasDatabaseName("IX_FinancialMovements_FinancialAccountId_ValueDate");
 
                     b.HasIndex("PartyId", "ValueDate")
                         .HasDatabaseName("IX_FinancialMovements_PartyId_ValueDate");
+
+                    b.HasIndex("PaymentId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FinancialMovements_PaymentId_Kind")
+                        .HasFilter("\"PaymentId\" IS NOT NULL");
 
                     b.HasIndex("ProjectId", "ValueDate")
                         .HasDatabaseName("IX_FinancialMovements_ProjectId_ValueDate");
@@ -153,6 +222,87 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.ToTable("FinancialMovements", null, t =>
                         {
                             t.HasCheckConstraint("CK_FinancialMovements_SignedAmount_NotZero", "\"SignedAmount\" <> 0");
+                        });
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Finance.SupplierPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid>("ExpenseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("FinancialAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("PaymentDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("PaymentNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime?>("PostedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReversalOfPaymentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("SupplierPartyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpenseId")
+                        .HasDatabaseName("IX_SupplierPayments_ExpenseId");
+
+                    b.HasIndex("FinancialAccountId")
+                        .HasDatabaseName("IX_SupplierPayments_FinancialAccountId");
+
+                    b.HasIndex("PaymentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SupplierPayments_PaymentNumber");
+
+                    b.HasIndex("ReversalOfPaymentId");
+
+                    b.HasIndex("SupplierPartyId")
+                        .HasDatabaseName("IX_SupplierPayments_SupplierPartyId");
+
+                    b.HasIndex("Status", "PaymentDate")
+                        .HasDatabaseName("IX_SupplierPayments_Status_PaymentDate");
+
+                    b.ToTable("SupplierPayments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierPayments_Amount_Positive", "\"Amount\" > 0");
                         });
                 });
 
@@ -517,16 +667,52 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ConstructionERP.Domain.Finance.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("FinancialAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConstructionERP.Domain.Parties.Party", null)
                         .WithMany()
                         .HasForeignKey("PartyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("ConstructionERP.Domain.Finance.SupplierPayment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConstructionERP.Domain.Projects.Project", null)
                         .WithMany()
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Finance.SupplierPayment", b =>
+                {
+                    b.HasOne("ConstructionERP.Domain.Finance.Expense", null)
+                        .WithMany()
+                        .HasForeignKey("ExpenseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Finance.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("FinancialAccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Finance.SupplierPayment", null)
+                        .WithMany()
+                        .HasForeignKey("ReversalOfPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Parties.Party", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierPartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ConstructionERP.Domain.Parties.PartyRoleAssignment", b =>

@@ -13,6 +13,7 @@ public sealed class ExpenseService(
     IExpenseRepository expenses,
     IPartyRepository parties,
     IProjectRepository projects,
+    ISupplierPaymentRepository payments,
     TimeProvider timeProvider)
 {
     public Task<PagedResult<ExpenseResponse>> SearchAsync(
@@ -187,6 +188,21 @@ public sealed class ExpenseService(
             return OperationResult.Failure<ExpenseResponse>(OperationError.Conflict(
                 "Expense cannot be reversed.",
                 "Only a posted expense can be reversed."));
+        }
+
+        // Posted payments have already reduced liability. Reverse those first so the expense
+        // reversal restores the original unpaid liability without inventing a net credit.
+        var postedPaymentAmount = await payments.SumPostedPaymentAmountAsync(
+            id,
+            excludingPaymentId: null,
+            cancellationToken);
+
+        if (postedPaymentAmount > 0m)
+        {
+            return OperationResult.Failure<ExpenseResponse>(OperationError.Conflict(
+                "Expense has active payments.",
+                "This expense has posted supplier payments. Reverse those payments before "
+                + "reversing the expense. Draft payments do not block reversal."));
         }
 
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;

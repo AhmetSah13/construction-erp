@@ -40,6 +40,23 @@ public static class Permissions
             public const string Post = "Finance.Expenses.Post";
             public const string Reverse = "Finance.Expenses.Reverse";
         }
+
+        public static class Accounts
+        {
+            public const string Read = "Finance.Accounts.Read";
+            public const string Create = "Finance.Accounts.Create";
+            public const string Update = "Finance.Accounts.Update";
+            public const string Archive = "Finance.Accounts.Archive";
+        }
+
+        public static class Payments
+        {
+            public const string Read = "Finance.Payments.Read";
+            public const string Create = "Finance.Payments.Create";
+            public const string Update = "Finance.Payments.Update";
+            public const string Post = "Finance.Payments.Post";
+            public const string Reverse = "Finance.Payments.Reverse";
+        }
     }
 
     /// <summary>Every permission that must have a registered policy.</summary>
@@ -60,5 +77,14 @@ public static class Permissions
         Finance.Expenses.Update,
         Finance.Expenses.Post,
         Finance.Expenses.Reverse,
+        Finance.Accounts.Read,
+        Finance.Accounts.Create,
+        Finance.Accounts.Update,
+        Finance.Accounts.Archive,
+        Finance.Payments.Read,
+        Finance.Payments.Create,
+        Finance.Payments.Update,
+        Finance.Payments.Post,
+        Finance.Payments.Reverse,
     ];
 }

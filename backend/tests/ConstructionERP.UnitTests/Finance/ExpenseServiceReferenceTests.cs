@@ -108,6 +108,7 @@ public sealed class ExpenseServiceReferenceTests
             new FakeExpenseRepository(),
             new FakePartyRepository(parties),
             new FakeProjectRepository(projects),
+            new UnusedPaymentRepository(),
             new FixedTimeProvider(Now));
 
     private sealed class FixedTimeProvider(DateTime utcNow) : TimeProvider
@@ -230,6 +231,59 @@ public sealed class ExpenseServiceReferenceTests
             throw new NotSupportedException();
 
         public void Add(Project project) => throw new NotSupportedException();
+
+        public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class UnusedPaymentRepository : ISupplierPaymentRepository
+    {
+        public Task<PagedResult<SupplierPaymentResponse>> SearchAsync(
+            SupplierPaymentSearchCriteria criteria,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<SupplierPaymentResponse?> FindResponseAsync(
+            Guid id,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<SupplierPayment?> FindAsync(
+            Guid id,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> PaymentNumberExistsAsync(
+            string paymentNumber,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(false);
+
+        public Task<decimal> SumPostedPaymentAmountAsync(
+            Guid expenseId,
+            Guid? excludingPaymentId = null,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(0m);
+
+        public Task<ExpenseSettlementSummary?> GetSettlementSummaryAsync(
+            Guid expenseId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public void Add(SupplierPayment payment) => throw new NotSupportedException();
+
+        public Task SavePostAsync(
+            SupplierPayment payment,
+            FinancialMovement movement,
+            Guid expenseIdToLock,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task SaveReversalAsync(
+            SupplierPayment original,
+            SupplierPayment reversal,
+            FinancialMovement movement,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
         public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

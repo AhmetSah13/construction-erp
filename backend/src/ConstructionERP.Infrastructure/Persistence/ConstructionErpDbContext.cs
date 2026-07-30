@@ -26,6 +26,10 @@ public sealed class ConstructionErpDbContext(DbContextOptions<ConstructionErpDbC
 
     public DbSet<FinancialMovement> FinancialMovements => Set<FinancialMovement>();
 
+    public DbSet<FinancialAccount> FinancialAccounts => Set<FinancialAccount>();
+
+    public DbSet<SupplierPayment> SupplierPayments => Set<SupplierPayment>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         // Configures the ASP.NET Core Identity model first, so assembly configurations below

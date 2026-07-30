@@ -51,6 +51,12 @@ public static class ExpenseEndpoints
             .WithName("ReverseExpense")
             .WithSummary("Reverses a posted expense by creating an immutable counter-record.");
 
+        group.MapGet("/{id:guid}/settlement-summary", SettlementSummaryAsync)
+            .RequireAuthorization(Permissions.Finance.Expenses.Read)
+            .WithName("GetExpenseSettlementSummary")
+            .WithSummary(
+                "Returns derived payment totals for an expense. Values are not stored on the expense.");
+
         return endpoints;
     }
 
@@ -91,4 +97,10 @@ public static class ExpenseEndpoints
         ExpenseService expenses,
         CancellationToken cancellationToken) =>
         (await expenses.ReverseAsync(id, cancellationToken)).ToOkResult();
+
+    private static async Task<IResult> SettlementSummaryAsync(
+        Guid id,
+        SupplierPaymentService payments,
+        CancellationToken cancellationToken) =>
+        (await payments.GetSettlementSummaryAsync(id, cancellationToken)).ToOkResult();
 }
