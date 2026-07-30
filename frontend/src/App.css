@@ -23,3 +23,67 @@ body {
   font-size: clamp(1.5rem, 4vw, 2.25rem);
   margin-bottom: 0.5rem;
 }
+
+.app-shell__header {
+  align-items: baseline;
+  border-bottom: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+}
+
+.app-shell__session {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+}
+
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 22rem;
+}
+
+.sign-in h2 {
+  font-size: 1.125rem;
+  margin: 0;
+}
+
+.sign-in__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.sign-in__field input {
+  border: 1px solid color-mix(in srgb, currentcolor 35%, transparent);
+  border-radius: 0.25rem;
+  font: inherit;
+  padding: 0.5rem;
+}
+
+.sign-in__field input[aria-invalid='true'] {
+  border-color: #c0392b;
+}
+
+.sign-in__error {
+  color: #c0392b;
+  font-size: 0.875rem;
+  margin: 0;
+}
+
+button {
+  border: 1px solid color-mix(in srgb, currentcolor 35%, transparent);
+  border-radius: 0.25rem;
+  cursor: pointer;
+  font: inherit;
+  padding: 0.5rem 1rem;
+}
+
+button:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}

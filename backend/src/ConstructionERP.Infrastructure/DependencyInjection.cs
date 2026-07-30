@@ -1,7 +1,10 @@
+using ConstructionERP.Infrastructure.Identity;
 using ConstructionERP.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace ConstructionERP.Infrastructure;
 
@@ -37,6 +40,57 @@ public static class DependencyInjection
         services.AddDbContext<ConstructionErpDbContext>(options =>
             options.UseNpgsql(connectionString));
 
+        services.AddIdentityPersistence(configuration);
+
         return services;
+    }
+
+    /// <summary>
+    /// Registers the ASP.NET Core Identity stores, managers and startup seeding.
+    /// </summary>
+    /// <remarks>
+    /// <c>AddIdentityCore</c> rather than <c>AddIdentity</c>: it registers no authentication
+    /// scheme, no cookie and no <c>SignInManager</c>. How a signed-in principal is transported
+    /// is an HTTP concern and is configured by ConstructionERP.Api.
+    /// </remarks>
+    private static void AddIdentityPersistence(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.Configure<BootstrapAdministratorOptions>(
+            configuration.GetSection(BootstrapAdministratorOptions.SectionName));
+
+        services
+            .AddIdentityCore<ApplicationUser>(options =>
+            {
+                options.User.RequireUniqueEmail = true;
+
+                // The email address doubles as the user name, so the default allowed character
+                // set has to accept '@' and '+'.
+                options.User.AllowedUserNameCharacters =
+                    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._@+";
+
+                // There is no email-sending flow yet, so confirmation is set by the seeder and
+                // not required at sign-in. Revisit when invitations are implemented.
+                options.SignIn.RequireConfirmedAccount = false;
+                options.SignIn.RequireConfirmedEmail = false;
+
+                options.Password.RequiredLength = 12;
+                options.Password.RequireDigit = true;
+                options.Password.RequireLowercase = true;
+                options.Password.RequireUppercase = true;
+                options.Password.RequireNonAlphanumeric = true;
+                options.Password.RequiredUniqueChars = 4;
+
+                // Online guessing is throttled by locking the account, not the IP address.
+                options.Lockout.AllowedForNewUsers = true;
+                options.Lockout.MaxFailedAccessAttempts = 5;
+                options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+            })
+            .AddRoles<ApplicationRole>()
+            .AddEntityFrameworkStores<ConstructionErpDbContext>();
+
+        services.AddScoped<IdentitySeeder>();
+        services.AddHostedService<IdentityStartupService>();
     }
 }

@@ -1,4 +1,6 @@
+using ConstructionERP.Api.Authentication;
 using ConstructionERP.Api.HealthChecks;
+using ConstructionERP.Application.Security;
 using ConstructionERP.Infrastructure;
 using ConstructionERP.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -7,7 +9,13 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddProblemDetails();
+
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddCookieAuthentication(builder.Environment);
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
 
 builder.Services.AddOpenApi("v1", options =>
 {
@@ -29,13 +37,22 @@ builder.Services
 var app = builder.Build();
 
 // HTTPS is terminated by Nginx in production. Development runs plain HTTP on
-// http://localhost:5080, so no HTTPS redirection is configured here.
+// http://localhost:5080, so no HTTPS redirection is configured here. The authentication and
+// antiforgery cookies are Secure-only outside Development (see AuthenticationSetup).
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
-    app.MapScalarApiReference();
+    app.MapOpenApi().AllowAnonymous();
+    app.MapScalarApiReference().AllowAnonymous();
 }
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+// After authorization on purpose: an unauthenticated caller should see 401, not a token error.
+app.UseAntiforgeryValidation();
+
+app.MapAuthenticationEndpoints();
 
 // Liveness: the process is running and can serve requests. It deliberately runs no
 // dependency checks so that a database outage never triggers a restart loop.

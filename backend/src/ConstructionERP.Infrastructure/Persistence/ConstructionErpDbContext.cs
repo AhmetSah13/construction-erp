@@ -1,3 +1,5 @@
+using ConstructionERP.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace ConstructionERP.Infrastructure.Persistence;
@@ -6,18 +8,20 @@ namespace ConstructionERP.Infrastructure.Persistence;
 /// The single Entity Framework Core context for the application (ADR-001: one database).
 /// </summary>
 /// <remarks>
-/// This context intentionally declares no entity sets. The bootstrap task establishes the
-/// PostgreSQL connection and the readiness health check only; business entities, their
-/// configuration and the first migration belong to the module tasks that follow.
+/// It derives from <see cref="IdentityDbContext{TUser,TRole,TKey}"/> so that the Identity
+/// tables live in the same database and participate in the same transactions as future
+/// business tables. Business entity sets are added by the module tasks that follow.
 /// </remarks>
 public sealed class ConstructionErpDbContext(DbContextOptions<ConstructionErpDbContext> options)
-    : DbContext(options)
+    : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>(options)
 {
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    protected override void OnModelCreating(ModelBuilder builder)
     {
-        base.OnModelCreating(modelBuilder);
+        // Configures the ASP.NET Core Identity model first, so assembly configurations below
+        // refine it rather than being overwritten by it.
+        base.OnModelCreating(builder);
 
         // Entity configurations are discovered from this assembly as modules are added.
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(ConstructionErpDbContext).Assembly);
+        builder.ApplyConfigurationsFromAssembly(typeof(ConstructionErpDbContext).Assembly);
     }
 }

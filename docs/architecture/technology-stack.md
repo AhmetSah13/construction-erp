@@ -7,6 +7,8 @@
 - .NET 10
 - Entity Framework Core
 - Npgsql
+- ASP.NET Core Identity with Entity Framework Core stores
+- Cookie authentication with antiforgery protection (ADR-005)
 - ASP.NET Core authentication and policy-based authorization
 - OpenAPI
 - xUnit
