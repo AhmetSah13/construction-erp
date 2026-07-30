@@ -1,0 +1,72 @@
+import {
+  Banknote,
+  Building2,
+  LayoutDashboard,
+  ReceiptText,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
+
+export interface NavigationItem {
+  readonly to: string;
+  /** What the user reads. Turkish, and free of technical vocabulary. */
+  readonly label: string;
+  readonly icon: LucideIcon;
+  /** `true` only for the dashboard, whose path is a prefix of every other route. */
+  readonly end: boolean;
+}
+
+export interface NavigationGroup {
+  /** `null` for the top group, which needs no heading above it. */
+  readonly title: string | null;
+  readonly items: readonly NavigationItem[];
+}
+
+/**
+ * The single description of the main menu, shared by the desktop sidebar and the
+ * mobile drawer so the two can never disagree.
+ *
+ * The labels are the product's vocabulary, not the codebase's: the domain model
+ * calls a counterparty a "Party", but nobody in a construction office does. It
+ * is a "Cari" here, and the URL keeps the technical name.
+ */
+export const NAVIGATION: readonly NavigationGroup[] = [
+  {
+    title: null,
+    items: [
+      { to: '/', label: 'Genel Bakış', icon: LayoutDashboard, end: true },
+      { to: '/projects', label: 'Projeler', icon: Building2, end: false },
+      { to: '/parties', label: 'Cariler', icon: Users, end: false },
+    ],
+  },
+  {
+    title: 'Finans',
+    items: [
+      { to: '/financial-accounts', label: 'Finansal Hesaplar', icon: Wallet, end: false },
+      { to: '/expenses', label: 'Giderler', icon: ReceiptText, end: false },
+      { to: '/payments', label: 'Tedarikçi Ödemeleri', icon: Banknote, end: false },
+    ],
+  },
+];
+
+/** The page title shown in the header, keyed by the route the reader is on. */
+const PAGE_TITLES: readonly (readonly [string, string])[] = [
+  ['/projects', 'Projeler'],
+  ['/parties', 'Cariler'],
+  ['/financial-accounts', 'Finansal Hesaplar'],
+  ['/expenses', 'Giderler'],
+  ['/payments', 'Tedarikçi Ödemeleri'],
+];
+
+/**
+ * The title for a path, including its detail and form routes: `/projects/new`
+ * is still "Projeler".
+ */
+export function pageTitleFor(pathname: string): string {
+  const match = PAGE_TITLES.find(
+    ([prefix]) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+
+  return match?.[1] ?? 'Genel Bakış';
+}

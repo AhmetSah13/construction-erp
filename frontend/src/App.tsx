@@ -1,6 +1,9 @@
+import { FileQuestion } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 
+import { ButtonLink } from './ui/Button';
+import { EmptyState } from './ui/Feedback';
 import AppLayout from './app/AppLayout';
 import DashboardPage from './app/DashboardPage';
 import LoginPage from './auth/LoginPage';
@@ -61,9 +64,10 @@ export default function App() {
 
   if (state.status === 'loading') {
     return (
-      <main className="app-shell">
-        <h1>Construction ERP</h1>
-        <p role="status">Checking your session…</p>
+      <main className="flex min-h-dvh items-center justify-center bg-surface-sunken px-4">
+        <p className="text-sm text-neutral-600" role="status">
+          Oturum kontrol ediliyor…
+        </p>
       </main>
     );
   }
@@ -117,11 +121,15 @@ export default function App() {
 
 function NotFoundPage() {
   return (
-    <section>
-      <h2>Page not found</h2>
-      <p>
-        <Link to="/">Go to the dashboard</Link>
-      </p>
-    </section>
+    <EmptyState
+      icon={FileQuestion}
+      title="Sayfa bulunamadı"
+      description="Aradığınız adres taşınmış veya hiç var olmamış olabilir."
+      action={
+        <ButtonLink variant="primary" to="/">
+          Genel Bakış'a dön
+        </ButtonLink>
+      }
+    />
   );
 }

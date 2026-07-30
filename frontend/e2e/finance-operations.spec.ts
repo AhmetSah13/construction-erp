@@ -27,8 +27,8 @@ test.describe('finance operations', () => {
     await signIn(page, email!, password!);
 
     await page
-      .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Parties' })
+      .getByRole('navigation', { name: 'Ana menü' })
+      .getByRole('link', { name: 'Cariler' })
       .click();
     await page.getByRole('link', { name: 'New party' }).click();
     await page.getByLabel('Display name').fill(supplierName);
@@ -38,8 +38,8 @@ test.describe('finance operations', () => {
     await expect(page.getByRole('heading', { level: 2 })).toContainText(supplierName);
 
     await page
-      .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Projects' })
+      .getByRole('navigation', { name: 'Ana menü' })
+      .getByRole('link', { name: 'Projeler' })
       .click();
     await page.getByRole('link', { name: 'New project' }).click();
     await page.getByLabel('Code').fill(projectCode);
@@ -48,8 +48,8 @@ test.describe('finance operations', () => {
     await expect(page.getByRole('heading', { level: 2 })).toContainText(projectCode);
 
     await page
-      .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Financial accounts' })
+      .getByRole('navigation', { name: 'Ana menü' })
+      .getByRole('link', { name: 'Finansal Hesaplar' })
       .click();
     await page.getByRole('link', { name: 'New account' }).click();
     await page.getByLabel('Code').fill(accountCode);
@@ -59,8 +59,8 @@ test.describe('finance operations', () => {
     await expect(page.getByRole('heading', { level: 2 })).toContainText(accountCode);
 
     await page
-      .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Expenses' })
+      .getByRole('navigation', { name: 'Ana menü' })
+      .getByRole('link', { name: 'Giderler' })
       .click();
     await page.getByRole('link', { name: 'New expense' }).click();
     await page.getByLabel('Supplier').selectOption({ label: supplierName });
@@ -113,9 +113,9 @@ test.describe('finance operations', () => {
 async function signIn(page: Page, administratorEmail: string, administratorPassword: string) {
   await page.goto('/');
 
-  await page.getByLabel('Email').fill(administratorEmail);
-  await page.getByLabel('Password').fill(administratorPassword);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('E-posta').fill(administratorEmail);
+  await page.getByLabel('Parola').fill(administratorPassword);
+  await page.getByRole('button', { name: 'Oturum aç' }).click();
 
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 }

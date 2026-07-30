@@ -33,8 +33,8 @@ test.describe('projects and parties', () => {
 
     // A customer party first: a project can only reference a party that holds that role.
     await page
-      .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Parties' })
+      .getByRole('navigation', { name: 'Ana menü' })
+      .getByRole('link', { name: 'Cariler' })
       .click();
     await page.getByRole('link', { name: 'New party' }).click();
 
@@ -48,8 +48,8 @@ test.describe('projects and parties', () => {
     ).toBeVisible();
 
     await page
-      .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Projects' })
+      .getByRole('navigation', { name: 'Ana menü' })
+      .getByRole('link', { name: 'Projeler' })
       .click();
     await page.getByRole('link', { name: 'New project' }).click();
 
@@ -68,8 +68,8 @@ test.describe('projects and parties', () => {
     await expect(page.getByRole('cell', { name: customerName })).toBeVisible();
 
     await page
-      .getByRole('navigation', { name: 'Main' })
-      .getByRole('link', { name: 'Parties' })
+      .getByRole('navigation', { name: 'Ana menü' })
+      .getByRole('link', { name: 'Cariler' })
       .click();
     await page.getByLabel('Search').fill(customerName);
     await expect(page.getByRole('link', { name: customerName })).toBeVisible();
@@ -79,9 +79,9 @@ test.describe('projects and parties', () => {
 async function signIn(page: Page, administratorEmail: string, administratorPassword: string) {
   await page.goto('/');
 
-  await page.getByLabel('Email').fill(administratorEmail);
-  await page.getByLabel('Password').fill(administratorPassword);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByLabel('E-posta').fill(administratorEmail);
+  await page.getByLabel('Parola').fill(administratorPassword);
+  await page.getByRole('button', { name: 'Oturum aç' }).click();
 
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 }

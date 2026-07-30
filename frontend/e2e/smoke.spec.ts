@@ -7,16 +7,16 @@ test('an anonymous visitor is shown the sign-in form', async ({ page }) => {
   await page.goto('/');
 
   await expect(page.getByRole('heading', { level: 1, name: 'Construction ERP' })).toBeVisible();
-  await expect(page.getByLabel('Email')).toBeVisible();
-  await expect(page.getByLabel('Password')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByLabel('E-posta')).toBeVisible();
+  await expect(page.getByLabel('Parola')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Oturum aç' })).toBeVisible();
 });
 
 test('the sign-in form validates before calling the API', async ({ page }) => {
   await page.goto('/');
 
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Oturum aç' }).click();
 
-  await expect(page.getByText('Email is required.')).toBeVisible();
-  await expect(page.getByText('Password is required.')).toBeVisible();
+  await expect(page.getByText('E-posta adresi gerekli.')).toBeVisible();
+  await expect(page.getByText('Parola gerekli.')).toBeVisible();
 });
