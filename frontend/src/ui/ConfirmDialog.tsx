@@ -10,6 +10,8 @@ interface ConfirmDialogProps {
   readonly pendingLabel?: string | undefined;
   readonly pending?: boolean | undefined;
   readonly tone?: 'default' | 'destructive' | undefined;
+  /** Shown inside the dialog after a failed confirm; does not close the dialog. */
+  readonly error?: string | null | undefined;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }
@@ -36,11 +38,13 @@ export default function ConfirmDialog({
   pendingLabel,
   pending = false,
   tone = 'default',
+  error = null,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const errorId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
 
@@ -123,7 +127,7 @@ export default function ConfirmDialog({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        aria-describedby={descriptionId}
+        aria-describedby={error != null ? `${descriptionId} ${errorId}` : descriptionId}
         className="relative z-10 w-full max-w-md rounded-lg border border-border bg-surface p-5 shadow-lg"
       >
         <h2 id={titleId} className="text-base font-semibold text-neutral-900">
@@ -133,13 +137,27 @@ export default function ConfirmDialog({
           {description}
         </div>
 
+        {error != null && (
+          <p
+            id={errorId}
+            className="mt-3 rounded-md border border-danger-200 bg-danger-50 px-3 py-2 text-sm text-danger-800"
+            role="alert"
+          >
+            {error}
+          </p>
+        )}
+
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button variant="outline" onClick={onCancel} disabled={pending}>
             İptal
           </Button>
           <Button
             variant={tone === 'destructive' ? 'destructive' : 'primary'}
-            onClick={onConfirm}
+            onClick={() => {
+              if (!pending) {
+                onConfirm();
+              }
+            }}
             disabled={pending}
           >
             {pending ? (pendingLabel ?? `${confirmLabel}…`) : confirmLabel}

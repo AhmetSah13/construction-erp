@@ -5,9 +5,14 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import { ApiError } from '../api/http';
-import { ErrorState, LoadingState } from '../components/StateMessage';
-import { listParties, type Party } from '../parties/partiesApi';
+import { listParties } from '../parties/partiesApi';
 import { listProjects } from '../projects/projectsApi';
+import Button from '../ui/Button';
+import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Input, Select, Textarea } from '../ui/Field';
+import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageHeader from '../ui/PageHeader';
+import { expensePartyOptionLabel, mergeAssignableExpenseParties } from './expenseAssignableParties';
 import { createExpense, getExpense, updateExpense, type ExpenseWriteRequest } from './expensesApi';
 import { parseAmountInput, validateAmountInput } from './money';
 
@@ -52,23 +57,6 @@ function toRequest(values: ExpenseFormValues): ExpenseWriteRequest {
   };
 }
 
-function mergeAssignableSuppliers(
-  suppliers: readonly Party[] | undefined,
-  subcontractors: readonly Party[] | undefined,
-): Party[] {
-  const byId = new Map<string, Party>();
-
-  for (const party of [...(suppliers ?? []), ...(subcontractors ?? [])]) {
-    if (!party.isArchived) {
-      byId.set(party.id, party);
-    }
-  }
-
-  return [...byId.values()].sort((left, right) =>
-    left.displayName.localeCompare(right.displayName, 'tr'),
-  );
-}
-
 export default function ExpenseFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = id !== undefined;
@@ -98,7 +86,7 @@ export default function ExpenseFormPage() {
   });
 
   const assignableSuppliers = useMemo(
-    () => mergeAssignableSuppliers(suppliers.data?.items, subcontractors.data?.items),
+    () => mergeAssignableExpenseParties(suppliers.data?.items, subcontractors.data?.items),
     [suppliers.data?.items, subcontractors.data?.items],
   );
 
@@ -140,28 +128,41 @@ export default function ExpenseFormPage() {
     },
   });
 
+  const busy = isSubmitting || save.isPending;
+  const lookupsPending = suppliers.isPending || subcontractors.isPending || projects.isPending;
+
   if (isEdit && existing.isPending) {
-    return <LoadingState label="Loading expense…" />;
+    return <LoadingBlock label="Gider yükleniyor…" rows={5} />;
   }
 
   if (isEdit && existing.isError) {
-    return <ErrorState error={existing.error} />;
+    return (
+      <Alert tone="danger" title="Gider yüklenemedi">
+        {toMessage(existing.error)}
+      </Alert>
+    );
   }
 
   if (isEdit && existing.data !== undefined && existing.data.status !== 'Draft') {
     return (
-      <p className="state state--error" role="alert">
-        Only a draft expense can be edited.
-      </p>
+      <Alert tone="danger" title="Düzenleme kapalı">
+        Yalnızca taslak giderler düzenlenebilir.
+      </Alert>
     );
   }
 
   return (
     <section>
-      <h2>{isEdit ? 'Edit expense' : 'New expense'}</h2>
+      <PageHeader
+        title={isEdit ? 'Gideri Düzenle' : 'Yeni Gider'}
+        description={
+          isEdit
+            ? 'Taslak gider bilgilerini güncelleyin. Kaydetmeden çıkmak için İptal’e basın.'
+            : 'Yeni bir tedarikçi gideri oluşturun. Kaydettikten sonra kesinleştirme ayrı bir adımdır.'
+        }
+      />
 
       <form
-        className="record-form"
         noValidate
         onSubmit={(event) => {
           setFormError(null);
@@ -169,106 +170,102 @@ export default function ExpenseFormPage() {
         }}
       >
         {formError !== null && (
-          <p className="state state--error" role="alert">
+          <Alert tone="danger" className="mb-4" title="Kayıt başarısız">
             {formError}
-          </p>
+          </Alert>
         )}
 
-        <div className="record-form__field">
-          <label htmlFor="supplierPartyId">Supplier</label>
-          <select
-            id="supplierPartyId"
-            {...register('supplierPartyId', { required: 'Supplier is required.' })}
-            aria-invalid={errors.supplierPartyId !== undefined}
-          >
-            <option value="">Select a supplier</option>
-            {assignableSuppliers.map((party) => (
-              <option key={party.id} value={party.id}>
-                {party.displayName}
-              </option>
-            ))}
-          </select>
-          {errors.supplierPartyId && (
-            <span className="field-error" role="alert">
-              {errors.supplierPartyId.message}
-            </span>
-          )}
-        </div>
+        {lookupsPending && (
+          <LoadingBlock className="mb-4" label="Seçenekler yükleniyor…" rows={2} />
+        )}
 
-        <div className="record-form__field">
-          <label htmlFor="projectId">Project</label>
-          <select id="projectId" {...register('projectId')}>
-            <option value="">No project</option>
-            {projects.data?.items
-              .filter((project) => !project.isArchived)
-              .map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.code} · {project.name}
+        <Card className="mb-4">
+          <CardHeader
+            title="Gider Bilgileri"
+            description="Zorunlu alanlar * ile işaretlenmiştir."
+          />
+          <CardBody className="grid gap-4 md:grid-cols-2">
+            <Select
+              label="Tedarikçi *"
+              className="md:col-span-2"
+              {...register('supplierPartyId', { required: 'Tedarikçi zorunludur.' })}
+              error={errors.supplierPartyId?.message}
+            >
+              <option value="">Tedarikçi seçin</option>
+              {assignableSuppliers.map((party) => (
+                <option key={party.id} value={party.id}>
+                  {expensePartyOptionLabel(party)}
                 </option>
               ))}
-          </select>
-        </div>
+            </Select>
 
-        <div className="record-form__row">
-          <div className="record-form__field">
-            <label htmlFor="expenseDate">Expense date</label>
-            <input
-              id="expenseDate"
+            <Select label="Proje" {...register('projectId')}>
+              <option value="">Proje yok</option>
+              {projects.data?.items
+                .filter((project) => !project.isArchived && project.status !== 'Cancelled')
+                .map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.code} · {project.name}
+                  </option>
+                ))}
+            </Select>
+
+            <Input
               type="date"
-              {...register('expenseDate', { required: 'Expense date is required.' })}
-              aria-invalid={errors.expenseDate !== undefined}
+              label="Gider Tarihi *"
+              {...register('expenseDate', { required: 'Gider tarihi zorunludur.' })}
+              error={errors.expenseDate?.message}
             />
-            {errors.expenseDate && (
-              <span className="field-error" role="alert">
-                {errors.expenseDate.message}
-              </span>
-            )}
-          </div>
+          </CardBody>
+        </Card>
 
-          <div className="record-form__field">
-            <label htmlFor="amount">Amount (TRY)</label>
-            <input
-              id="amount"
+        <Card className="mb-4">
+          <CardHeader title="Tutar ve Açıklama" />
+          <CardBody className="grid gap-4 md:grid-cols-2">
+            <Input
+              label="Tutar *"
               inputMode="decimal"
               autoComplete="off"
               placeholder="100000.00"
+              hint="Nokta ile ondalık ayırın; binlik ayırıcı kullanmayın."
               {...register('amount', { validate: validateAmountInput })}
-              aria-invalid={errors.amount !== undefined}
+              error={errors.amount?.message}
             />
-            {errors.amount && (
-              <span className="field-error" role="alert">
-                {errors.amount.message}
-              </span>
-            )}
-          </div>
-        </div>
 
-        <div className="record-form__field">
-          <label htmlFor="description">Description</label>
-          <textarea
-            id="description"
-            rows={3}
-            {...register('description', {
-              required: 'Description is required.',
-              maxLength: { value: 500, message: 'Description must be at most 500 characters.' },
-            })}
-            aria-invalid={errors.description !== undefined}
-          />
-          {errors.description && (
-            <span className="field-error" role="alert">
-              {errors.description.message}
-            </span>
-          )}
-        </div>
+            <Input
+              label="Para Birimi"
+              value="TRY"
+              disabled
+              readOnly
+              hint="Bu sürümde tüm giderler TRY para birimindedir."
+            />
 
-        <div className="record-form__actions">
-          <button type="submit" disabled={isSubmitting || save.isPending}>
-            {save.isPending ? 'Saving…' : 'Save expense'}
-          </button>
-          <button type="button" onClick={() => navigate('/expenses')} disabled={save.isPending}>
-            Cancel
-          </button>
-        </div>
+            <Textarea
+              label="Açıklama *"
+              rows={3}
+              className="md:col-span-2"
+              {...register('description', {
+                required: 'Açıklama zorunludur.',
+                maxLength: { value: 500, message: 'Açıklama en fazla 500 karakter olabilir.' },
+              })}
+              error={errors.description?.message}
+            />
+          </CardBody>
+
+          <CardFooter className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate('/expenses')}
+              disabled={busy}
+            >
+              İptal
+            </Button>
+            <Button type="submit" variant="primary" disabled={busy}>
+              {busy ? 'Kaydediliyor…' : 'Kaydet'}
+            </Button>
+          </CardFooter>
+        </Card>
       </form>
     </section>
   );
