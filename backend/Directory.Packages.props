@@ -20,6 +20,12 @@
     <PackageVersion Include="Scalar.AspNetCore" Version="2.16.16" />
   </ItemGroup>
 
+  <ItemGroup Label="Validation">
+    <PackageVersion Include="FluentValidation" Version="12.1.1" />
+    <!-- Adds AddValidatorsFromAssembly, and with it the DI abstractions the Application layer needs. -->
+    <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.1.1" />
+  </ItemGroup>
+
   <ItemGroup Label="Persistence">
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.8" />
     <!-- Design-time only: enables `dotnet ef migrations` against ConstructionERP.Api. -->
@@ -45,6 +51,8 @@
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.8" />
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.13.0" />
+    <!-- Deletes the application tables between integration tests (ADR-004 follow-up). -->
+    <PackageVersion Include="Respawn" Version="7.0.0" />
   </ItemGroup>
 
 </Project>

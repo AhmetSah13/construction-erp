@@ -1,5 +1,7 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from './App';
@@ -14,6 +16,22 @@ vi.mock('./auth/authApi', () => ({
 const fetchCurrentUserMock = vi.mocked(fetchCurrentUser);
 const signInMock = vi.mocked(signIn);
 const signOutMock = vi.mocked(signOut);
+
+/**
+ * `App` is the session gate that sits inside the router and the query client; both are
+ * provided by `main.tsx` at runtime and have to be provided here too.
+ */
+function renderApp() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={['/']}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
 
 const administrator: AuthenticatedUser = {
   id: '9f1c2f4c-4b0e-4a2f-9d0e-5a6f7b8c9d01',
@@ -30,7 +48,7 @@ describe('App', () => {
   it('renders the application shell heading', async () => {
     fetchCurrentUserMock.mockResolvedValue(null);
 
-    render(<App />);
+    renderApp();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Construction ERP' })).toBeInTheDocument();
 
@@ -40,7 +58,7 @@ describe('App', () => {
   it('shows the login form when there is no session', async () => {
     fetchCurrentUserMock.mockResolvedValue(null);
 
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
@@ -49,17 +67,21 @@ describe('App', () => {
   it('shows the authenticated shell when the session cookie is still valid', async () => {
     fetchCurrentUserMock.mockResolvedValue(administrator);
 
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByText('Bootstrap Administrator')).toBeInTheDocument();
-    expect(screen.getByText('Roles: Administrator')).toBeInTheDocument();
+    const navigation = screen.getByRole('navigation', { name: 'Main' });
+
+    expect(within(navigation).getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
+    expect(within(navigation).getByRole('link', { name: 'Projects' })).toBeInTheDocument();
+    expect(within(navigation).getByRole('link', { name: 'Parties' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
 
   it('falls back to the login form when the session lookup fails', async () => {
     fetchCurrentUserMock.mockRejectedValue(new TypeError('Failed to fetch'));
 
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });
@@ -70,7 +92,7 @@ describe('App', () => {
     fetchCurrentUserMock.mockResolvedValue(null);
     signInMock.mockResolvedValue(administrator);
 
-    render(<App />);
+    renderApp();
 
     await user.type(await screen.findByLabelText('Email'), administrator.email);
     await user.type(screen.getByLabelText('Password'), 'Correct-Password-1');
@@ -86,7 +108,7 @@ describe('App', () => {
     fetchCurrentUserMock.mockResolvedValue(administrator);
     signOutMock.mockResolvedValue();
 
-    render(<App />);
+    renderApp();
 
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
 
@@ -101,7 +123,7 @@ describe('App', () => {
     fetchCurrentUserMock.mockResolvedValue(administrator);
     signOutMock.mockRejectedValue(new TypeError('Failed to fetch'));
 
-    render(<App />);
+    renderApp();
 
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
 

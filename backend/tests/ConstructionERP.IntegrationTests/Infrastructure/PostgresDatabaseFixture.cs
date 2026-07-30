@@ -1,11 +1,15 @@
 using ConstructionERP.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Respawn;
+using Respawn.Graph;
 using Testcontainers.PostgreSql;
 
 namespace ConstructionERP.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// Starts one real PostgreSQL container for the whole integration-test run and migrates it.
+/// Starts one real PostgreSQL container for the whole integration-test run, migrates it, and
+/// resets the business tables between tests that write data.
 /// </summary>
 /// <remarks>
 /// ADR-002 and ADR-004 require integration tests to run against PostgreSQL. There is no
@@ -38,6 +42,8 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
         .WithPassword("construction_erp_tests")
         .Build();
 
+    private Respawner? _respawner;
+
     public string ConnectionString => _container.GetConnectionString();
 
     public async ValueTask InitializeAsync()
@@ -58,6 +64,48 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
 
         await using var dbContext = new ConstructionErpDbContext(options);
         await dbContext.Database.MigrateAsync();
+
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+
+        _respawner = await Respawner.CreateAsync(connection, new RespawnerOptions
+        {
+            DbAdapter = DbAdapter.Postgres,
+            SchemasToInclude = ["public"],
+            TablesToIgnore =
+            [
+                // Deleting the applied-migrations log would make the schema look unmigrated.
+                new Table("public", "__EFMigrationsHistory"),
+
+                // The seeded administrator is shared, read-only fixture data that every
+                // authenticated test signs in as. Preserving it keeps the authentication tests
+                // working and avoids paying for a password hash per test.
+                new Table("public", "AspNetRoles"),
+                new Table("public", "AspNetRoleClaims"),
+                new Table("public", "AspNetUsers"),
+                new Table("public", "AspNetUserClaims"),
+                new Table("public", "AspNetUserLogins"),
+                new Table("public", "AspNetUserRoles"),
+                new Table("public", "AspNetUserTokens"),
+            ],
+        });
+    }
+
+    /// <summary>
+    /// Deletes every business row, leaving the schema and the seeded administrator in place.
+    /// </summary>
+    /// <remarks>
+    /// Tests that write data call this before they run, so the outcome of a test never depends
+    /// on which tests ran before it (ADR-004 follow-up). The whole integration assembly shares
+    /// one xUnit collection, so no two test classes run concurrently and a reset can never
+    /// remove rows a parallel test is relying on.
+    /// </remarks>
+    public async Task ResetApplicationDataAsync()
+    {
+        await using var connection = new NpgsqlConnection(ConnectionString);
+        await connection.OpenAsync();
+
+        await _respawner!.ResetAsync(connection);
     }
 
     public async ValueTask DisposeAsync()

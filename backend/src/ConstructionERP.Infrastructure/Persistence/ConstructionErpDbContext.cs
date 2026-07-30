@@ -1,3 +1,5 @@
+using ConstructionERP.Domain.Parties;
+using ConstructionERP.Domain.Projects;
 using ConstructionERP.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -9,12 +11,16 @@ namespace ConstructionERP.Infrastructure.Persistence;
 /// </summary>
 /// <remarks>
 /// It derives from <see cref="IdentityDbContext{TUser,TRole,TKey}"/> so that the Identity
-/// tables live in the same database and participate in the same transactions as future
-/// business tables. Business entity sets are added by the module tasks that follow.
+/// tables live in the same database and participate in the same transactions as the
+/// business tables.
 /// </remarks>
 public sealed class ConstructionErpDbContext(DbContextOptions<ConstructionErpDbContext> options)
     : IdentityDbContext<ApplicationUser, ApplicationRole, Guid>(options)
 {
+    public DbSet<Project> Projects => Set<Project>();
+
+    public DbSet<Party> Parties => Set<Party>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         // Configures the ASP.NET Core Identity model first, so assembly configurations below

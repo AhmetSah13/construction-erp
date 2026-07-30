@@ -1,0 +1,33 @@
+using ConstructionERP.Application.Parties;
+using ConstructionERP.Application.Projects;
+using FluentValidation;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+
+namespace ConstructionERP.Application;
+
+/// <summary>
+/// Registers the use-case services and their request validators with the composition root in
+/// ConstructionERP.Api.
+/// </summary>
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplication(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        // The clock is a dependency like any other, so that time-dependent behaviour can be
+        // asserted without waiting for it. TimeProvider ships in the framework; no bespoke
+        // IDateTimeProvider abstraction is introduced (CLAUDE.md rule 8).
+        services.TryAddSingleton(TimeProvider.System);
+
+        // Validators hold no state, so a single instance each is enough.
+        services.AddValidatorsFromAssemblyContaining<ProjectWriteRequestValidator>(
+            ServiceLifetime.Singleton);
+
+        services.AddScoped<ProjectService>();
+        services.AddScoped<PartyService>();
+
+        return services;
+    }
+}

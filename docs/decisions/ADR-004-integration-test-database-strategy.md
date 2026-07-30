@@ -55,6 +55,8 @@ not silently switch providers. This follows `CLAUDE.md` engineering rule 21.
 `PostgresDatabaseFixture.InitializeAsync` applies the migrations with `Database.MigrateAsync()`
 as of the Identity foundation (ADR-005).
 
-`Respawn` should be evaluated for resetting state between tests once a test writes data the
-next test must not see. The Identity tests share one seeded administrator read-only, so no
-reset is needed yet.
+`Respawn` was adopted with the Projects and Parties modules (ADR-006).
+`PostgresDatabaseFixture.ResetApplicationDataAsync` deletes every business row before each
+test that writes data. The `__EFMigrationsHistory` and `AspNet*` tables are excluded, so the
+schema and the single seeded administrator survive; the whole assembly shares one xUnit
+collection, so no reset ever races a test running in parallel.

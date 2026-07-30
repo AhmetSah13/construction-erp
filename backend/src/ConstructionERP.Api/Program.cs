@@ -1,5 +1,11 @@
+using System.Text.Json.Serialization;
 using ConstructionERP.Api.Authentication;
+using ConstructionERP.Api.Authorization;
 using ConstructionERP.Api.HealthChecks;
+using ConstructionERP.Api.Parties;
+using ConstructionERP.Api.Projects;
+using ConstructionERP.Api.Validation;
+using ConstructionERP.Application;
 using ConstructionERP.Application.Security;
 using ConstructionERP.Infrastructure;
 using ConstructionERP.Infrastructure.Persistence;
@@ -10,9 +16,17 @@ using Scalar.AspNetCore;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<BusinessExceptionHandler>();
 
+// Enums travel as their names. An integer would make the API unreadable and would silently
+// change meaning if a member were ever reordered.
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+
+builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddCookieAuthentication(builder.Environment);
+builder.Services.AddPermissionPolicies();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
@@ -40,6 +54,11 @@ var app = builder.Build();
 // http://localhost:5080, so no HTTPS redirection is configured here. The authentication and
 // antiforgery cookies are Secure-only outside Development (see AuthenticationSetup).
 
+// Business-rule and constraint failures become problem documents here. Anything this handler
+// does not recognise is rethrown, so a genuine fault still reaches the developer exception
+// page in Development and a 500 elsewhere.
+app.UseExceptionHandler();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();
@@ -53,6 +72,8 @@ app.UseAuthorization();
 app.UseAntiforgeryValidation();
 
 app.MapAuthenticationEndpoints();
+app.MapProjectEndpoints();
+app.MapPartyEndpoints();
 
 // Liveness: the process is running and can serve requests. It deliberately runs no
 // dependency checks so that a database outage never triggers a restart loop.

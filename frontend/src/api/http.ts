@@ -116,6 +116,29 @@ function send(
   });
 }
 
+/**
+ * Builds a query string, leaving out anything the caller did not set. An omitted parameter
+ * and an explicitly empty one mean different things to the API, so `undefined`, `null` and
+ * `''` are all dropped rather than sent.
+ */
+export function toQueryString(
+  params: Record<string, string | number | boolean | undefined>,
+): string {
+  const search = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') {
+      continue;
+    }
+
+    search.set(key, String(value));
+  }
+
+  const query = search.toString();
+
+  return query === '' ? '' : `?${query}`;
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   const response = await send('GET', path, undefined, null);
 
@@ -132,7 +155,15 @@ export async function apiGet<T>(path: string): Promise<T> {
  * the request is retried exactly once.
  */
 export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
-  const response = await send('POST', path, body, await getAntiforgeryToken());
+  return sendUnsafe<T>('POST', path, body);
+}
+
+export async function apiPut<T>(path: string, body?: unknown): Promise<T> {
+  return sendUnsafe<T>('PUT', path, body);
+}
+
+async function sendUnsafe<T>(method: string, path: string, body: unknown): Promise<T> {
+  const response = await send(method, path, body, await getAntiforgeryToken());
 
   if (response.ok) {
     return parseBody<T>(response);
@@ -143,7 +174,7 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   if (response.status === 400 && problem.title === ANTIFORGERY_PROBLEM_TITLE) {
     resetAntiforgeryToken();
 
-    const retry = await send('POST', path, body, await getAntiforgeryToken());
+    const retry = await send(method, path, body, await getAntiforgeryToken());
 
     if (retry.ok) {
       return parseBody<T>(retry);

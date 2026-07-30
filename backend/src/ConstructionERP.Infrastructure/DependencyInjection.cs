@@ -1,5 +1,9 @@
+using ConstructionERP.Application.Parties;
+using ConstructionERP.Application.Projects;
 using ConstructionERP.Infrastructure.Identity;
 using ConstructionERP.Infrastructure.Persistence;
+using ConstructionERP.Infrastructure.Persistence.Parties;
+using ConstructionERP.Infrastructure.Persistence.Projects;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -41,6 +45,11 @@ public static class DependencyInjection
             options.UseNpgsql(connectionString));
 
         services.AddIdentityPersistence(configuration);
+
+        // One registration per aggregate. There is no generic repository (CLAUDE.md rule 7):
+        // each contract exposes only the queries its use cases actually need.
+        services.AddScoped<IProjectRepository, ProjectRepository>();
+        services.AddScoped<IPartyRepository, PartyRepository>();
 
         return services;
     }
