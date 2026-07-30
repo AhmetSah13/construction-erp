@@ -52,6 +52,9 @@ not silently switch providers. This follows `CLAUDE.md` engineering rule 21.
 
 ## Follow-up
 
-Once the first migration exists, `PostgresDatabaseFixture.InitializeAsync` must apply it
-with `Database.MigrateAsync()`, and `Respawn` should be evaluated for resetting state
-between tests. Neither applies while the schema is empty.
+`PostgresDatabaseFixture.InitializeAsync` applies the migrations with `Database.MigrateAsync()`
+as of the Identity foundation (ADR-005).
+
+`Respawn` should be evaluated for resetting state between tests once a test writes data the
+next test must not see. The Identity tests share one seeded administrator read-only, so no
+reset is needed yet.
