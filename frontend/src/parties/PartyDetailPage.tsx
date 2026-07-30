@@ -2,16 +2,22 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
-import ArchiveAction from '../components/ArchiveAction';
 import { toMessage } from '../api/errorMessage';
-import { ErrorState, LoadingState } from '../components/StateMessage';
 import PartyStatementPanel from '../finance/PartyStatementPanel';
+import { Badge } from '../ui/Badge';
+import Button, { ButtonLink } from '../ui/Button';
+import { Card, CardBody, CardHeader } from '../ui/Card';
+import ConfirmDialog from '../ui/ConfirmDialog';
+import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageHeader from '../ui/PageHeader';
 import { archiveParty, getParty, restoreParty } from './partiesApi';
+import { hasSupplierStatementRole, PARTY_KIND_LABELS, PARTY_ROLE_LABELS } from './partyLabels';
 
 export default function PartyDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmKind, setConfirmKind] = useState<'archive' | 'restore' | null>(null);
 
   const party = useQuery({
     queryKey: ['party', id],
@@ -21,6 +27,7 @@ export default function PartyDetailPage() {
 
   const refresh = async () => {
     setActionError(null);
+    setConfirmKind(null);
     await queryClient.invalidateQueries({ queryKey: ['party', id] });
     await queryClient.invalidateQueries({ queryKey: ['parties'] });
   };
@@ -38,77 +45,165 @@ export default function PartyDetailPage() {
   });
 
   if (party.isPending) {
-    return <LoadingState label="Loading party…" />;
+    return <LoadingBlock label="Cari yükleniyor…" rows={5} />;
   }
 
   if (party.isError) {
-    return <ErrorState error={party.error} />;
+    return (
+      <Alert tone="danger" title="Cari yüklenemedi">
+        {toMessage(party.error)}
+      </Alert>
+    );
   }
+
+  const data = party.data;
+  const confirmPending = archive.isPending || restore.isPending;
+  const showStatement = hasSupplierStatementRole(data.roles);
 
   return (
     <section>
-      <header className="page-header">
-        <h2>
-          {party.data.displayName}
-          {party.data.isArchived && <span className="badge">Archived</span>}
-        </h2>
+      <PageHeader
+        title={data.displayName}
+        description="Cari Detayı"
+        actions={
+          <>
+            {!data.isArchived ? (
+              <>
+                <ButtonLink to={`/parties/${data.id}/edit`} variant="primary">
+                  Düzenle
+                </ButtonLink>
+                <Button variant="outline" onClick={() => setConfirmKind('archive')}>
+                  Arşivle
+                </Button>
+              </>
+            ) : (
+              <Button variant="primary" onClick={() => setConfirmKind('restore')}>
+                Geri Yükle
+              </Button>
+            )}
+          </>
+        }
+      />
 
-        <div className="page-header__actions">
-          {!party.data.isArchived ? (
-            <>
-              <Link className="button-link" to={`/parties/${party.data.id}/edit`}>
-                Edit
-              </Link>
-              <ArchiveAction
-                label={party.data.displayName}
-                pending={archive.isPending}
-                onConfirm={() => archive.mutate()}
-              />
-            </>
-          ) : (
-            <button type="button" onClick={() => restore.mutate()} disabled={restore.isPending}>
-              {restore.isPending ? 'Restoring…' : 'Restore'}
-            </button>
-          )}
-        </div>
-      </header>
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Badge tone="info">{PARTY_KIND_LABELS[data.kind]}</Badge>
+        {data.roles.map((role) => (
+          <Badge key={role} tone="neutral">
+            {PARTY_ROLE_LABELS[role]}
+          </Badge>
+        ))}
+        {data.isArchived ? (
+          <Badge tone="neutral">Arşivlendi</Badge>
+        ) : (
+          <Badge tone="success">Aktif</Badge>
+        )}
+      </div>
 
       {actionError !== null && (
-        <p className="state state--error" role="alert">
+        <Alert tone="danger" className="mb-4" title="İşlem başarısız">
           {actionError}
-        </p>
+        </Alert>
       )}
 
-      <dl className="detail-list">
-        <dt>Kind</dt>
-        <dd>{party.data.kind}</dd>
+      <Card className="mb-4">
+        <CardHeader title="Cari Bilgileri" />
+        <CardBody>
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Cari Türü</dt>
+              <dd className="mt-1 text-sm text-neutral-900">{PARTY_KIND_LABELS[data.kind]}</dd>
+            </div>
 
-        <dt>Roles</dt>
-        <dd>{party.data.roles.join(', ')}</dd>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Cari Rolleri</dt>
+              <dd className="mt-1 flex flex-wrap gap-1">
+                {data.roles.map((role) => (
+                  <Badge key={role} tone="info">
+                    {PARTY_ROLE_LABELS[role]}
+                  </Badge>
+                ))}
+              </dd>
+            </div>
 
-        <dt>Tax number</dt>
-        <dd>{party.data.taxNumber ?? '—'}</dd>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Vergi / T.C. Kimlik Numarası</dt>
+              <dd className="mt-1 text-sm text-neutral-900">{data.taxNumber ?? '—'}</dd>
+            </div>
 
-        <dt>Tax office</dt>
-        <dd>{party.data.taxOffice ?? '—'}</dd>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Vergi Dairesi</dt>
+              <dd className="mt-1 text-sm text-neutral-900">{data.taxOffice ?? '—'}</dd>
+            </div>
 
-        <dt>Email</dt>
-        <dd>{party.data.email ?? '—'}</dd>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">E-posta</dt>
+              <dd className="mt-1 text-sm text-neutral-900">{data.email ?? '—'}</dd>
+            </div>
 
-        <dt>Phone</dt>
-        <dd>{party.data.phone ?? '—'}</dd>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Telefon</dt>
+              <dd className="mt-1 text-sm text-neutral-900">{data.phone ?? '—'}</dd>
+            </div>
 
-        <dt>Address</dt>
-        <dd>{party.data.address ?? '—'}</dd>
-      </dl>
+            <div className="sm:col-span-2">
+              <dt className="text-xs font-medium text-neutral-500">Adres</dt>
+              <dd className="mt-1 text-sm whitespace-pre-wrap text-neutral-900">
+                {data.address ?? '—'}
+              </dd>
+            </div>
+          </dl>
+        </CardBody>
+      </Card>
 
-      {(party.data.roles.includes('Supplier') || party.data.roles.includes('Subcontractor')) && (
-        <PartyStatementPanel partyId={party.data.id} />
+      {showStatement ? (
+        <PartyStatementPanel partyId={data.id} />
+      ) : (
+        <Alert tone="info" className="mb-4" title="Cari ekstresi">
+          Cari ekstresi yalnızca tedarikçi veya taşeron rollerine sahip cariler için gösterilir.
+        </Alert>
       )}
 
-      <p>
-        <Link to="/parties">Back to parties</Link>
+      <p className="mt-4">
+        <Link to="/parties" className="text-sm text-accent-700 hover:underline">
+          Carilere dön
+        </Link>
       </p>
+
+      <ConfirmDialog
+        open={confirmKind === 'archive'}
+        title={`${data.displayName} arşivlensin mi?`}
+        description={
+          <p>
+            Bu cari arşivlenecek. Yeni proje ve finans işlemlerinde kullanılamaz ancak geçmiş kayıt
+            ve raporlarda görünmeye devam eder.
+          </p>
+        }
+        confirmLabel="Arşivle"
+        pendingLabel="Arşivleniyor…"
+        pending={confirmPending}
+        tone="destructive"
+        onCancel={() => {
+          if (!confirmPending) {
+            setConfirmKind(null);
+          }
+        }}
+        onConfirm={() => archive.mutate()}
+      />
+
+      <ConfirmDialog
+        open={confirmKind === 'restore'}
+        title={`${data.displayName} geri yüklensin mi?`}
+        description={<p>Bu cari yeniden aktif kullanıma açılacak.</p>}
+        confirmLabel="Geri Yükle"
+        pendingLabel="Geri yükleniyor…"
+        pending={confirmPending}
+        onCancel={() => {
+          if (!confirmPending) {
+            setConfirmKind(null);
+          }
+        }}
+        onConfirm={() => restore.mutate()}
+      />
     </section>
   );
 }

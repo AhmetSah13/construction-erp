@@ -3,9 +3,13 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { ApiError } from '../api/http';
 import { toMessage } from '../api/errorMessage';
-import { ErrorState, LoadingState } from '../components/StateMessage';
+import { ApiError } from '../api/http';
+import Button from '../ui/Button';
+import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Checkbox, Input, Select, Textarea } from '../ui/Field';
+import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageHeader from '../ui/PageHeader';
 import {
   createParty,
   getParty,
@@ -16,6 +20,7 @@ import {
   type PartyRole,
   type PartyWriteRequest,
 } from './partiesApi';
+import { PARTY_KIND_LABELS, PARTY_ROLE_LABELS } from './partyLabels';
 
 interface PartyFormValues {
   displayName: string;
@@ -39,7 +44,6 @@ const EMPTY_FORM: PartyFormValues = {
   address: '',
 };
 
-/** An untouched optional field is sent as `null`, which is how the API stores "not provided". */
 function orNull(value: string): string | null {
   return value.trim() === '' ? null : value.trim();
 }
@@ -105,8 +109,6 @@ export default function PartyFormPage() {
       navigate(`/parties/${party.id}`);
     },
     onError: (error: unknown) => {
-      // Field-level messages the server produced are shown next to the fields the API named;
-      // anything else is a single message above the form.
       setFormError(
         error instanceof ApiError && error.validationErrors !== null
           ? Object.values(error.validationErrors).flat().join(' ')
@@ -115,28 +117,40 @@ export default function PartyFormPage() {
     },
   });
 
+  const busy = isSubmitting || save.isPending;
+
   if (isEdit && existing.isPending) {
-    return <LoadingState label="Loading party…" />;
+    return <LoadingBlock label="Cari yükleniyor…" rows={5} />;
   }
 
   if (isEdit && existing.isError) {
-    return <ErrorState error={existing.error} />;
+    return (
+      <Alert tone="danger" title="Cari yüklenemedi">
+        {toMessage(existing.error)}
+      </Alert>
+    );
   }
 
   if (isEdit && existing.data?.isArchived === true) {
     return (
-      <p className="state state--error" role="alert">
-        This party is archived and can no longer be edited.
-      </p>
+      <Alert tone="danger" title="Düzenleme kapalı">
+        Bu cari arşivlendiği için artık düzenlenemez.
+      </Alert>
     );
   }
 
   return (
     <section>
-      <h2>{isEdit ? 'Edit party' : 'New party'}</h2>
+      <PageHeader
+        title={isEdit ? 'Cariyi Düzenle' : 'Yeni Cari'}
+        description={
+          isEdit
+            ? 'Cari bilgilerini güncelleyin. Kaydetmeden çıkmak için İptal’e basın.'
+            : 'Müşteri, tedarikçi veya taşeron kaydı oluşturun.'
+        }
+      />
 
       <form
-        className="record-form"
         noValidate
         onSubmit={(event) => {
           setFormError(null);
@@ -144,109 +158,111 @@ export default function PartyFormPage() {
         }}
       >
         {formError !== null && (
-          <p className="state state--error" role="alert">
+          <Alert tone="danger" className="mb-4" title="Kayıt başarısız">
             {formError}
-          </p>
+          </Alert>
         )}
 
-        <div className="record-form__field">
-          <label htmlFor="displayName">Display name</label>
-          <input
-            id="displayName"
-            {...register('displayName', {
-              required: 'Display name is required.',
-              maxLength: { value: 200, message: 'Display name must be at most 200 characters.' },
-            })}
-            aria-invalid={errors.displayName !== undefined}
-          />
-          {errors.displayName && (
-            <span className="field-error" role="alert">
-              {errors.displayName.message}
-            </span>
-          )}
-        </div>
+        <Card className="mb-4">
+          <CardHeader title="Temel Bilgiler" description="Zorunlu alanlar * ile işaretlenmiştir." />
+          <CardBody className="grid gap-4 md:grid-cols-2">
+            <Input
+              label="Cari Adı / Unvanı *"
+              className="md:col-span-2"
+              {...register('displayName', {
+                required: 'Cari adı / unvanı zorunludur.',
+                maxLength: {
+                  value: 200,
+                  message: 'Cari adı / unvanı en fazla 200 karakter olabilir.',
+                },
+              })}
+              error={errors.displayName?.message}
+            />
 
-        <div className="record-form__field">
-          <label htmlFor="kind">Kind</label>
-          <select id="kind" {...register('kind')}>
-            {PARTY_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
-                {kind}
-              </option>
-            ))}
-          </select>
-        </div>
+            <Select label="Cari Türü *" {...register('kind')}>
+              {PARTY_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {PARTY_KIND_LABELS[kind]}
+                </option>
+              ))}
+            </Select>
 
-        <fieldset className="record-form__field">
-          <legend>Roles</legend>
+            <div className="md:col-span-2">
+              <fieldset>
+                <legend className="mb-2 text-xs font-medium text-neutral-700">
+                  Cari Rolleri *
+                </legend>
+                <p className="mb-3 text-xs text-neutral-500">
+                  En az bir rol seçin. Aynı cari birden fazla rolde olabilir.
+                </p>
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  {PARTY_ROLES.map((role) => (
+                    <Checkbox
+                      key={role}
+                      label={PARTY_ROLE_LABELS[role]}
+                      value={role}
+                      {...register('roles', { required: 'En az bir cari rolü seçin.' })}
+                    />
+                  ))}
+                </div>
+                {errors.roles && (
+                  <p className="mt-2 text-xs font-medium text-danger-700" role="alert">
+                    {errors.roles.message}
+                  </p>
+                )}
+              </fieldset>
+            </div>
+          </CardBody>
+        </Card>
 
-          {PARTY_ROLES.map((role) => (
-            <label key={role} className="checkbox">
-              <input
-                type="checkbox"
-                value={role}
-                {...register('roles', { required: 'Select at least one role.' })}
-              />
-              <span>{role}</span>
-            </label>
-          ))}
+        <Card className="mb-4">
+          <CardHeader title="Vergi ve Kimlik Bilgileri" />
+          <CardBody className="grid gap-4 md:grid-cols-2">
+            <Input
+              label="Vergi / T.C. Kimlik Numarası"
+              {...register('taxNumber', { maxLength: 20 })}
+            />
+            <Input label="Vergi Dairesi" {...register('taxOffice', { maxLength: 100 })} />
+          </CardBody>
+        </Card>
 
-          {errors.roles && (
-            <span className="field-error" role="alert">
-              {errors.roles.message}
-            </span>
-          )}
-        </fieldset>
-
-        <div className="record-form__row">
-          <div className="record-form__field">
-            <label htmlFor="taxNumber">Tax number</label>
-            <input id="taxNumber" {...register('taxNumber', { maxLength: 20 })} />
-          </div>
-
-          <div className="record-form__field">
-            <label htmlFor="taxOffice">Tax office</label>
-            <input id="taxOffice" {...register('taxOffice', { maxLength: 100 })} />
-          </div>
-        </div>
-
-        <div className="record-form__row">
-          <div className="record-form__field">
-            <label htmlFor="email">Email</label>
-            <input
-              id="email"
+        <Card className="mb-4">
+          <CardHeader title="İletişim Bilgileri" />
+          <CardBody className="grid gap-4 md:grid-cols-2">
+            <Input label="Telefon" {...register('phone', { maxLength: 50 })} />
+            <Input
+              label="E-posta"
               type="email"
               {...register('email', {
-                pattern: { value: /^\S+@\S+\.\S+$/, message: 'Enter a valid email address.' },
+                pattern: {
+                  value: /^\S+@\S+\.\S+$/,
+                  message: 'Geçerli bir e-posta adresi girin.',
+                },
               })}
-              aria-invalid={errors.email !== undefined}
+              error={errors.email?.message}
             />
-            {errors.email && (
-              <span className="field-error" role="alert">
-                {errors.email.message}
-              </span>
-            )}
-          </div>
+            <Textarea
+              label="Adres"
+              className="md:col-span-2"
+              rows={3}
+              {...register('address', { maxLength: 1000 })}
+            />
+          </CardBody>
 
-          <div className="record-form__field">
-            <label htmlFor="phone">Phone</label>
-            <input id="phone" {...register('phone', { maxLength: 50 })} />
-          </div>
-        </div>
-
-        <div className="record-form__field">
-          <label htmlFor="address">Address</label>
-          <textarea id="address" rows={3} {...register('address', { maxLength: 1000 })} />
-        </div>
-
-        <div className="record-form__actions">
-          <button type="submit" disabled={isSubmitting || save.isPending}>
-            {save.isPending ? 'Saving…' : 'Save party'}
-          </button>
-          <button type="button" onClick={() => navigate('/parties')} disabled={save.isPending}>
-            Cancel
-          </button>
-        </div>
+          <CardFooter className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate('/parties')}
+              disabled={busy}
+            >
+              İptal
+            </Button>
+            <Button type="submit" variant="primary" disabled={busy}>
+              {busy ? 'Kaydediliyor…' : 'Kaydet'}
+            </Button>
+          </CardFooter>
+        </Card>
       </form>
     </section>
   );
