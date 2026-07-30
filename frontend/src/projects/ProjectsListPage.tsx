@@ -1,20 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { FolderKanban, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { DEFAULT_PAGE_SIZE } from '../api/pagination';
-import ArchiveAction from '../components/ArchiveAction';
-import Pager from '../components/Pager';
 import { toMessage } from '../api/errorMessage';
-import { EmptyState, ErrorState, LoadingState } from '../components/StateMessage';
+import { DEFAULT_PAGE_SIZE } from '../api/pagination';
+import Pager from '../components/Pager';
+import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu';
+import { Badge, StatusBadge } from '../ui/Badge';
+import { ButtonLink } from '../ui/Button';
+import { Card, CardBody, CardHeader } from '../ui/Card';
+import ConfirmDialog from '../ui/ConfirmDialog';
+import { Checkbox, Input, Select } from '../ui/Field';
+import { Alert, EmptyState, LoadingBlock } from '../ui/Feedback';
+import PageHeader from '../ui/PageHeader';
 import {
   archiveProject,
   listProjects,
   PROJECT_STATUS_LABELS,
   PROJECT_STATUSES,
+  restoreProject,
+  type Project,
   type ProjectListParams,
   type ProjectStatus,
 } from './projectsApi';
+
+type PendingConfirm =
+  | { readonly kind: 'archive'; readonly project: Project }
+  | { readonly kind: 'restore'; readonly project: Project }
+  | null;
 
 export default function ProjectsListPage() {
   const queryClient = useQueryClient();
@@ -23,7 +37,8 @@ export default function ProjectsListPage() {
   const [status, setStatus] = useState<ProjectStatus | ''>('');
   const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(1);
-  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
 
   const params: ProjectListParams = {
     search,
@@ -41,120 +56,196 @@ export default function ProjectsListPage() {
   const archive = useMutation({
     mutationFn: archiveProject,
     onSuccess: async () => {
-      setArchiveError(null);
+      setActionError(null);
+      setPendingConfirm(null);
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
     },
-    onError: (error: unknown) => setArchiveError(toMessage(error)),
+    onError: (error: unknown) => setActionError(toMessage(error)),
   });
 
-  /** Any change to the filter invalidates the current page number. */
+  const restore = useMutation({
+    mutationFn: restoreProject,
+    onSuccess: async () => {
+      setActionError(null);
+      setPendingConfirm(null);
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+    },
+    onError: (error: unknown) => setActionError(toMessage(error)),
+  });
+
   function replaceFilter(apply: () => void): void {
     apply();
     setPage(1);
   }
 
+  const confirming = pendingConfirm !== null;
+  const confirmPending =
+    pendingConfirm?.kind === 'archive'
+      ? archive.isPending
+      : pendingConfirm?.kind === 'restore'
+        ? restore.isPending
+        : false;
+
   return (
     <section>
-      <header className="page-header">
-        <h2>Projects</h2>
-        <Link className="button-link" to="/projects/new">
-          New project
-        </Link>
-      </header>
+      <PageHeader
+        title="Projeler"
+        description="Şantiye ve proje kayıtlarını yönetin."
+        actions={
+          <ButtonLink to="/projects/new" variant="primary">
+            <Plus className="size-4" aria-hidden="true" />
+            Yeni Proje
+          </ButtonLink>
+        }
+      />
 
-      <div className="filters">
-        <label className="filters__field">
-          <span>Search</span>
-          <input
+      <Card className="mb-4">
+        <CardHeader title="Filtreler" description="Kod, ad, konum veya duruma göre daraltın." />
+        <CardBody className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+          <Input
             type="search"
+            label="Ara"
+            placeholder="Proje kodu, adı veya konum"
             value={search}
-            placeholder="Code, name or location"
+            className="min-w-0 flex-1 sm:min-w-56"
             onChange={(event) => replaceFilter(() => setSearch(event.target.value))}
           />
-        </label>
 
-        <label className="filters__field">
-          <span>Status</span>
-          <select
+          <Select
+            label="Durum"
             value={status}
+            className="min-w-0 sm:w-48"
             onChange={(event) =>
               replaceFilter(() => setStatus(event.target.value as ProjectStatus | ''))
             }
           >
-            <option value="">All statuses</option>
+            <option value="">Tüm Durumlar</option>
             {PROJECT_STATUSES.map((value) => (
               <option key={value} value={value}>
                 {PROJECT_STATUS_LABELS[value]}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
 
-        <label className="filters__checkbox">
-          <input
-            type="checkbox"
+          <Checkbox
+            label="Arşivlenenleri Göster"
             checked={includeArchived}
+            className="pb-2"
             onChange={(event) => replaceFilter(() => setIncludeArchived(event.target.checked))}
           />
-          <span>Include archived</span>
-        </label>
-      </div>
+        </CardBody>
+      </Card>
 
-      {archiveError !== null && (
-        <p className="state state--error" role="alert">
-          {archiveError}
-        </p>
+      {actionError !== null && (
+        <Alert tone="danger" className="mb-4" title="İşlem başarısız">
+          {actionError}
+        </Alert>
       )}
 
-      {projects.isPending && <LoadingState label="Loading projects…" />}
-      {projects.isError && <ErrorState error={projects.error} />}
+      {projects.isPending && <LoadingBlock label="Projeler yükleniyor…" rows={6} />}
+      {projects.isError && (
+        <Alert tone="danger" title="Projeler yüklenemedi">
+          {toMessage(projects.error)}
+        </Alert>
+      )}
 
       {projects.isSuccess &&
         (projects.data.items.length === 0 ? (
-          <EmptyState>
-            No projects match this filter. <Link to="/projects/new">Create the first one</Link>.
-          </EmptyState>
+          <EmptyState
+            icon={FolderKanban}
+            title="Proje bulunamadı"
+            description="Bu filtreye uyan proje yok. Filtreleri temizleyebilir veya yeni bir proje oluşturabilirsiniz."
+            action={
+              <ButtonLink to="/projects/new" variant="primary">
+                Yeni Proje
+              </ButtonLink>
+            }
+          />
         ) : (
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th scope="col">Code</th>
-                  <th scope="col">Name</th>
-                  <th scope="col">Customer</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {projects.data.items.map((project) => (
-                  <tr key={project.id}>
-                    <th scope="row">
-                      <Link to={`/projects/${project.id}`}>{project.code}</Link>
-                      {project.isArchived && <span className="badge">Archived</span>}
+          <Card>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
+                    <th scope="col" className="px-4 py-2.5">
+                      Proje Kodu
                     </th>
-                    <td>{project.name}</td>
-                    <td>{project.customerDisplayName ?? '—'}</td>
-                    <td>{PROJECT_STATUS_LABELS[project.status]}</td>
-                    <td className="data-table__actions">
-                      {project.isArchived ? (
-                        <span className="muted">—</span>
-                      ) : (
-                        <>
-                          <Link to={`/projects/${project.id}/edit`}>Edit</Link>
-                          <ArchiveAction
-                            label={project.code}
-                            pending={archive.isPending && archive.variables === project.id}
-                            onConfirm={() => archive.mutate(project.id)}
-                          />
-                        </>
-                      )}
-                    </td>
+                    <th scope="col" className="px-4 py-2.5">
+                      Proje Adı
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Müşteri
+                    </th>
+                    <th scope="col" className="hidden px-4 py-2.5 md:table-cell">
+                      Konum
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Durum
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      İşlemler
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {projects.data.items.map((project) => (
+                    <tr
+                      key={project.id}
+                      className={
+                        project.isArchived
+                          ? 'border-b border-border bg-neutral-50/80 text-neutral-600'
+                          : 'border-b border-border hover:bg-neutral-25'
+                      }
+                    >
+                      <th scope="row" className="px-4 py-2.5 font-medium">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            to={`/projects/${project.id}`}
+                            className="text-accent-700 hover:underline"
+                          >
+                            {project.code}
+                          </Link>
+                          {project.isArchived && <Badge tone="neutral">Arşivlendi</Badge>}
+                        </div>
+                      </th>
+                      <td className="px-4 py-2.5">{project.name}</td>
+                      <td className="px-4 py-2.5">{project.customerDisplayName ?? '—'}</td>
+                      <td className="hidden px-4 py-2.5 md:table-cell">
+                        {project.location ?? '—'}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <StatusBadge status={project.isArchived ? 'Archived' : project.status} />
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <ActionMenu label={`${project.code} işlemleri`}>
+                          <ActionMenuItem to={`/projects/${project.id}`}>İncele</ActionMenuItem>
+                          {!project.isArchived && (
+                            <ActionMenuItem to={`/projects/${project.id}/edit`}>
+                              Düzenle
+                            </ActionMenuItem>
+                          )}
+                          {!project.isArchived ? (
+                            <ActionMenuItem
+                              destructive
+                              onSelect={() => setPendingConfirm({ kind: 'archive', project })}
+                            >
+                              Arşivle
+                            </ActionMenuItem>
+                          ) : (
+                            <ActionMenuItem
+                              onSelect={() => setPendingConfirm({ kind: 'restore', project })}
+                            >
+                              Geri Yükle
+                            </ActionMenuItem>
+                          )}
+                        </ActionMenu>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         ))}
 
       {projects.isSuccess && (
@@ -165,6 +256,50 @@ export default function ProjectsListPage() {
           onPageChange={setPage}
         />
       )}
+
+      <ConfirmDialog
+        open={confirming && pendingConfirm?.kind === 'archive'}
+        title={`${pendingConfirm?.project.code ?? ''} arşivlensin mi?`}
+        description={
+          <p>
+            Bu proje arşivlenecek. Arşivlenen proje yeni işlemlerde kullanılamaz ancak geçmiş
+            raporlarda görünmeye devam eder.
+          </p>
+        }
+        confirmLabel="Arşivle"
+        pendingLabel="Arşivleniyor…"
+        pending={confirmPending}
+        tone="destructive"
+        onCancel={() => {
+          if (!confirmPending) {
+            setPendingConfirm(null);
+          }
+        }}
+        onConfirm={() => {
+          if (pendingConfirm?.kind === 'archive') {
+            archive.mutate(pendingConfirm.project.id);
+          }
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirming && pendingConfirm?.kind === 'restore'}
+        title={`${pendingConfirm?.project.code ?? ''} geri yüklensin mi?`}
+        description={<p>Bu proje yeniden aktif kullanıma açılacak.</p>}
+        confirmLabel="Geri Yükle"
+        pendingLabel="Geri yükleniyor…"
+        pending={confirmPending}
+        onCancel={() => {
+          if (!confirmPending) {
+            setPendingConfirm(null);
+          }
+        }}
+        onConfirm={() => {
+          if (pendingConfirm?.kind === 'restore') {
+            restore.mutate(pendingConfirm.project.id);
+          }
+        }}
+      />
     </section>
   );
 }

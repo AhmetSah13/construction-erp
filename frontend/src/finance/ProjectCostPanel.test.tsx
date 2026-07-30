@@ -48,8 +48,16 @@ describe('ProjectCostPanel', () => {
 
     renderWithProviders(<ProjectCostPanel projectId={projectId} />);
 
-    expect(await screen.findByRole('heading', { name: 'Project cost' })).toBeInTheDocument();
-    expect(screen.getByText(/do not reduce project cost/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Proje Maliyeti' })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Tedarikçi ödemeleri proje maliyetini azaltmaz; yalnızca tedarikçi borcunu kapatır.',
+      ),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Kesinleşmiş giderler')).toBeInTheDocument();
+    expect(screen.getByText('Ters çevrilen giderler')).toBeInTheDocument();
+    expect(screen.getByText('Net proje maliyeti')).toBeInTheDocument();
+    expect(screen.getByText('Tedarikçi ödemeleri')).toBeInTheDocument();
     expect(await screen.findAllByText('₺100.000,00')).not.toHaveLength(0);
     expect(screen.getAllByText('₺40.000,00')).not.toHaveLength(0);
     expect(screen.getByText('2026-07')).toBeInTheDocument();

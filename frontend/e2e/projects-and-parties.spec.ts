@@ -15,12 +15,11 @@ import { expect, test, type Page } from '@playwright/test';
 const email = process.env.E2E_ADMIN_EMAIL;
 const password = process.env.E2E_ADMIN_PASSWORD;
 
-// A distinct suffix per run, so re-running the flow does not collide with the unique project
-// code left behind by the previous one. There is no hard delete to clean up with.
 const suffix = Date.now().toString(36).toUpperCase();
 const customerName = `E2E Customer ${suffix}`;
 const projectCode = `E2E-${suffix}`;
 const projectName = `E2E Riverside ${suffix}`;
+const projectNameEdited = `E2E Riverside Edited ${suffix}`;
 
 test.describe('projects and parties', () => {
   test.skip(
@@ -28,7 +27,7 @@ test.describe('projects and parties', () => {
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',
   );
 
-  test('an administrator creates a customer and a project for it', async ({ page }) => {
+  test('an administrator creates, edits, archives and restores a project', async ({ page }) => {
     await signIn(page, email!, password!);
 
     // A customer party first: a project can only reference a party that holds that role.
@@ -51,28 +50,56 @@ test.describe('projects and parties', () => {
       .getByRole('navigation', { name: 'Ana menü' })
       .getByRole('link', { name: 'Projeler' })
       .click();
-    await page.getByRole('link', { name: 'New project' }).click();
+    await page.getByRole('link', { name: 'Yeni Proje' }).click();
 
-    await page.getByLabel('Code').fill(projectCode);
-    await page.getByLabel('Name').fill(projectName);
-    await page.getByLabel('Customer').selectOption({ label: customerName });
-    await page.getByRole('button', { name: 'Save project' }).click();
+    await page.getByLabel(/Proje Kodu/).fill(projectCode);
+    await page.getByLabel(/Proje Adı/).fill(projectName);
+    await page.getByLabel('Müşteri').selectOption({ label: customerName });
+    await page.getByRole('button', { name: 'Kaydet' }).click();
 
-    // The detail page proves the association survived the round trip to PostgreSQL.
-    await expect(page.getByRole('heading', { level: 2 })).toContainText(projectCode);
-    await expect(page.getByRole('link', { name: customerName })).toBeVisible();
+    // Scope to main: the sidebar also uses level-2 group headings (e.g. "Finans").
+    const main = page.getByRole('main');
+    await expect(
+      main.getByRole('heading', { level: 2, name: new RegExp(projectCode) }),
+    ).toBeVisible();
+    await expect(main.getByRole('link', { name: customerName })).toBeVisible();
+    await expect(main.getByText('Proje Detayı')).toBeVisible();
 
-    await page.getByRole('link', { name: 'Back to projects' }).click();
-    await page.getByLabel('Search').fill(projectCode);
-    await expect(page.getByRole('link', { name: projectCode })).toBeVisible();
-    await expect(page.getByRole('cell', { name: customerName })).toBeVisible();
+    await main.getByRole('link', { name: 'Düzenle' }).click();
+    await expect(main.getByRole('heading', { name: 'Projeyi Düzenle' })).toBeVisible();
+    await page.getByLabel(/Proje Adı/).fill(projectNameEdited);
+    await page.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(
+      main.getByRole('heading', { level: 2, name: new RegExp(projectNameEdited) }),
+    ).toBeVisible();
+
+    await main.getByRole('button', { name: 'Arşivle' }).click();
+    await expect(
+      page.getByText(/Bu proje arşivlenecek. Arşivlenen proje yeni işlemlerde kullanılamaz/),
+    ).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Arşivle' }).click();
+    await expect(main.getByText('Arşivlendi').first()).toBeVisible();
+
+    await main.getByRole('link', { name: 'Projelere dön' }).click();
+    await page.getByLabel('Ara').fill(projectCode);
+    await expect(main.getByRole('link', { name: projectCode })).toHaveCount(0);
+
+    await page.getByLabel('Arşivlenenleri Göster').check();
+    await expect(main.getByRole('link', { name: projectCode })).toBeVisible();
+    await expect(main.getByRole('cell', { name: customerName })).toBeVisible();
+
+    await main.getByRole('link', { name: projectCode }).click();
+    await main.getByRole('button', { name: 'Geri Yükle' }).click();
+    await expect(page.getByText('Bu proje yeniden aktif kullanıma açılacak.')).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Geri Yükle' }).click();
+    await expect(main.getByRole('link', { name: 'Düzenle' })).toBeVisible();
 
     await page
       .getByRole('navigation', { name: 'Ana menü' })
       .getByRole('link', { name: 'Cariler' })
       .click();
     await page.getByLabel('Search').fill(customerName);
-    await expect(page.getByRole('link', { name: customerName })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('link', { name: customerName })).toBeVisible();
   });
 });
 
@@ -83,5 +110,7 @@ async function signIn(page: Page, administratorEmail: string, administratorPassw
   await page.getByLabel('Parola').fill(administratorPassword);
   await page.getByRole('button', { name: 'Oturum aç' }).click();
 
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Ana menü' })).toBeVisible({
+    timeout: 15_000,
+  });
 }

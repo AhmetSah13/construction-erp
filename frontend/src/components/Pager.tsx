@@ -1,3 +1,5 @@
+import Button from '../ui/Button';
+
 interface PagerProps {
   readonly page: number;
   readonly pageSize: number;
@@ -15,20 +17,32 @@ export default function Pager({ page, pageSize, totalCount, onPageChange }: Page
   const last = Math.min(page * pageSize, totalCount);
 
   return (
-    <nav className="pager" aria-label="Pagination">
-      <button type="button" onClick={() => onPageChange(page - 1)} disabled={page <= 1}>
-        Previous
-      </button>
+    <nav className="mt-4 flex flex-wrap items-center justify-between gap-3" aria-label="Sayfalama">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => onPageChange(page - 1)}
+        disabled={page <= 1}
+      >
+        Önceki
+      </Button>
 
-      <span className="pager__status">
+      <span className="text-sm text-neutral-600">
         {totalCount === 0
-          ? 'No records'
-          : `${first}–${last} of ${totalCount} · page ${page} of ${totalPages}`}
+          ? 'Kayıt yok'
+          : `${first}–${last} / ${totalCount} · sayfa ${page} / ${totalPages}`}
       </span>
 
-      <button type="button" onClick={() => onPageChange(page + 1)} disabled={page >= totalPages}>
-        Next
-      </button>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={() => onPageChange(page + 1)}
+        disabled={page >= totalPages}
+      >
+        Sonraki
+      </Button>
     </nav>
   );
 }

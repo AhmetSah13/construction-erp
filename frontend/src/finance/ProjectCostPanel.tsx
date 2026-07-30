@@ -1,7 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { ErrorState, LoadingState } from '../components/StateMessage';
+import { toMessage } from '../api/errorMessage';
+import { Card, CardBody, CardHeader } from '../ui/Card';
+import { Input } from '../ui/Field';
+import { Alert, LoadingBlock } from '../ui/Feedback';
 import { getProjectCostSummary, type ProjectCostSummaryParams } from './financeSummariesApi';
 import { formatTry } from './money';
 
@@ -26,82 +29,126 @@ export default function ProjectCostPanel({ projectId }: ProjectCostPanelProps) {
   });
 
   return (
-    <section className="finance-panel" aria-labelledby="project-cost-heading">
-      <h3 id="project-cost-heading">Project cost</h3>
-      <p className="muted">
-        Net project cost comes from posted expense liability movements only. Supplier payments
-        settle cash and liability; they do not reduce project cost.
-      </p>
+    <section className="finance-panel" aria-label="Proje Maliyeti">
+      <Card>
+        <CardHeader
+          title="Proje Maliyeti"
+          description="Özet, kesinleşmiş gider hareketlerinden türetilir; React tarafında hesaplanmaz."
+        />
+        <CardBody>
+          <p className="mb-4 text-sm text-neutral-600">
+            Tedarikçi ödemeleri proje maliyetini azaltmaz; yalnızca tedarikçi borcunu kapatır.
+          </p>
 
-      <div className="filters">
-        <label className="filters__field">
-          <span>From date</span>
-          <input
-            type="date"
-            value={fromDate}
-            aria-label="Cost from date"
-            onChange={(event) => setFromDate(event.target.value)}
-          />
-        </label>
-        <label className="filters__field">
-          <span>To date</span>
-          <input
-            type="date"
-            value={toDate}
-            aria-label="Cost to date"
-            onChange={(event) => setToDate(event.target.value)}
-          />
-        </label>
-      </div>
+          <div className="mb-4 grid gap-4 sm:grid-cols-2">
+            <Input
+              type="date"
+              label="Başlangıç tarihi"
+              value={fromDate}
+              aria-label="Maliyet başlangıç tarihi"
+              onChange={(event) => setFromDate(event.target.value)}
+            />
+            <Input
+              type="date"
+              label="Bitiş tarihi"
+              value={toDate}
+              aria-label="Maliyet bitiş tarihi"
+              onChange={(event) => setToDate(event.target.value)}
+            />
+          </div>
 
-      {summary.isPending && <LoadingState label="Loading project cost…" />}
-      {summary.isError && <ErrorState error={summary.error} />}
-
-      {summary.isSuccess && (
-        <>
-          <dl className="detail-list">
-            <dt>Posted expenses</dt>
-            <dd>{formatTry(summary.data.postedExpenseAmount)}</dd>
-            <dt>Reversed expenses</dt>
-            <dd>{formatTry(summary.data.reversedExpenseAmount)}</dd>
-            <dt>Net project cost</dt>
-            <dd>{formatTry(summary.data.netProjectCost)}</dd>
-            <dt>Supplier payments (info)</dt>
-            <dd>{formatTry(summary.data.supplierPaymentAmount)}</dd>
-            <dt>Posted expense count</dt>
-            <dd>{summary.data.postedExpenseCount}</dd>
-          </dl>
-
-          {summary.data.monthlyBreakdown.length > 0 && (
-            <div className="table-scroll">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Month</th>
-                    <th scope="col">Posted</th>
-                    <th scope="col">Reversed</th>
-                    <th scope="col">Net cost</th>
-                    <th scope="col">Payments</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {summary.data.monthlyBreakdown.map((row) => (
-                    <tr key={`${row.year}-${row.month}`}>
-                      <td>
-                        {row.year}-{String(row.month).padStart(2, '0')}
-                      </td>
-                      <td>{formatTry(row.postedExpenseAmount)}</td>
-                      <td>{formatTry(row.reversedExpenseAmount)}</td>
-                      <td>{formatTry(row.netProjectCost)}</td>
-                      <td>{formatTry(row.supplierPaymentAmount)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          {summary.isPending && <LoadingBlock label="Proje maliyeti yükleniyor…" rows={4} />}
+          {summary.isError && (
+            <Alert tone="danger" title="Özet yüklenemedi">
+              {toMessage(summary.error)}
+            </Alert>
           )}
-        </>
-      )}
+
+          {summary.isSuccess && (
+            <>
+              <dl className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                  <dt className="text-xs font-medium text-neutral-500">Kesinleşmiş giderler</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                    {formatTry(summary.data.postedExpenseAmount)}
+                  </dd>
+                </div>
+                <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                  <dt className="text-xs font-medium text-neutral-500">Ters çevrilen giderler</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                    {formatTry(summary.data.reversedExpenseAmount)}
+                  </dd>
+                </div>
+                <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                  <dt className="text-xs font-medium text-neutral-500">Net proje maliyeti</dt>
+                  <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-neutral-900">
+                    {formatTry(summary.data.netProjectCost)}
+                  </dd>
+                </div>
+                <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                  <dt className="text-xs font-medium text-neutral-500">Tedarikçi ödemeleri</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                    {formatTry(summary.data.supplierPaymentAmount)}
+                  </dd>
+                </div>
+                <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5 sm:col-span-2">
+                  <dt className="text-xs font-medium text-neutral-500">Kesinleşmiş gider sayısı</dt>
+                  <dd className="mt-1 text-sm text-neutral-900">
+                    {summary.data.postedExpenseCount}
+                  </dd>
+                </div>
+              </dl>
+
+              {summary.data.monthlyBreakdown.length > 0 && (
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[28rem] border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-border text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
+                        <th scope="col" className="py-2 pr-3">
+                          Ay
+                        </th>
+                        <th scope="col" className="py-2 pr-3">
+                          Kesinleşmiş
+                        </th>
+                        <th scope="col" className="py-2 pr-3">
+                          Ters çevrilen
+                        </th>
+                        <th scope="col" className="py-2 pr-3">
+                          Net maliyet
+                        </th>
+                        <th scope="col" className="py-2">
+                          Ödemeler
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {summary.data.monthlyBreakdown.map((row) => (
+                        <tr key={`${row.year}-${row.month}`} className="border-b border-border">
+                          <td className="py-2 pr-3">
+                            {row.year}-{String(row.month).padStart(2, '0')}
+                          </td>
+                          <td className="py-2 pr-3 font-mono tabular-nums">
+                            {formatTry(row.postedExpenseAmount)}
+                          </td>
+                          <td className="py-2 pr-3 font-mono tabular-nums">
+                            {formatTry(row.reversedExpenseAmount)}
+                          </td>
+                          <td className="py-2 pr-3 font-mono tabular-nums">
+                            {formatTry(row.netProjectCost)}
+                          </td>
+                          <td className="py-2 font-mono tabular-nums">
+                            {formatTry(row.supplierPaymentAmount)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+        </CardBody>
+      </Card>
     </section>
   );
 }

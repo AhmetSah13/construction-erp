@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,7 +6,7 @@ import { ApiError } from '../api/http';
 import { getProjectCostSummary } from '../finance/financeSummariesApi';
 import { renderWithProviders } from '../test/renderWithProviders';
 import ProjectDetailPage from './ProjectDetailPage';
-import { getProject, restoreProject, type Project } from './projectsApi';
+import { archiveProject, getProject, restoreProject, type Project } from './projectsApi';
 
 vi.mock('./projectsApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./projectsApi')>()),
@@ -21,6 +21,7 @@ vi.mock('../finance/financeSummariesApi', async (importOriginal) => ({
 }));
 
 const getProjectMock = vi.mocked(getProject);
+const archiveProjectMock = vi.mocked(archiveProject);
 const restoreProjectMock = vi.mocked(restoreProject);
 const getCostMock = vi.mocked(getProjectCostSummary);
 
@@ -58,7 +59,55 @@ describe('ProjectDetailPage', () => {
     });
   });
 
-  it('offers Restore on an archived project and refreshes after success', async () => {
+  it('shows project details, cost summary and edit action', async () => {
+    getProjectMock.mockResolvedValue(riverside);
+
+    renderWithProviders(<ProjectDetailPage />, {
+      route: `/projects/${riverside.id}`,
+      path: '/projects/:id',
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: 'SITE-1 · Riverside Tower' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Proje Detayı')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Düzenle' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Arşivle' })).toBeInTheDocument();
+    expect(await screen.findByText('Kesinleşmiş giderler')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Tedarikçi ödemeleri proje maliyetini azaltmaz; yalnızca tedarikçi borcunu kapatır.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('archives only after the confirmation dialog is accepted', async () => {
+    const user = userEvent.setup();
+
+    getProjectMock.mockResolvedValue(riverside);
+    archiveProjectMock.mockResolvedValue({ ...riverside, isArchived: true });
+
+    renderWithProviders(<ProjectDetailPage />, {
+      route: `/projects/${riverside.id}`,
+      path: '/projects/:id',
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Arşivle' }));
+    expect(archiveProjectMock).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/Bu proje arşivlenecek. Arşivlenen proje yeni işlemlerde kullanılamaz/),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Arşivle' }),
+    );
+
+    await waitFor(() => {
+      expect(archiveProjectMock).toHaveBeenCalledWith(riverside.id);
+    });
+  });
+
+  it('offers Restore on an archived project and refreshes after confirmation', async () => {
     const user = userEvent.setup();
     const archived = { ...riverside, isArchived: true };
     const restored = { ...riverside, isArchived: false };
@@ -71,18 +120,21 @@ describe('ProjectDetailPage', () => {
       path: '/projects/:id',
     });
 
-    expect(await screen.findByText('Archived')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(await screen.findAllByText('Arşivlendi')).not.toHaveLength(0);
+    expect(screen.queryByRole('link', { name: 'Düzenle' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Restore' }));
+    await user.click(screen.getByRole('button', { name: 'Geri Yükle' }));
+    expect(screen.getByText('Bu proje yeniden aktif kullanıma açılacak.')).toBeInTheDocument();
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Geri Yükle' }),
+    );
 
     await waitFor(() => {
       expect(restoreProjectMock).toHaveBeenCalledWith(riverside.id);
     });
 
     await waitFor(() => {
-      expect(screen.queryByText('Archived')).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: 'Edit' })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Düzenle' })).toBeInTheDocument();
     });
   });
 
@@ -97,11 +149,14 @@ describe('ProjectDetailPage', () => {
       path: '/projects/:id',
     });
 
-    await screen.findByText('Archived');
-    await user.click(screen.getByRole('button', { name: 'Restore' }));
+    await screen.findAllByText('Arşivlendi');
+    await user.click(screen.getByRole('button', { name: 'Geri Yükle' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Geri Yükle' }),
+    );
 
     expect(await screen.findByText('This project is not archived.')).toBeInTheDocument();
-    expect(screen.getByText('Archived')).toBeInTheDocument();
+    expect(screen.getAllByText('Arşivlendi').length).toBeGreaterThan(0);
   });
 
   it('does not offer Restore on an active project', async () => {
@@ -112,7 +167,7 @@ describe('ProjectDetailPage', () => {
       path: '/projects/:id',
     });
 
-    await screen.findByRole('link', { name: 'Edit' });
-    expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument();
+    await screen.findByRole('link', { name: 'Düzenle' });
+    expect(screen.queryByRole('button', { name: 'Geri Yükle' })).not.toBeInTheDocument();
   });
 });
