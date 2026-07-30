@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The business core. It must not reference any other project and must not take a
+    dependency on ASP.NET Core, Entity Framework Core or any other infrastructure
+    concern. Shared settings come from backend/Directory.Build.props.
+  -->
+
+</Project>

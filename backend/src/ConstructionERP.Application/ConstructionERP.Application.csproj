@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\ConstructionERP.Domain\ConstructionERP.Domain.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -55,3 +55,33 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Node / frontend
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+
+# Test outputs
+TestResults/
+
+# IDE
+.idea/
+.vscode/
+.vs/
+*.user
+*.suo
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Local uploads and backups
+storage/uploads/
+backups/

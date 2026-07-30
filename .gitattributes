@@ -1,0 +1,53 @@
+# Normalise line endings.
+#
+# git config core.autocrlf is commonly `true` on Windows. Without this file, source files,
+# shell scripts and Docker-related files would be committed or checked out with CRLF, which
+# breaks scripts inside Linux containers and contradicts the LF setting in .editorconfig.
+
+* text=auto eol=lf
+
+# Source
+*.cs        text eol=lf diff=csharp
+*.csproj    text eol=lf
+*.sln       text eol=crlf
+*.props     text eol=lf
+*.targets   text eol=lf
+*.ts        text eol=lf
+*.tsx       text eol=lf
+*.js        text eol=lf
+*.jsx       text eol=lf
+*.mjs       text eol=lf
+*.cjs       text eol=lf
+*.css       text eol=lf
+*.html      text eol=lf
+
+# Configuration
+*.json      text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.xml       text eol=lf
+*.md        text eol=lf
+*.editorconfig text eol=lf
+.gitattributes text eol=lf
+.gitignore  text eol=lf
+.env.example text eol=lf
+
+# Shell scripts must be LF or they fail inside Linux containers.
+*.sh        text eol=lf
+
+# Docker
+Dockerfile      text eol=lf
+Dockerfile.*    text eol=lf
+*.dockerfile    text eol=lf
+.dockerignore   text eol=lf
+docker-compose*.yml text eol=lf
+
+# Binary
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.ico       binary
+*.pdf       binary
+*.woff      binary
+*.woff2     binary

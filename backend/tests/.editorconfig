@@ -1,0 +1,12 @@
+# Analyzer settings that apply to test projects only.
+#
+# The root .editorconfig still governs formatting. This file relaxes exactly one rule that
+# targets public API surface and is inappropriate for xUnit test methods.
+
+[*.cs]
+
+# CA1707: "Identifiers should not contain underscores".
+# Test methods deliberately use Method_Scenario_ExpectedResult so failures are readable in
+# test output. The rule exists to protect a library's public API, which test assemblies do
+# not have (IsPackable is false).
+dotnet_diagnostic.CA1707.severity = none
