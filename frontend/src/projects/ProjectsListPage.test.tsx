@@ -6,16 +6,18 @@ import { ApiError } from '../api/http';
 import type { PagedResult } from '../api/pagination';
 import { renderWithProviders } from '../test/renderWithProviders';
 import ProjectsListPage from './ProjectsListPage';
-import { archiveProject, listProjects, type Project } from './projectsApi';
+import { archiveProject, listProjects, restoreProject, type Project } from './projectsApi';
 
 vi.mock('./projectsApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./projectsApi')>()),
   listProjects: vi.fn(),
   archiveProject: vi.fn(),
+  restoreProject: vi.fn(),
 }));
 
 const listProjectsMock = vi.mocked(listProjects);
 const archiveProjectMock = vi.mocked(archiveProject);
+const restoreProjectMock = vi.mocked(restoreProject);
 
 const riverside: Project = {
   id: '0198f2d0-0000-7000-8000-000000000001',
@@ -36,20 +38,41 @@ function page(items: Project[], totalCount = items.length): PagedResult<Project>
   return { items, page: 1, pageSize: 20, totalCount, totalPages: 1 };
 }
 
+async function openRowMenu(user: ReturnType<typeof userEvent.setup>, code: string): Promise<void> {
+  await user.click(screen.getByRole('button', { name: `${code} işlemleri` }));
+}
+
 describe('ProjectsListPage', () => {
   beforeEach(() => {
     vi.resetAllMocks();
   });
 
-  it('shows the projects the API returned', async () => {
+  it('shows Turkish list chrome and the projects the API returned', async () => {
     listProjectsMock.mockResolvedValue(page([riverside]));
 
     renderWithProviders(<ProjectsListPage />);
 
+    expect(await screen.findByRole('heading', { name: 'Projeler' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Yeni Proje' })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: 'SITE-1' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Proje Kodu' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Proje Adı' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Müşteri' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Durum' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'İşlemler' })).toBeInTheDocument();
+
     expect(screen.getByText('Riverside Tower')).toBeInTheDocument();
     expect(screen.getByText('Boğaziçi İnşaat')).toBeInTheDocument();
-    expect(screen.getByText('1–1 of 1 · page 1 of 1')).toBeInTheDocument();
+    expect(screen.getAllByText('Aktif').length).toBeGreaterThan(0);
+    expect(screen.getByText('1–1 / 1 · sayfa 1 / 1')).toBeInTheDocument();
+  });
+
+  it('shows a loading skeleton while the list is pending', () => {
+    listProjectsMock.mockReturnValue(new Promise(() => undefined));
+
+    renderWithProviders(<ProjectsListPage />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('Projeler yükleniyor…');
   });
 
   it('shows an empty state instead of an empty table', async () => {
@@ -57,7 +80,8 @@ describe('ProjectsListPage', () => {
 
     renderWithProviders(<ProjectsListPage />);
 
-    expect(await screen.findByText(/No projects match this filter/)).toBeInTheDocument();
+    expect(await screen.findByText('Proje bulunamadı')).toBeInTheDocument();
+    expect(screen.getByText(/Bu filtreye uyan proje yok/)).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
@@ -69,7 +93,7 @@ describe('ProjectsListPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('You may not view projects.');
   });
 
-  it('passes the search term and the archive filter to the API', async () => {
+  it('passes the search term, status and archive filter to the API', async () => {
     const user = userEvent.setup();
 
     listProjectsMock.mockResolvedValue(page([riverside]));
@@ -78,17 +102,23 @@ describe('ProjectsListPage', () => {
 
     await screen.findByRole('link', { name: 'SITE-1' });
 
-    await user.type(screen.getByLabelText('Search'), 'river');
-    await user.click(screen.getByLabelText('Include archived'));
+    await user.type(screen.getByLabelText('Ara'), 'river');
+    await user.selectOptions(screen.getByLabelText('Durum'), 'Active');
+    await user.click(screen.getByLabelText('Arşivlenenleri Göster'));
 
     await waitFor(() => {
       expect(listProjectsMock).toHaveBeenLastCalledWith(
-        expect.objectContaining({ search: 'river', includeArchived: true, page: 1 }),
+        expect.objectContaining({
+          search: 'river',
+          status: 'Active',
+          includeArchived: true,
+          page: 1,
+        }),
       );
     });
   });
 
-  it('archives a project only after the action is confirmed', async () => {
+  it('archives a project from the action menu only after confirmation', async () => {
     const user = userEvent.setup();
 
     listProjectsMock.mockResolvedValue(page([riverside]));
@@ -97,17 +127,17 @@ describe('ProjectsListPage', () => {
     renderWithProviders(<ProjectsListPage />);
 
     await screen.findByRole('link', { name: 'SITE-1' });
-
-    await user.click(screen.getByRole('button', { name: 'Archive' }));
+    await openRowMenu(user, 'SITE-1');
+    await user.click(screen.getByRole('menuitem', { name: 'Arşivle' }));
 
     expect(archiveProjectMock).not.toHaveBeenCalled();
-    expect(screen.getByText('Archive SITE-1?')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Bu proje arşivlenecek. Arşivlenen proje yeni işlemlerde kullanılamaz/),
+    ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Yes, archive' }));
+    await user.click(screen.getByRole('button', { name: 'Arşivle' }));
 
     await waitFor(() => {
-      // React Query passes a context object as a second argument; only the identifier
-      // the page chose is this test's business.
       expect(archiveProjectMock.mock.calls[0]?.[0]).toBe(riverside.id);
     });
   });
@@ -120,12 +150,11 @@ describe('ProjectsListPage', () => {
     renderWithProviders(<ProjectsListPage />);
 
     await screen.findByRole('link', { name: 'SITE-1' });
-
-    await user.click(screen.getByRole('button', { name: 'Archive' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await openRowMenu(user, 'SITE-1');
+    await user.click(screen.getByRole('menuitem', { name: 'Arşivle' }));
+    await user.click(screen.getByRole('button', { name: 'İptal' }));
 
     expect(archiveProjectMock).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument();
   });
 
   it('reports a failed archive without hiding the row', async () => {
@@ -137,22 +166,49 @@ describe('ProjectsListPage', () => {
     renderWithProviders(<ProjectsListPage />);
 
     await screen.findByRole('link', { name: 'SITE-1' });
-
-    await user.click(screen.getByRole('button', { name: 'Archive' }));
-    await user.click(screen.getByRole('button', { name: 'Yes, archive' }));
+    await openRowMenu(user, 'SITE-1');
+    await user.click(screen.getByRole('menuitem', { name: 'Arşivle' }));
+    await user.click(screen.getByRole('button', { name: 'Arşivle' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This project is already archived.');
     expect(screen.getByRole('link', { name: 'SITE-1' })).toBeInTheDocument();
   });
 
-  it('offers no archive action for an already archived project', async () => {
+  it('offers restore instead of archive for an archived project', async () => {
+    const user = userEvent.setup();
+
     listProjectsMock.mockResolvedValue(page([{ ...riverside, isArchived: true }]));
+    restoreProjectMock.mockResolvedValue(riverside);
 
     renderWithProviders(<ProjectsListPage />);
 
     const row = (await screen.findByRole('link', { name: 'SITE-1' })).closest('tr')!;
 
-    expect(within(row).getByText('Archived')).toBeInTheDocument();
-    expect(within(row).queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
+    expect(within(row).getAllByText('Arşivlendi').length).toBeGreaterThan(0);
+    await openRowMenu(user, 'SITE-1');
+    expect(screen.queryByRole('menuitem', { name: 'Arşivle' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Düzenle' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Geri Yükle' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'İncele' })).toBeInTheDocument();
+  });
+
+  it('exposes İncele and Düzenle in the row action menu', async () => {
+    const user = userEvent.setup();
+
+    listProjectsMock.mockResolvedValue(page([riverside]));
+
+    renderWithProviders(<ProjectsListPage />);
+
+    await screen.findByRole('link', { name: 'SITE-1' });
+    await openRowMenu(user, 'SITE-1');
+
+    expect(screen.getByRole('menuitem', { name: 'İncele' })).toHaveAttribute(
+      'href',
+      `/projects/${riverside.id}`,
+    );
+    expect(screen.getByRole('menuitem', { name: 'Düzenle' })).toHaveAttribute(
+      'href',
+      `/projects/${riverside.id}/edit`,
+    );
   });
 });

@@ -6,7 +6,7 @@ import { ApiError } from '../api/http';
 import { listParties } from '../parties/partiesApi';
 import { renderWithProviders } from '../test/renderWithProviders';
 import ProjectFormPage from './ProjectFormPage';
-import { createProject, type Project } from './projectsApi';
+import { createProject, getProject, updateProject, type Project } from './projectsApi';
 
 vi.mock('./projectsApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./projectsApi')>()),
@@ -21,6 +21,8 @@ vi.mock('../parties/partiesApi', async (importOriginal) => ({
 }));
 
 const createProjectMock = vi.mocked(createProject);
+const updateProjectMock = vi.mocked(updateProject);
+const getProjectMock = vi.mocked(getProject);
 const listPartiesMock = vi.mocked(listParties);
 
 const created: Project = {
@@ -56,10 +58,11 @@ describe('ProjectFormPage', () => {
 
     renderWithProviders(<ProjectFormPage />, { route: '/projects/new' });
 
-    await user.click(screen.getByRole('button', { name: 'Save project' }));
+    expect(screen.getByRole('heading', { name: 'Yeni Proje' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
-    expect(await screen.findByText('Code is required.')).toBeInTheDocument();
-    expect(screen.getByText('Name is required.')).toBeInTheDocument();
+    expect(await screen.findByText('Proje kodu zorunludur.')).toBeInTheDocument();
+    expect(screen.getByText('Proje adı zorunludur.')).toBeInTheDocument();
     expect(createProjectMock).not.toHaveBeenCalled();
   });
 
@@ -68,15 +71,15 @@ describe('ProjectFormPage', () => {
 
     renderWithProviders(<ProjectFormPage />, { route: '/projects/new' });
 
-    await user.type(screen.getByLabelText('Code'), 'SITE-1');
-    await user.type(screen.getByLabelText('Name'), 'Riverside Tower');
-    await user.type(screen.getByLabelText('Start date'), '2026-08-01');
-    await user.type(screen.getByLabelText('Expected end date'), '2026-07-01');
+    await user.type(screen.getByLabelText(/Proje Kodu/), 'SITE-1');
+    await user.type(screen.getByLabelText(/Proje Adı/), 'Riverside Tower');
+    await user.type(screen.getByLabelText('Başlangıç Tarihi'), '2026-08-01');
+    await user.type(screen.getByLabelText('Tahmini Bitiş Tarihi'), '2026-07-01');
 
-    await user.click(screen.getByRole('button', { name: 'Save project' }));
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
     expect(
-      await screen.findByText('The expected end date cannot be earlier than the start date.'),
+      await screen.findByText('Tahmini bitiş tarihi başlangıç tarihinden önce olamaz.'),
     ).toBeInTheDocument();
     expect(createProjectMock).not.toHaveBeenCalled();
   });
@@ -88,11 +91,11 @@ describe('ProjectFormPage', () => {
 
     renderWithProviders(<ProjectFormPage />, { route: '/projects/new' });
 
-    await user.type(screen.getByLabelText('Code'), 'SITE-1');
-    await user.type(screen.getByLabelText('Name'), 'Riverside Tower');
-    await user.type(screen.getByLabelText('Location'), '  Ankara  ');
+    await user.type(screen.getByLabelText(/Proje Kodu/), 'SITE-1');
+    await user.type(screen.getByLabelText(/Proje Adı/), 'Riverside Tower');
+    await user.type(screen.getByLabelText('Konum'), '  Ankara  ');
 
-    await user.click(screen.getByRole('button', { name: 'Save project' }));
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
     await waitFor(() => {
       expect(createProjectMock).toHaveBeenCalledWith({
@@ -107,6 +110,32 @@ describe('ProjectFormPage', () => {
     });
 
     expect(await screen.findByTestId('navigated')).toBeInTheDocument();
+  });
+
+  it('loads an existing project for edit and saves updates', async () => {
+    const user = userEvent.setup();
+
+    getProjectMock.mockResolvedValue(created);
+    updateProjectMock.mockResolvedValue({ ...created, name: 'Riverside Tower Updated' });
+
+    renderWithProviders(<ProjectFormPage />, {
+      route: `/projects/${created.id}/edit`,
+      path: '/projects/:id/edit',
+    });
+
+    expect(await screen.findByRole('heading', { name: 'Projeyi Düzenle' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Proje Kodu/)).toHaveValue('SITE-1');
+
+    await user.clear(screen.getByLabelText(/Proje Adı/));
+    await user.type(screen.getByLabelText(/Proje Adı/), 'Riverside Tower Updated');
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
+
+    await waitFor(() => {
+      expect(updateProjectMock).toHaveBeenCalledWith(
+        created.id,
+        expect.objectContaining({ name: 'Riverside Tower Updated' }),
+      );
+    });
   });
 
   it('lists only parties that hold the Customer role', async () => {
@@ -126,9 +155,9 @@ describe('ProjectFormPage', () => {
 
     renderWithProviders(<ProjectFormPage />, { route: '/projects/new' });
 
-    await user.type(screen.getByLabelText('Code'), 'SITE-1');
-    await user.type(screen.getByLabelText('Name'), 'Riverside Tower');
-    await user.click(screen.getByRole('button', { name: 'Save project' }));
+    await user.type(screen.getByLabelText(/Proje Kodu/), 'SITE-1');
+    await user.type(screen.getByLabelText(/Proje Adı/), 'Riverside Tower');
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       "Another project already uses the code 'SITE-1'.",
@@ -146,12 +175,26 @@ describe('ProjectFormPage', () => {
 
     renderWithProviders(<ProjectFormPage />, { route: '/projects/new' });
 
-    await user.type(screen.getByLabelText('Code'), 'SITE-1');
-    await user.type(screen.getByLabelText('Name'), 'Riverside Tower');
-    await user.click(screen.getByRole('button', { name: 'Save project' }));
+    await user.type(screen.getByLabelText(/Proje Kodu/), 'SITE-1');
+    await user.type(screen.getByLabelText(/Proje Adı/), 'Riverside Tower');
+    await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'The selected party does not have the Customer role.',
     );
+  });
+
+  it('blocks editing when the project is archived', async () => {
+    getProjectMock.mockResolvedValue({ ...created, isArchived: true });
+
+    renderWithProviders(<ProjectFormPage />, {
+      route: `/projects/${created.id}/edit`,
+      path: '/projects/:id/edit',
+    });
+
+    expect(
+      await screen.findByText('Bu proje arşivlendiği için artık düzenlenemez.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Kaydet' })).not.toBeInTheDocument();
   });
 });

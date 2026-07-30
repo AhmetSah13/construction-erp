@@ -3,10 +3,14 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router-dom';
 
-import { ApiError } from '../api/http';
 import { toMessage } from '../api/errorMessage';
-import { ErrorState, LoadingState } from '../components/StateMessage';
+import { ApiError } from '../api/http';
 import { listParties } from '../parties/partiesApi';
+import Button from '../ui/Button';
+import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Input, Select } from '../ui/Field';
+import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageHeader from '../ui/PageHeader';
 import {
   createProject,
   getProject,
@@ -37,7 +41,6 @@ const EMPTY_FORM: ProjectFormValues = {
   expectedEndDate: '',
 };
 
-/** An untouched optional field is sent as `null`, which is how the API stores "not provided". */
 function orNull(value: string): string | null {
   return value.trim() === '' ? null : value.trim();
 }
@@ -68,8 +71,6 @@ export default function ProjectFormPage() {
     enabled: isEdit,
   });
 
-  // Only parties that hold the Customer role can be selected; the server enforces the same
-  // rule, so a stale list produces a validation error rather than a bad record.
   const customers = useQuery({
     queryKey: ['parties', { role: 'Customer', pageSize: 200 }],
     queryFn: () => listParties({ role: 'Customer', pageSize: 200 }),
@@ -116,28 +117,40 @@ export default function ProjectFormPage() {
     },
   });
 
+  const busy = isSubmitting || save.isPending;
+
   if (isEdit && existing.isPending) {
-    return <LoadingState label="Loading project…" />;
+    return <LoadingBlock label="Proje yükleniyor…" rows={5} />;
   }
 
   if (isEdit && existing.isError) {
-    return <ErrorState error={existing.error} />;
+    return (
+      <Alert tone="danger" title="Proje yüklenemedi">
+        {toMessage(existing.error)}
+      </Alert>
+    );
   }
 
   if (isEdit && existing.data?.isArchived === true) {
     return (
-      <p className="state state--error" role="alert">
-        This project is archived and can no longer be edited.
-      </p>
+      <Alert tone="danger" title="Düzenleme kapalı">
+        Bu proje arşivlendiği için artık düzenlenemez.
+      </Alert>
     );
   }
 
   return (
     <section>
-      <h2>{isEdit ? 'Edit project' : 'New project'}</h2>
+      <PageHeader
+        title={isEdit ? 'Projeyi Düzenle' : 'Yeni Proje'}
+        description={
+          isEdit
+            ? 'Proje bilgilerini güncelleyin. Kaydetmeden çıkmak için İptal’e basın.'
+            : 'Yeni bir şantiye veya proje kaydı oluşturun.'
+        }
+      />
 
       <form
-        className="record-form"
         noValidate
         onSubmit={(event) => {
           setFormError(null);
@@ -145,118 +158,96 @@ export default function ProjectFormPage() {
         }}
       >
         {formError !== null && (
-          <p className="state state--error" role="alert">
+          <Alert tone="danger" className="mb-4" title="Kayıt başarısız">
             {formError}
-          </p>
+          </Alert>
         )}
 
-        <div className="record-form__row">
-          <div className="record-form__field">
-            <label htmlFor="code">Code</label>
-            <input
-              id="code"
+        <Card className="mb-4">
+          <CardHeader title="Temel Bilgiler" description="Zorunlu alanlar * ile işaretlenmiştir." />
+          <CardBody className="grid gap-4 md:grid-cols-2">
+            <Input
+              label="Proje Kodu *"
               {...register('code', {
-                required: 'Code is required.',
-                maxLength: { value: 50, message: 'Code must be at most 50 characters.' },
+                required: 'Proje kodu zorunludur.',
+                maxLength: { value: 50, message: 'Proje kodu en fazla 50 karakter olabilir.' },
               })}
-              aria-invalid={errors.code !== undefined}
+              error={errors.code?.message}
             />
-            {errors.code && (
-              <span className="field-error" role="alert">
-                {errors.code.message}
-              </span>
-            )}
-          </div>
 
-          <div className="record-form__field">
-            <label htmlFor="status">Status</label>
-            <select id="status" {...register('status')}>
+            <Select label="Durum *" {...register('status')}>
               {PROJECT_STATUSES.map((value) => (
                 <option key={value} value={value}>
                   {PROJECT_STATUS_LABELS[value]}
                 </option>
               ))}
-            </select>
-          </div>
-        </div>
+            </Select>
 
-        <div className="record-form__field">
-          <label htmlFor="name">Name</label>
-          <input
-            id="name"
-            {...register('name', {
-              required: 'Name is required.',
-              maxLength: { value: 200, message: 'Name must be at most 200 characters.' },
-            })}
-            aria-invalid={errors.name !== undefined}
-          />
-          {errors.name && (
-            <span className="field-error" role="alert">
-              {errors.name.message}
-            </span>
-          )}
-        </div>
+            <Input
+              label="Proje Adı *"
+              className="md:col-span-2"
+              {...register('name', {
+                required: 'Proje adı zorunludur.',
+                maxLength: { value: 200, message: 'Proje adı en fazla 200 karakter olabilir.' },
+              })}
+              error={errors.name?.message}
+            />
 
-        <div className="record-form__field">
-          <label htmlFor="customerPartyId">Customer</label>
-          <select id="customerPartyId" {...register('customerPartyId')}>
-            <option value="">No customer</option>
-            {customers.data?.items.map((party) => (
-              <option key={party.id} value={party.id}>
-                {party.displayName}
-              </option>
-            ))}
-          </select>
-          {customers.isError && (
-            <span className="field-error" role="alert">
-              Customers could not be loaded.
-            </span>
-          )}
-        </div>
+            <Select
+              label="Müşteri"
+              className="md:col-span-2"
+              {...register('customerPartyId')}
+              error={customers.isError ? 'Müşteriler yüklenemedi.' : null}
+            >
+              <option value="">Müşteri yok</option>
+              {customers.data?.items.map((party) => (
+                <option key={party.id} value={party.id}>
+                  {party.displayName}
+                </option>
+              ))}
+            </Select>
+          </CardBody>
+        </Card>
 
-        <div className="record-form__field">
-          <label htmlFor="location">Location</label>
-          <input id="location" {...register('location', { maxLength: 500 })} />
-        </div>
+        <Card className="mb-4">
+          <CardHeader title="Konum ve Tarihler" />
+          <CardBody className="grid gap-4 md:grid-cols-2">
+            <Input
+              label="Konum"
+              className="md:col-span-2"
+              {...register('location', { maxLength: 500 })}
+            />
 
-        <div className="record-form__row">
-          <div className="record-form__field">
-            <label htmlFor="startDate">Start date</label>
-            <input id="startDate" type="date" {...register('startDate')} />
-          </div>
+            <Input label="Başlangıç Tarihi" type="date" {...register('startDate')} />
 
-          <div className="record-form__field">
-            <label htmlFor="expectedEndDate">Expected end date</label>
-            <input
-              id="expectedEndDate"
+            <Input
+              label="Tahmini Bitiş Tarihi"
               type="date"
               {...register('expectedEndDate', {
-                // The validator receives the whole form, so the rule reads the start date
-                // without a `watch` subscription that re-renders on every keystroke.
                 validate: (value, values) =>
                   value === '' ||
                   values.startDate === '' ||
                   value >= values.startDate ||
-                  'The expected end date cannot be earlier than the start date.',
+                  'Tahmini bitiş tarihi başlangıç tarihinden önce olamaz.',
               })}
-              aria-invalid={errors.expectedEndDate !== undefined}
+              error={errors.expectedEndDate?.message}
             />
-            {errors.expectedEndDate && (
-              <span className="field-error" role="alert">
-                {errors.expectedEndDate.message}
-              </span>
-            )}
-          </div>
-        </div>
+          </CardBody>
 
-        <div className="record-form__actions">
-          <button type="submit" disabled={isSubmitting || save.isPending}>
-            {save.isPending ? 'Saving…' : 'Save project'}
-          </button>
-          <button type="button" onClick={() => navigate('/projects')} disabled={save.isPending}>
-            Cancel
-          </button>
-        </div>
+          <CardFooter className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate('/projects')}
+              disabled={busy}
+            >
+              İptal
+            </Button>
+            <Button type="submit" variant="primary" disabled={busy}>
+              {busy ? 'Kaydediliyor…' : 'Kaydet'}
+            </Button>
+          </CardFooter>
+        </Card>
       </form>
     </section>
   );
