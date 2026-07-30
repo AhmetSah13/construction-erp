@@ -5,7 +5,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import { ApiError } from '../api/http';
-import { ErrorState, LoadingState } from '../components/StateMessage';
+import Button from '../ui/Button';
+import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Input, Select } from '../ui/Field';
+import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageHeader from '../ui/PageHeader';
 import {
   createFinancialAccount,
   FINANCIAL_ACCOUNT_TYPE_LABELS,
@@ -88,28 +92,40 @@ export default function FinancialAccountFormPage() {
     },
   });
 
+  const busy = isSubmitting || save.isPending;
+
   if (isEdit && existing.isPending) {
-    return <LoadingState label="Loading account…" />;
+    return <LoadingBlock label="Hesap yükleniyor…" rows={5} />;
   }
 
   if (isEdit && existing.isError) {
-    return <ErrorState error={existing.error} />;
+    return (
+      <Alert tone="danger" title="Hesap yüklenemedi">
+        {toMessage(existing.error)}
+      </Alert>
+    );
   }
 
   if (isEdit && existing.data?.isArchived === true) {
     return (
-      <p className="state state--error" role="alert">
-        This account is archived and can no longer be edited.
-      </p>
+      <Alert tone="danger" title="Düzenleme kapalı">
+        Bu hesap arşivlendiği için artık düzenlenemez.
+      </Alert>
     );
   }
 
   return (
     <section>
-      <h2>{isEdit ? 'Edit financial account' : 'New financial account'}</h2>
+      <PageHeader
+        title={isEdit ? 'Hesabı Düzenle' : 'Yeni Hesap'}
+        description={
+          isEdit
+            ? 'Hesap bilgilerini güncelleyin. Kaydetmeden çıkmak için İptal’e basın.'
+            : 'Yeni bir kasa veya banka hesabı oluşturun.'
+        }
+      />
 
       <form
-        className="record-form"
         noValidate
         onSubmit={(event) => {
           setFormError(null);
@@ -117,72 +133,68 @@ export default function FinancialAccountFormPage() {
         }}
       >
         {formError !== null && (
-          <p className="state state--error" role="alert">
+          <Alert tone="danger" className="mb-4" title="Kayıt başarısız">
             {formError}
-          </p>
+          </Alert>
         )}
 
-        <div className="record-form__row">
-          <div className="record-form__field">
-            <label htmlFor="code">Code</label>
-            <input
-              id="code"
+        <Card className="mb-4">
+          <CardHeader
+            title="Hesap Bilgileri"
+            description="Zorunlu alanlar * ile işaretlenmiştir."
+          />
+          <CardBody className="grid gap-4 md:grid-cols-2">
+            <Input
+              label="Hesap Kodu *"
               {...register('code', {
-                required: 'Code is required.',
-                maxLength: { value: 50, message: 'Code must be at most 50 characters.' },
+                required: 'Hesap kodu zorunludur.',
+                maxLength: { value: 50, message: 'Hesap kodu en fazla 50 karakter olabilir.' },
               })}
-              aria-invalid={errors.code !== undefined}
+              error={errors.code?.message}
             />
-            {errors.code && (
-              <span className="field-error" role="alert">
-                {errors.code.message}
-              </span>
-            )}
-          </div>
 
-          <div className="record-form__field">
-            <label htmlFor="type">Type</label>
-            <select id="type" {...register('type')}>
+            <Select label="Hesap Türü *" {...register('type')}>
               {FINANCIAL_ACCOUNT_TYPES.map((value) => (
                 <option key={value} value={value}>
                   {FINANCIAL_ACCOUNT_TYPE_LABELS[value]}
                 </option>
               ))}
-            </select>
-          </div>
-        </div>
+            </Select>
 
-        <div className="record-form__field">
-          <label htmlFor="name">Name</label>
-          <input
-            id="name"
-            {...register('name', {
-              required: 'Name is required.',
-              maxLength: { value: 200, message: 'Name must be at most 200 characters.' },
-            })}
-            aria-invalid={errors.name !== undefined}
-          />
-          {errors.name && (
-            <span className="field-error" role="alert">
-              {errors.name.message}
-            </span>
-          )}
-        </div>
+            <Input
+              label="Hesap Adı *"
+              className="md:col-span-2"
+              {...register('name', {
+                required: 'Hesap adı zorunludur.',
+                maxLength: { value: 200, message: 'Hesap adı en fazla 200 karakter olabilir.' },
+              })}
+              error={errors.name?.message}
+            />
 
-        <p className="muted">Currency is TRY for every account in this release.</p>
+            <Input
+              label="Para Birimi"
+              value="TRY"
+              disabled
+              readOnly
+              className="md:col-span-2"
+              hint="Bu sürümde tüm hesaplar TRY para birimindedir."
+            />
+          </CardBody>
 
-        <div className="record-form__actions">
-          <button type="submit" disabled={isSubmitting || save.isPending}>
-            {save.isPending ? 'Saving…' : 'Save account'}
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/financial-accounts')}
-            disabled={save.isPending}
-          >
-            Cancel
-          </button>
-        </div>
+          <CardFooter className="flex flex-wrap items-center justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => navigate('/financial-accounts')}
+              disabled={busy}
+            >
+              İptal
+            </Button>
+            <Button type="submit" variant="primary" disabled={busy}>
+              {busy ? 'Kaydediliyor…' : 'Kaydet'}
+            </Button>
+          </CardFooter>
+        </Card>
       </form>
     </section>
   );

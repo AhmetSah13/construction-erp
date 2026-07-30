@@ -13,8 +13,8 @@ export type FinancialMovementKind = (typeof FINANCIAL_MOVEMENT_KINDS)[number];
 export const FINANCIAL_MOVEMENT_KIND_LABELS: Record<FinancialMovementKind, string> = {
   SupplierExpenseLiability: 'Gider',
   SupplierExpenseLiabilityReversal: 'Gider ters kayıt',
-  SupplierPaymentSettlement: 'Ödeme',
-  SupplierPaymentSettlementReversal: 'Ödeme ters kayıt',
+  SupplierPaymentSettlement: 'Tedarikçi Ödemesi',
+  SupplierPaymentSettlementReversal: 'Tedarikçi Ödemesi Ters Kaydı',
 };
 
 export interface PartyStatementRow {
@@ -103,6 +103,12 @@ export interface FinancialAccountMovementRow {
   readonly partyDisplayName: string | null;
   readonly expenseId: string;
   readonly expenseNumber: string | null;
+  /**
+   * Authoritative supplier-payment id for settlement / settlement-reversal rows.
+   * Not yet returned by `GET /api/financial-accounts/{id}/movements` — when absent,
+   * the UI must not invent a payment destination from the reference number or expenseId.
+   */
+  readonly paymentId?: string | null;
   readonly signedAmount: number;
   readonly outflow: number;
   readonly reversedOutflow: number;

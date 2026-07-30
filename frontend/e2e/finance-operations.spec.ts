@@ -56,13 +56,27 @@ test.describe('finance operations', () => {
       .getByRole('navigation', { name: 'Ana menü' })
       .getByRole('link', { name: 'Finansal Hesaplar' })
       .click();
-    await page.getByRole('link', { name: 'New account' }).click();
-    await page.getByLabel('Code').fill(accountCode);
-    await page.getByLabel('Name').fill(accountName);
-    await page.getByLabel('Type').selectOption('Bank');
-    await page.getByRole('button', { name: 'Save account' }).click();
+    await expect(main.getByRole('heading', { level: 2, name: 'Finansal Hesaplar' })).toBeVisible();
+    await page.getByRole('link', { name: 'Yeni Hesap' }).click();
+    await page.getByLabel(/Hesap Kodu/).fill(accountCode);
+    await page.getByLabel(/Hesap Adı/).fill(accountName);
+    await page.getByLabel(/Hesap Türü/).selectOption('Bank');
+    await page.getByRole('button', { name: 'Kaydet' }).click();
     await expect(
       main.getByRole('heading', { level: 2, name: new RegExp(accountCode) }),
+    ).toBeVisible();
+    await expect(main.getByText('Hesap Detayı')).toBeVisible();
+    await expect(main.getByRole('heading', { name: 'Hareket Özeti' })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Düzenle' }).click();
+    await expect(main.getByRole('heading', { level: 2, name: 'Hesabı Düzenle' })).toBeVisible();
+    await page.getByLabel(/Hesap Adı/).fill(`${accountName} Güncel`);
+    await page.getByRole('button', { name: 'Kaydet' }).click();
+    await expect(
+      main.getByRole('heading', {
+        level: 2,
+        name: new RegExp(`${accountCode} · ${accountName} Güncel`),
+      }),
     ).toBeVisible();
 
     await page
@@ -86,7 +100,7 @@ test.describe('finance operations', () => {
     await expect(page.getByLabel('Posted expense')).not.toHaveValue('');
     await page
       .getByLabel('Financial account')
-      .selectOption({ label: `${accountCode} · ${accountName} (Bank)` });
+      .selectOption({ label: `${accountCode} · ${accountName} Güncel (Bank)` });
     await page.getByLabel('Payment date').fill('2026-07-30');
     await page.getByLabel('Amount (TRY)').fill('40000');
     await page.getByLabel('Description').fill(`E2E partial ${suffix}`);
@@ -97,8 +111,28 @@ test.describe('finance operations', () => {
     await page.getByRole('button', { name: 'Yes, post' }).click();
     await expect(page.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
 
-    const expenseLink = page.getByRole('link', { name: /EXP-/ }).first();
-    await expenseLink.click();
+    await page
+      .getByRole('navigation', { name: 'Ana menü' })
+      .getByRole('link', { name: 'Finansal Hesaplar' })
+      .click();
+    await page.getByRole('link', { name: accountCode }).click();
+    await expect(main.getByRole('heading', { name: 'Hareket Özeti' })).toBeVisible();
+    await expect(main.getByText(/gerçek banka veya kasa bakiyesi değildir/i)).toBeVisible();
+    await expect(main.locator('.finance-panel dt:text-is("Toplam Çıkış") + dd')).toHaveText(
+      '₺40.000,00',
+      { timeout: 15_000 },
+    );
+    await expect(main.getByText('Tedarikçi Ödemesi')).toBeVisible();
+    await expect(main.getByText('Çıkış ₺40.000,00')).toBeVisible();
+    // Account movements API does not yet return paymentId, so PAY references stay plain text.
+    await expect(main.getByRole('link', { name: /PAY-/ })).toHaveCount(0);
+    await expect(main.getByText(/PAY-/)).toBeVisible();
+
+    await page
+      .getByRole('navigation', { name: 'Ana menü' })
+      .getByRole('link', { name: 'Giderler' })
+      .click();
+    await page.getByRole('link', { name: /EXP-/ }).first().click();
     await expect(page.getByRole('heading', { name: 'Settlement' })).toBeVisible();
     await expect(page.locator('.settlement-panel').getByText('₺60.000,00')).toBeVisible();
 
@@ -114,6 +148,18 @@ test.describe('finance operations', () => {
     await page.getByRole('button', { name: 'Reverse' }).click();
     await page.getByRole('button', { name: 'Yes, reverse' }).click();
     await expect(page.getByText('Ters Çevrildi', { exact: true }).first()).toBeVisible();
+
+    await page
+      .getByRole('navigation', { name: 'Ana menü' })
+      .getByRole('link', { name: 'Finansal Hesaplar' })
+      .click();
+    await page.getByRole('link', { name: accountCode }).click();
+    await page.getByRole('button', { name: 'Arşivle' }).click();
+    await expect(
+      page.getByText(/Bu finansal hesap arşivlenecek. Yeni ödemelerde kullanılamaz/),
+    ).toBeVisible();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Arşivle' }).click();
+    await expect(main.getByText('Arşivlendi').first()).toBeVisible({ timeout: 15_000 });
   });
 });
 
