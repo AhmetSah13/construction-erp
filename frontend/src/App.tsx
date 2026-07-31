@@ -20,6 +20,9 @@ import ExpensesListPage from './finance/ExpensesListPage';
 import FinancialAccountDetailPage from './finance/FinancialAccountDetailPage';
 import FinancialAccountFormPage from './finance/FinancialAccountFormPage';
 import FinancialAccountsListPage from './finance/FinancialAccountsListPage';
+import OpeningEntriesListPage from './finance/OpeningEntriesListPage';
+import OpeningEntryDetailPage from './finance/OpeningEntryDetailPage';
+import OpeningEntryFormPage from './finance/OpeningEntryFormPage';
 import SupplierPaymentDetailPage from './finance/SupplierPaymentDetailPage';
 import SupplierPaymentFormPage from './finance/SupplierPaymentFormPage';
 import SupplierPaymentsListPage from './finance/SupplierPaymentsListPage';
@@ -128,6 +131,11 @@ export default function App() {
         <Route path="customer-collections/new" element={<CustomerCollectionFormPage />} />
         <Route path="customer-collections/:id" element={<CustomerCollectionDetailPage />} />
         <Route path="customer-collections/:id/edit" element={<CustomerCollectionFormPage />} />
+
+        <Route path="opening-entries" element={<OpeningEntriesListPage />} />
+        <Route path="opening-entries/new" element={<OpeningEntryFormPage />} />
+        <Route path="opening-entries/:id" element={<OpeningEntryDetailPage />} />
+        <Route path="opening-entries/:id/edit" element={<OpeningEntryFormPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

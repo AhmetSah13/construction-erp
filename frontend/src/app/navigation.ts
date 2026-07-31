@@ -1,5 +1,6 @@
 import {
   Banknote,
+  BookOpen,
   Building2,
   HandCoins,
   LayoutDashboard,
@@ -50,6 +51,10 @@ export const NAVIGATION: readonly NavigationGroup[] = [
       { to: '/payments', label: 'Tedarikçi Ödemeleri', icon: Banknote, end: false },
       { to: '/customer-receivables', label: 'Müşteri Alacakları', icon: HandCoins, end: false },
       { to: '/customer-collections', label: 'Müşteri Tahsilatları', icon: PiggyBank, end: false },
+      // Onboarding sits last in the Finance group: it is used once at the start
+      // and rarely afterwards, so it must not crowd the daily entries above it.
+      // One entry covers all three opening types; the type is a field, not a page.
+      { to: '/opening-entries', label: 'Açılış Kayıtları', icon: BookOpen, end: false },
     ],
   },
 ];
@@ -63,6 +68,7 @@ const PAGE_TITLES: readonly (readonly [string, string])[] = [
   ['/payments', 'Tedarikçi Ödemeleri'],
   ['/customer-receivables', 'Müşteri Alacakları'],
   ['/customer-collections', 'Müşteri Tahsilatları'],
+  ['/opening-entries', 'Açılış Kayıtları'],
 ];
 
 /**

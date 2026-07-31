@@ -47,10 +47,13 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
 
+                    b.Property<Guid?>("CustomerOpeningEntryId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("CustomerPartyId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("CustomerReceivableId")
+                    b.Property<Guid?>("CustomerReceivableId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Description")
@@ -92,9 +95,15 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Status", "CollectionDate");
 
+                    b.HasIndex("CustomerOpeningEntryId", "Status", "ReversalOfCollectionId")
+                        .HasDatabaseName("IX_CustomerCollections_CustomerOpeningEntryId_Settlement")
+                        .HasFilter("\"CustomerOpeningEntryId\" IS NOT NULL");
+
                     b.ToTable("CustomerCollections", null, t =>
                         {
                             t.HasCheckConstraint("CK_CustomerCollections_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_CustomerCollections_ExactlyOneTarget", "(\"CustomerReceivableId\" IS NOT NULL) <> (\"CustomerOpeningEntryId\" IS NOT NULL)");
                         });
                 });
 
@@ -330,12 +339,15 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("FinancialAccountId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("FinancialOpeningEntryId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
-                    b.Property<Guid>("PartyId")
+                    b.Property<Guid?>("PartyId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("PaymentId")
@@ -364,6 +376,11 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.HasIndex("ExpenseId")
                         .HasDatabaseName("IX_FinancialMovements_ExpenseId");
 
+                    b.HasIndex("FinancialOpeningEntryId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FinancialMovements_FinancialOpeningEntryId")
+                        .HasFilter("\"FinancialOpeningEntryId\" IS NOT NULL\nAND \"Kind\" IN ('SupplierOpeningPayable', 'SupplierOpeningPayableReversal',\n               'CustomerOpeningReceivable', 'CustomerOpeningReceivableReversal',\n               'FinancialAccountOpeningBalance',\n               'FinancialAccountOpeningBalanceReversal')");
+
                     b.HasIndex("CustomerCollectionId", "Kind")
                         .IsUnique()
                         .HasDatabaseName("IX_FinancialMovements_CustomerCollectionId_Kind")
@@ -382,6 +399,10 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.HasIndex("FinancialAccountId", "ValueDate")
                         .HasDatabaseName("IX_FinancialMovements_FinancialAccountId_ValueDate");
 
+                    b.HasIndex("FinancialOpeningEntryId", "Kind")
+                        .HasDatabaseName("IX_FinancialMovements_FinancialOpeningEntryId_Kind")
+                        .HasFilter("\"FinancialOpeningEntryId\" IS NOT NULL");
+
                     b.HasIndex("PartyId", "ValueDate")
                         .HasDatabaseName("IX_FinancialMovements_PartyId_ValueDate");
 
@@ -395,7 +416,111 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
 
                     b.ToTable("FinancialMovements", null, t =>
                         {
+                            t.HasCheckConstraint("CK_FinancialMovements_AccountPosition_RequiresAccount", "\"PositionType\" <> 'Account' OR \"FinancialAccountId\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_FinancialMovements_OpeningEntry_MatchesKind", "CASE\n    WHEN \"Kind\" IN ('SupplierOpeningPayable', 'SupplierOpeningPayableReversal',\n                    'CustomerOpeningReceivable',\n                    'CustomerOpeningReceivableReversal',\n                    'FinancialAccountOpeningBalance',\n                    'FinancialAccountOpeningBalanceReversal')\n        THEN \"FinancialOpeningEntryId\" IS NOT NULL\n    WHEN \"Kind\" IN ('SupplierPaymentSettlement',\n                    'SupplierPaymentSettlementReversal',\n                    'CustomerCollectionSettlement',\n                    'CustomerCollectionSettlementReversal')\n        THEN TRUE\n    ELSE \"FinancialOpeningEntryId\" IS NULL\nEND");
+
+                            t.HasCheckConstraint("CK_FinancialMovements_PartyId_MatchesPositionType", "(\"PositionType\" = 'Account') = (\"PartyId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_FinancialMovements_PositionType_MatchesKind", "(\"Kind\" IN ('FinancialAccountOpeningBalance',\n            'FinancialAccountOpeningBalanceReversal'))\n    = (\"PositionType\" = 'Account')");
+
+                            t.HasCheckConstraint("CK_FinancialMovements_Settlement_HasOneSource", "(\"Kind\" NOT IN ('SupplierPaymentSettlement',\n                'SupplierPaymentSettlementReversal')\n    OR ((\"ExpenseId\" IS NOT NULL) <> (\"FinancialOpeningEntryId\" IS NOT NULL)))\nAND (\"Kind\" NOT IN ('CustomerCollectionSettlement',\n                    'CustomerCollectionSettlementReversal')\n    OR ((\"CustomerReceivableId\" IS NOT NULL)\n        <> (\"FinancialOpeningEntryId\" IS NOT NULL)))");
+
                             t.HasCheckConstraint("CK_FinancialMovements_SignedAmount_NotZero", "\"SignedAmount\" <> 0");
+                        });
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Finance.FinancialOpeningEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("FinancialAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("OpeningDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("OpeningNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid?>("PartyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("PostedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReversalOfOpeningEntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OpeningNumber")
+                        .IsUnique();
+
+                    b.HasIndex("ProjectId");
+
+                    b.HasIndex("ReversalOfOpeningEntryId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FinancialOpeningEntries_ReversalOfOpeningEntryId")
+                        .HasFilter("\"ReversalOfOpeningEntryId\" IS NOT NULL");
+
+                    b.HasIndex("FinancialAccountId", "Currency")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FinancialOpeningEntries_ActiveAccountOpening")
+                        .HasFilter("\"Type\" = 'FinancialAccountBalance' AND \"Status\" = 'Posted' AND \"ReversalOfOpeningEntryId\" IS NULL");
+
+                    b.HasIndex("FinancialAccountId", "OpeningDate");
+
+                    b.HasIndex("PartyId", "OpeningDate");
+
+                    b.HasIndex("Type", "Status", "OpeningDate");
+
+                    b.ToTable("FinancialOpeningEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_FinancialOpeningEntries_Amount_NonZeroForAccountOpenings", "\"Type\" <> 'FinancialAccountBalance' OR \"Amount\" <> 0");
+
+                            t.HasCheckConstraint("CK_FinancialOpeningEntries_Amount_PositiveForPartyOpenings", "\"Type\" NOT IN ('SupplierPayable', 'CustomerReceivable') OR \"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_FinancialOpeningEntries_TargetMatchesType", "(\"Type\" IN ('SupplierPayable', 'CustomerReceivable')\n    AND \"PartyId\" IS NOT NULL AND \"FinancialAccountId\" IS NULL)\nOR (\"Type\" = 'FinancialAccountBalance'\n    AND \"FinancialAccountId\" IS NOT NULL AND \"PartyId\" IS NULL\n    AND \"ProjectId\" IS NULL)");
                         });
                 });
 
@@ -420,7 +545,7 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
-                    b.Property<Guid>("ExpenseId")
+                    b.Property<Guid?>("ExpenseId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("FinancialAccountId")
@@ -448,6 +573,9 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<Guid?>("SupplierOpeningEntryId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("SupplierPartyId")
                         .HasColumnType("uuid");
 
@@ -474,9 +602,15 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.HasIndex("Status", "PaymentDate")
                         .HasDatabaseName("IX_SupplierPayments_Status_PaymentDate");
 
+                    b.HasIndex("SupplierOpeningEntryId", "Status", "ReversalOfPaymentId")
+                        .HasDatabaseName("IX_SupplierPayments_SupplierOpeningEntryId_Settlement")
+                        .HasFilter("\"SupplierOpeningEntryId\" IS NOT NULL");
+
                     b.ToTable("SupplierPayments", null, t =>
                         {
                             t.HasCheckConstraint("CK_SupplierPayments_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_SupplierPayments_ExactlyOneTarget", "(\"ExpenseId\" IS NOT NULL) <> (\"SupplierOpeningEntryId\" IS NOT NULL)");
                         });
                 });
 
@@ -816,6 +950,11 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("ConstructionERP.Domain.Finance.CustomerCollection", b =>
                 {
+                    b.HasOne("ConstructionERP.Domain.Finance.FinancialOpeningEntry", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerOpeningEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConstructionERP.Domain.Parties.Party", null)
                         .WithMany()
                         .HasForeignKey("CustomerPartyId")
@@ -825,8 +964,7 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.HasOne("ConstructionERP.Domain.Finance.CustomerReceivable", null)
                         .WithMany()
                         .HasForeignKey("CustomerReceivableId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ConstructionERP.Domain.Finance.FinancialAccount", null)
                         .WithMany()
@@ -900,11 +1038,15 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasForeignKey("FinancialAccountId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ConstructionERP.Domain.Finance.FinancialOpeningEntry", null)
+                        .WithMany()
+                        .HasForeignKey("FinancialOpeningEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConstructionERP.Domain.Parties.Party", null)
                         .WithMany()
                         .HasForeignKey("PartyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ConstructionERP.Domain.Finance.SupplierPayment", null)
                         .WithMany()
@@ -917,13 +1059,35 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("ConstructionERP.Domain.Finance.FinancialOpeningEntry", b =>
+                {
+                    b.HasOne("ConstructionERP.Domain.Finance.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("FinancialAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Parties.Party", null)
+                        .WithMany()
+                        .HasForeignKey("PartyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Finance.FinancialOpeningEntry", null)
+                        .WithMany()
+                        .HasForeignKey("ReversalOfOpeningEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ConstructionERP.Domain.Finance.SupplierPayment", b =>
                 {
                     b.HasOne("ConstructionERP.Domain.Finance.Expense", null)
                         .WithMany()
                         .HasForeignKey("ExpenseId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ConstructionERP.Domain.Finance.FinancialAccount", null)
                         .WithMany()
@@ -934,6 +1098,11 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.HasOne("ConstructionERP.Domain.Finance.SupplierPayment", null)
                         .WithMany()
                         .HasForeignKey("ReversalOfPaymentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Finance.FinancialOpeningEntry", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierOpeningEntryId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ConstructionERP.Domain.Parties.Party", null)

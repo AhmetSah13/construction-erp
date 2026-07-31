@@ -76,6 +76,8 @@ const draft: SupplierPayment = {
   paymentNumber: 'PAY-20260730-DRAFT0000001',
   expenseId,
   expenseNumber: postedExpense.expenseNumber,
+  supplierOpeningEntryId: null,
+  supplierOpeningNumber: null,
   supplierPartyId: supplierId,
   supplierDisplayName: 'Anadolu Yapı',
   financialAccountId: accountId,
@@ -154,6 +156,8 @@ describe('SupplierPaymentFormPage', () => {
     await waitFor(() =>
       expect(createSupplierPayment).toHaveBeenCalledWith({
         expenseId,
+        // Exactly one target: the expense, with the opening target explicitly null.
+        supplierOpeningEntryId: null,
         supplierPartyId: supplierId,
         financialAccountId: accountId,
         paymentDate: '2026-07-30',

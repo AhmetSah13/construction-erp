@@ -156,7 +156,10 @@ test.describe('customer finance', () => {
     await page.getByLabel('Ara').fill(accountCode);
     await page.getByRole('link', { name: accountCode }).click();
     await expect(main.getByRole('heading', { name: 'Hareket Özeti' })).toBeVisible();
-    await expect(main.getByText(/gerçek banka veya kasa bakiyesi değildir/i)).toBeVisible();
+    await expect(
+      main.getByText(/banka tarafından doğrulanmış veya mutabakat yapılmış bakiye değildir/i),
+    ).toBeVisible();
+    await expect(main.locator('.finance-panel dt:text-is("Sistem Bakiyesi")')).toBeVisible();
     await expect(main.locator('.finance-panel dt:text-is("Toplam Giriş") + dd')).toHaveText(
       '₺40.000,00',
       { timeout: 15_000 },

@@ -55,6 +55,8 @@ const summary: FinancialAccountSummary = {
   totalOutflow: 40_000,
   totalReversedOutflow: 0,
   netMovementAmount: -40_000,
+  openingBalanceAmount: 50_000,
+  derivedSystemBalance: 10_000,
 };
 
 const movements: FinancialAccountMovementList = {
@@ -111,12 +113,21 @@ describe('FinancialAccountDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Arşivle' })).toBeInTheDocument();
 
     expect(await screen.findByRole('heading', { name: 'Hareket Özeti' })).toBeInTheDocument();
-    expect(screen.getByText(/gerçek banka veya kasa bakiyesi değildir/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Banka tarafından doğrulanmış veya mutabakat yapılmış bakiye değildir/i),
+    ).toBeInTheDocument();
     expect(screen.getByText('Toplam Çıkış')).toBeInTheDocument();
     expect(screen.getByText('Ters Çevrilen Çıkış')).toBeInTheDocument();
-    expect(screen.getByText('Net Hareket Tutarı')).toBeInTheDocument();
+    // Renamed in the onboarding package: the figure excludes the opening balance,
+    // and Sistem Bakiyesi is the one that includes it.
+    expect(screen.getByText('Net Operasyonel Hareket')).toBeInTheDocument();
+    expect(screen.getByText('Açılış Bakiyesi')).toBeInTheDocument();
+    expect(screen.getByText('Sistem Bakiyesi')).toBeInTheDocument();
     expect(await screen.findByText('Çıkış ₺40.000,00')).toBeInTheDocument();
+    // The operational net and the derived balance are distinct figures.
     expect(screen.getByText('-₺40.000,00')).toBeInTheDocument();
+    expect(screen.getByText('₺50.000,00')).toBeInTheDocument();
+    expect(screen.getByText('₺10.000,00')).toBeInTheDocument();
 
     expect(screen.getByRole('heading', { name: 'Hesap Hareketleri' })).toBeInTheDocument();
     expect(screen.getByText('Tedarikçi Ödemesi')).toBeInTheDocument();

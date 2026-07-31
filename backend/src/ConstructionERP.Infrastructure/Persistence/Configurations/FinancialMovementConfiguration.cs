@@ -19,6 +19,69 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
                 table.HasCheckConstraint(
                     "CK_FinancialMovements_SignedAmount_NotZero",
                     @"""SignedAmount"" <> 0");
+
+                // Classification is not allowed to drift from the kind. This is what stops an
+                // account-only opening movement from ever being counted as a party payable or
+                // receivable, even if a future code path forgets to set PositionType. There is
+                // deliberately no database default on PositionType either.
+                table.HasCheckConstraint(
+                    "CK_FinancialMovements_PositionType_MatchesKind",
+                    """
+                    ("Kind" IN ('FinancialAccountOpeningBalance',
+                                'FinancialAccountOpeningBalanceReversal'))
+                        = ("PositionType" = 'Account')
+                    """);
+
+                // A party position names its party; an account-only position never does.
+                table.HasCheckConstraint(
+                    "CK_FinancialMovements_PartyId_MatchesPositionType",
+                    """
+                    ("PositionType" = 'Account') = ("PartyId" IS NULL)
+                    """);
+
+                // An account-position movement must say which account it moved.
+                table.HasCheckConstraint(
+                    "CK_FinancialMovements_AccountPosition_RequiresAccount",
+                    """
+                    "PositionType" <> 'Account' OR "FinancialAccountId" IS NOT NULL
+                    """);
+
+                // An opening movement must name the opening entry that caused it. A settlement
+                // movement may name one, because a payment or collection can settle an opening
+                // payable or receivable instead of an expense or receivable (ADR-010). Every
+                // other kind must leave the reference null.
+                table.HasCheckConstraint(
+                    "CK_FinancialMovements_OpeningEntry_MatchesKind",
+                    """
+                    CASE
+                        WHEN "Kind" IN ('SupplierOpeningPayable', 'SupplierOpeningPayableReversal',
+                                        'CustomerOpeningReceivable',
+                                        'CustomerOpeningReceivableReversal',
+                                        'FinancialAccountOpeningBalance',
+                                        'FinancialAccountOpeningBalanceReversal')
+                            THEN "FinancialOpeningEntryId" IS NOT NULL
+                        WHEN "Kind" IN ('SupplierPaymentSettlement',
+                                        'SupplierPaymentSettlementReversal',
+                                        'CustomerCollectionSettlement',
+                                        'CustomerCollectionSettlementReversal')
+                            THEN TRUE
+                        ELSE "FinancialOpeningEntryId" IS NULL
+                    END
+                    """);
+
+                // A settlement movement carries exactly one settled source, mirroring the
+                // exactly-one-target rule on the payment and collection rows themselves.
+                table.HasCheckConstraint(
+                    "CK_FinancialMovements_Settlement_HasOneSource",
+                    """
+                    ("Kind" NOT IN ('SupplierPaymentSettlement',
+                                    'SupplierPaymentSettlementReversal')
+                        OR (("ExpenseId" IS NOT NULL) <> ("FinancialOpeningEntryId" IS NOT NULL)))
+                    AND ("Kind" NOT IN ('CustomerCollectionSettlement',
+                                        'CustomerCollectionSettlementReversal')
+                        OR (("CustomerReceivableId" IS NOT NULL)
+                            <> ("FinancialOpeningEntryId" IS NOT NULL)))
+                    """);
             });
 
         builder.HasKey(movement => movement.Id);
@@ -71,6 +134,29 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
             .IsUnique().HasFilter(@"""CustomerCollectionId"" IS NOT NULL")
             .HasDatabaseName("IX_FinancialMovements_CustomerCollectionId_Kind");
 
+        // Exactly one *opening* movement per opening-entry row. Posting an entry twice, or
+        // reversing it twice, cannot produce a second financial effect even if a caller races
+        // the checks: the post movement points at the entry, the reversal movement at its
+        // counter-record. Settlement movements are excluded from the filter on purpose — an
+        // opening payable may be settled by many payments — and duplicate settlement effects are
+        // prevented by the PaymentId and CustomerCollectionId unique indexes above.
+        builder.HasIndex(movement => movement.FinancialOpeningEntryId)
+            .IsUnique()
+            .HasFilter(
+                """
+                "FinancialOpeningEntryId" IS NOT NULL
+                AND "Kind" IN ('SupplierOpeningPayable', 'SupplierOpeningPayableReversal',
+                               'CustomerOpeningReceivable', 'CustomerOpeningReceivableReversal',
+                               'FinancialAccountOpeningBalance',
+                               'FinancialAccountOpeningBalanceReversal')
+                """)
+            .HasDatabaseName("IX_FinancialMovements_FinancialOpeningEntryId");
+
+        // Serves opening-settlement lookups from the account and statement queries.
+        builder.HasIndex(movement => new { movement.FinancialOpeningEntryId, movement.Kind })
+            .HasFilter(@"""FinancialOpeningEntryId"" IS NOT NULL")
+            .HasDatabaseName("IX_FinancialMovements_FinancialOpeningEntryId_Kind");
+
         builder.HasIndex(movement => new { movement.PartyId, movement.ValueDate })
             .HasDatabaseName("IX_FinancialMovements_PartyId_ValueDate");
 
@@ -83,11 +169,13 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
         builder.HasIndex(movement => movement.ExpenseId)
             .HasDatabaseName("IX_FinancialMovements_ExpenseId");
 
+        // Optional at the column level only because account-position movements have no party;
+        // CK_FinancialMovements_PartyId_MatchesPositionType keeps every party position pointing
+        // at a real party.
         builder.HasOne<Party>()
             .WithMany()
             .HasForeignKey(movement => movement.PartyId)
-            .OnDelete(DeleteBehavior.Restrict)
-            .IsRequired();
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Project>()
             .WithMany()
@@ -115,6 +203,10 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
 
         builder.HasOne<CustomerCollection>()
             .WithMany().HasForeignKey(movement => movement.CustomerCollectionId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<FinancialOpeningEntry>()
+            .WithMany().HasForeignKey(movement => movement.FinancialOpeningEntryId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

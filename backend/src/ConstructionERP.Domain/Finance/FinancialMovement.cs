@@ -13,6 +13,11 @@ namespace ConstructionERP.Domain.Finance;
 /// reversal or a supplier payment). Payments append settlement rows without rewriting
 /// expense movements (ADR-007).
 /// </para>
+/// <para>
+/// Account-position movements (opening balances and their reversals) have no party at all;
+/// their <see cref="SignedAmount"/> is the signed effect on the cash or bank account, so an
+/// account that begins overdrawn is representable (ADR-010).
+/// </para>
 /// </remarks>
 public sealed class FinancialMovement
 {
@@ -27,7 +32,7 @@ public sealed class FinancialMovement
 
     private FinancialMovement(
         Guid id,
-        Guid partyId,
+        Guid? partyId,
         Guid? projectId,
         Guid? financialAccountId,
         Guid? paymentId,
@@ -40,7 +45,8 @@ public sealed class FinancialMovement
         Guid? expenseId,
         string description,
         DateOnly valueDate,
-        DateTime recordedAtUtc)
+        DateTime recordedAtUtc,
+        Guid? financialOpeningEntryId = null)
     {
         if (signedAmount == 0m)
         {
@@ -58,6 +64,27 @@ public sealed class FinancialMovement
             throw new DomainRuleViolationException("An unknown financial movement kind was supplied.");
         }
 
+        // A party position must name its party; an account-only position must not have one.
+        if (positionType == FinancialPositionType.Account)
+        {
+            if (partyId is not null)
+            {
+                throw new DomainRuleViolationException(
+                    "An account-position movement cannot name a party.");
+            }
+
+            if (financialAccountId is null)
+            {
+                throw new DomainRuleViolationException(
+                    "An account-position movement must name a financial account.");
+            }
+        }
+        else if (partyId is null || partyId == Guid.Empty)
+        {
+            throw new DomainRuleViolationException(
+                "A payable or receivable movement must name a party.");
+        }
+
         Id = id;
         PartyId = partyId;
         ProjectId = projectId;
@@ -73,11 +100,16 @@ public sealed class FinancialMovement
         Description = TextField.Required(description, DescriptionMaxLength, "Description");
         ValueDate = valueDate;
         RecordedAtUtc = recordedAtUtc;
+        FinancialOpeningEntryId = financialOpeningEntryId;
     }
 
     public Guid Id { get; private set; }
 
-    public Guid PartyId { get; private set; }
+    /// <summary>
+    /// The party whose current account this movement affects. Null only for account-position
+    /// movements, which have no party (ADR-010).
+    /// </summary>
+    public Guid? PartyId { get; private set; }
 
     public Guid? ProjectId { get; private set; }
 
@@ -92,6 +124,13 @@ public sealed class FinancialMovement
 
     /// <summary>The customer collection document that caused this movement.</summary>
     public Guid? CustomerCollectionId { get; private set; }
+
+    /// <summary>
+    /// The opening entry that caused this movement — the posted entry for an opening movement,
+    /// the counter-record for a reversal movement. This is the authoritative link; nothing may
+    /// be inferred from the opening number's prefix.
+    /// </summary>
+    public Guid? FinancialOpeningEntryId { get; private set; }
 
     public FinancialPositionType PositionType { get; private set; }
 
@@ -199,6 +238,12 @@ public sealed class FinancialMovement
                 "The payment must reference the expense being settled.");
         }
 
+        if (payment.TargetsOpeningEntry)
+        {
+            throw new DomainRuleViolationException(
+                "A payment targeting an opening entry cannot settle an expense.");
+        }
+
         var description = payment.Description
                           ?? $"Payment {payment.PaymentNumber} for {expense.ExpenseNumber}";
 
@@ -240,6 +285,12 @@ public sealed class FinancialMovement
         {
             throw new DomainRuleViolationException(
                 "The reversal payment must reference the original payment.");
+        }
+
+        if (original.TargetsOpeningEntry || original.ExpenseId != expense.Id)
+        {
+            throw new DomainRuleViolationException(
+                "The reversal must reference the expense the original payment settled.");
         }
 
         return new FinancialMovement(
@@ -290,7 +341,8 @@ public sealed class FinancialMovement
         CustomerCollection collection, CustomerReceivable receivable, DateTime recordedAtUtc)
     {
         ArgumentNullException.ThrowIfNull(collection); ArgumentNullException.ThrowIfNull(receivable);
-        if (collection.Status != CollectionStatus.Posted || collection.CustomerReceivableId != receivable.Id)
+        if (collection.Status != CollectionStatus.Posted || collection.CustomerReceivableId != receivable.Id
+            || collection.TargetsOpeningEntry)
             throw new DomainRuleViolationException("Only a posted collection for the receivable can produce a movement.");
         return new FinancialMovement(Guid.CreateVersion7(), collection.CustomerPartyId,
             receivable.ProjectId, collection.FinancialAccountId, null, receivable.Id, collection.Id,
@@ -306,7 +358,8 @@ public sealed class FinancialMovement
     {
         ArgumentNullException.ThrowIfNull(original); ArgumentNullException.ThrowIfNull(reversal);
         ArgumentNullException.ThrowIfNull(receivable);
-        if (original.Status != CollectionStatus.Reversed || reversal.ReversalOfCollectionId != original.Id)
+        if (original.Status != CollectionStatus.Reversed || reversal.ReversalOfCollectionId != original.Id
+            || original.TargetsOpeningEntry || original.CustomerReceivableId != receivable.Id)
             throw new DomainRuleViolationException("The collection reversal is not valid.");
         return new FinancialMovement(Guid.CreateVersion7(), original.CustomerPartyId,
             receivable.ProjectId, original.FinancialAccountId, null, receivable.Id, reversal.Id,
@@ -315,4 +368,332 @@ public sealed class FinancialMovement
             reversal.Description ?? $"Reversal of {original.CollectionNumber}",
             reversal.CollectionDate, recordedAtUtc);
     }
+
+    /// <summary>
+    /// The single authoritative movement a posted opening entry appends. Supplier and customer
+    /// openings increase the party position; an account opening carries the signed amount.
+    /// </summary>
+    public static FinancialMovement ForPostedOpeningEntry(
+        FinancialOpeningEntry entry,
+        DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        if (entry.Status != FinancialOpeningEntryStatus.Posted)
+        {
+            throw new DomainRuleViolationException(
+                "Only a posted opening entry can produce an opening movement.");
+        }
+
+        if (entry.ReversalOfOpeningEntryId is not null)
+        {
+            throw new DomainRuleViolationException(
+                "A reversal counter-record produces a reversal movement, not an opening movement.");
+        }
+
+        var (positionType, kind) = OpeningClassification(entry.Type, reversal: false);
+
+        return new FinancialMovement(
+            Guid.CreateVersion7(),
+            entry.PartyId,
+            entry.ProjectId,
+            entry.FinancialAccountId,
+            paymentId: null,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            positionType,
+            kind,
+            entry.Amount,
+            entry.Currency,
+            expenseId: null,
+            entry.Description,
+            entry.OpeningDate,
+            recordedAtUtc,
+            entry.Id);
+    }
+
+    /// <summary>
+    /// The single equal and opposite movement an opening reversal appends. It references the
+    /// counter-record, so each opening-entry row carries exactly one movement.
+    /// </summary>
+    public static FinancialMovement ForReversedOpeningEntry(
+        FinancialOpeningEntry original,
+        FinancialOpeningEntry reversal,
+        DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(reversal);
+
+        if (original.Status != FinancialOpeningEntryStatus.Reversed)
+        {
+            throw new DomainRuleViolationException(
+                "Only a reversed opening entry can produce an opening-reversal movement.");
+        }
+
+        if (reversal.ReversalOfOpeningEntryId != original.Id)
+        {
+            throw new DomainRuleViolationException(
+                "The reversal entry must reference the original opening entry.");
+        }
+
+        var (positionType, kind) = OpeningClassification(original.Type, reversal: true);
+
+        return new FinancialMovement(
+            Guid.CreateVersion7(),
+            original.PartyId,
+            original.ProjectId,
+            original.FinancialAccountId,
+            paymentId: null,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            positionType,
+            kind,
+            -original.Amount,
+            original.Currency,
+            expenseId: null,
+            reversal.Description,
+            reversal.OpeningDate,
+            recordedAtUtc,
+            reversal.Id);
+    }
+
+    /// <summary>
+    /// The settlement movement a posted supplier payment appends when it targets an opening
+    /// payable. It re-uses the ordinary settlement kind — the money leaving the account is the
+    /// same event — and carries the opening entry as its authoritative target.
+    /// </summary>
+    public static FinancialMovement ForPostedPaymentAgainstOpening(
+        SupplierPayment payment,
+        FinancialOpeningEntry openingEntry,
+        DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(payment);
+        ArgumentNullException.ThrowIfNull(openingEntry);
+
+        if (payment.Status != PaymentStatus.Posted)
+        {
+            throw new DomainRuleViolationException(
+                "Only a posted payment can produce a settlement movement.");
+        }
+
+        EnsureSettleableSupplierOpening(payment.SupplierOpeningEntryId, openingEntry);
+
+        return new FinancialMovement(
+            Guid.CreateVersion7(),
+            payment.SupplierPartyId,
+            openingEntry.ProjectId,
+            payment.FinancialAccountId,
+            payment.Id,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            FinancialPositionType.Payable,
+            FinancialMovementKind.SupplierPaymentSettlement,
+            -payment.Amount,
+            payment.Currency,
+            expenseId: null,
+            payment.Description
+                ?? $"Payment {payment.PaymentNumber} for {openingEntry.OpeningNumber}",
+            payment.PaymentDate,
+            recordedAtUtc,
+            openingEntry.Id);
+    }
+
+    public static FinancialMovement ForReversedPaymentAgainstOpening(
+        SupplierPayment original,
+        SupplierPayment reversal,
+        FinancialOpeningEntry openingEntry,
+        DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(reversal);
+        ArgumentNullException.ThrowIfNull(openingEntry);
+
+        if (original.Status != PaymentStatus.Reversed)
+        {
+            throw new DomainRuleViolationException(
+                "Only a reversed payment can produce a settlement-reversal movement.");
+        }
+
+        if (reversal.ReversalOfPaymentId != original.Id)
+        {
+            throw new DomainRuleViolationException(
+                "The reversal payment must reference the original payment.");
+        }
+
+        EnsureSettleableSupplierOpening(original.SupplierOpeningEntryId, openingEntry);
+
+        return new FinancialMovement(
+            Guid.CreateVersion7(),
+            original.SupplierPartyId,
+            openingEntry.ProjectId,
+            original.FinancialAccountId,
+            reversal.Id,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            FinancialPositionType.Payable,
+            FinancialMovementKind.SupplierPaymentSettlementReversal,
+            original.Amount,
+            original.Currency,
+            expenseId: null,
+            reversal.Description ?? $"Reversal of {original.PaymentNumber}",
+            reversal.PaymentDate,
+            recordedAtUtc,
+            openingEntry.Id);
+    }
+
+    /// <summary>
+    /// The settlement movement a posted customer collection appends when it targets an opening
+    /// receivable.
+    /// </summary>
+    public static FinancialMovement ForPostedCollectionAgainstOpening(
+        CustomerCollection collection,
+        FinancialOpeningEntry openingEntry,
+        DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(collection);
+        ArgumentNullException.ThrowIfNull(openingEntry);
+
+        if (collection.Status != CollectionStatus.Posted)
+        {
+            throw new DomainRuleViolationException(
+                "Only a posted collection can produce a settlement movement.");
+        }
+
+        EnsureSettleableCustomerOpening(collection.CustomerOpeningEntryId, openingEntry);
+
+        return new FinancialMovement(
+            Guid.CreateVersion7(),
+            collection.CustomerPartyId,
+            openingEntry.ProjectId,
+            collection.FinancialAccountId,
+            paymentId: null,
+            customerReceivableId: null,
+            collection.Id,
+            FinancialPositionType.Receivable,
+            FinancialMovementKind.CustomerCollectionSettlement,
+            -collection.Amount,
+            collection.Currency,
+            expenseId: null,
+            collection.Description
+                ?? $"Collection {collection.CollectionNumber} for {openingEntry.OpeningNumber}",
+            collection.CollectionDate,
+            recordedAtUtc,
+            openingEntry.Id);
+    }
+
+    public static FinancialMovement ForReversedCollectionAgainstOpening(
+        CustomerCollection original,
+        CustomerCollection reversal,
+        FinancialOpeningEntry openingEntry,
+        DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(original);
+        ArgumentNullException.ThrowIfNull(reversal);
+        ArgumentNullException.ThrowIfNull(openingEntry);
+
+        if (original.Status != CollectionStatus.Reversed)
+        {
+            throw new DomainRuleViolationException(
+                "Only a reversed collection can produce a settlement-reversal movement.");
+        }
+
+        if (reversal.ReversalOfCollectionId != original.Id)
+        {
+            throw new DomainRuleViolationException(
+                "The reversal collection must reference the original collection.");
+        }
+
+        EnsureSettleableCustomerOpening(original.CustomerOpeningEntryId, openingEntry);
+
+        return new FinancialMovement(
+            Guid.CreateVersion7(),
+            original.CustomerPartyId,
+            openingEntry.ProjectId,
+            original.FinancialAccountId,
+            paymentId: null,
+            customerReceivableId: null,
+            reversal.Id,
+            FinancialPositionType.Receivable,
+            FinancialMovementKind.CustomerCollectionSettlementReversal,
+            original.Amount,
+            original.Currency,
+            expenseId: null,
+            reversal.Description ?? $"Reversal of {original.CollectionNumber}",
+            reversal.CollectionDate,
+            recordedAtUtc,
+            openingEntry.Id);
+    }
+
+    private static void EnsureSettleableSupplierOpening(
+        Guid? targetId,
+        FinancialOpeningEntry openingEntry)
+    {
+        if (targetId != openingEntry.Id)
+        {
+            throw new DomainRuleViolationException(
+                "The payment must reference the opening entry being settled.");
+        }
+
+        if (openingEntry.Type != FinancialOpeningEntryType.SupplierPayable)
+        {
+            throw new DomainRuleViolationException(
+                "Only a supplier payable opening entry can be settled by a payment.");
+        }
+
+        EnsureActivePostedOpening(openingEntry);
+    }
+
+    private static void EnsureSettleableCustomerOpening(
+        Guid? targetId,
+        FinancialOpeningEntry openingEntry)
+    {
+        if (targetId != openingEntry.Id)
+        {
+            throw new DomainRuleViolationException(
+                "The collection must reference the opening entry being settled.");
+        }
+
+        if (openingEntry.Type != FinancialOpeningEntryType.CustomerReceivable)
+        {
+            throw new DomainRuleViolationException(
+                "Only a customer receivable opening entry can be settled by a collection.");
+        }
+
+        EnsureActivePostedOpening(openingEntry);
+    }
+
+    private static void EnsureActivePostedOpening(FinancialOpeningEntry openingEntry)
+    {
+        if (!openingEntry.IsActivePostedOpening)
+        {
+            throw new DomainRuleViolationException(
+                "Only an active posted opening entry can be settled.");
+        }
+    }
+
+    private static (FinancialPositionType PositionType, FinancialMovementKind Kind)
+        OpeningClassification(FinancialOpeningEntryType type, bool reversal) =>
+        type switch
+        {
+            FinancialOpeningEntryType.SupplierPayable => (
+                FinancialPositionType.Payable,
+                reversal
+                    ? FinancialMovementKind.SupplierOpeningPayableReversal
+                    : FinancialMovementKind.SupplierOpeningPayable),
+
+            FinancialOpeningEntryType.CustomerReceivable => (
+                FinancialPositionType.Receivable,
+                reversal
+                    ? FinancialMovementKind.CustomerOpeningReceivableReversal
+                    : FinancialMovementKind.CustomerOpeningReceivable),
+
+            FinancialOpeningEntryType.FinancialAccountBalance => (
+                FinancialPositionType.Account,
+                reversal
+                    ? FinancialMovementKind.FinancialAccountOpeningBalanceReversal
+                    : FinancialMovementKind.FinancialAccountOpeningBalance),
+
+            _ => throw new DomainRuleViolationException(
+                "An unknown opening entry type was supplied."),
+        };
 }

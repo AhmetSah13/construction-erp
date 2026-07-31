@@ -85,6 +85,8 @@ const activePayment: SupplierPayment = {
   paymentNumber: 'PAY-20260730-PARTIAL00001',
   expenseId,
   expenseNumber: postedExpense.expenseNumber,
+  supplierOpeningEntryId: null,
+  supplierOpeningNumber: null,
   supplierPartyId: postedExpense.supplierPartyId,
   supplierDisplayName: 'Anadolu Yapı',
   financialAccountId: '0198f2d0-0000-7000-8000-000000000304',

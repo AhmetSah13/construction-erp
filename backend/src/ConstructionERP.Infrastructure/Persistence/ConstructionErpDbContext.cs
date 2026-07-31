@@ -34,6 +34,8 @@ public sealed class ConstructionErpDbContext(DbContextOptions<ConstructionErpDbC
 
     public DbSet<CustomerCollection> CustomerCollections => Set<CustomerCollection>();
 
+    public DbSet<FinancialOpeningEntry> FinancialOpeningEntries => Set<FinancialOpeningEntry>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         // Configures the ASP.NET Core Identity model first, so assembly configurations below

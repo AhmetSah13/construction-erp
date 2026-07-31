@@ -11,7 +11,7 @@ public sealed class SupplierPaymentTests
     private static readonly Guid AccountId = Guid.Parse("0198f2d0-0000-7000-8000-000000000303");
 
     private static SupplierPaymentDetails ValidDetails(decimal amount = 40_000m) =>
-        new(ExpenseId, SupplierId, AccountId, new DateOnly(2026, 7, 30), "Partial payment", amount);
+        new(ExpenseId, null, SupplierId, AccountId, new DateOnly(2026, 7, 30), "Partial payment", amount);
 
     private static SupplierPayment CreateDraft(decimal amount = 40_000m)
     {

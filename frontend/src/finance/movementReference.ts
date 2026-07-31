@@ -21,6 +21,18 @@ export function movementReferenceHref(row: FinancialAccountMovementRow): string 
 
       return paymentId === null ? null : `/payments/${paymentId}`;
     }
+    // An account opening has no party, no expense and no receivable; the opening
+    // entry is the only authoritative record behind it.
+    case 'FinancialAccountOpeningBalance':
+    case 'FinancialAccountOpeningBalanceReversal':
+    case 'SupplierOpeningPayable':
+    case 'SupplierOpeningPayableReversal':
+    case 'CustomerOpeningReceivable':
+    case 'CustomerOpeningReceivableReversal': {
+      const openingEntryId = id(row.financialOpeningEntryId);
+
+      return openingEntryId === null ? null : `/opening-entries/${openingEntryId}`;
+    }
     case 'SupplierExpenseLiability':
     case 'SupplierExpenseLiabilityReversal': {
       const expenseId = id(row.expenseId);

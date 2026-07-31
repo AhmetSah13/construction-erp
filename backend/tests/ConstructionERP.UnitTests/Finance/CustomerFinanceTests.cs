@@ -157,5 +157,5 @@ public sealed class CustomerFinanceTests
         "Progress billing", amount);
 
     private static CustomerCollectionDetails CollectionDetails(Guid receivableId, decimal amount) =>
-        new(receivableId, CustomerId, AccountId, new DateOnly(2026, 7, 30), "Bank receipt", amount);
+        new(receivableId, null, CustomerId, AccountId, new DateOnly(2026, 7, 30), "Bank receipt", amount);
 }

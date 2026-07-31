@@ -31,4 +31,29 @@ public enum FinancialMovementKind
 
     /// <summary>A collection reversal restored the customer amount owed.</summary>
     CustomerCollectionSettlementReversal = 8,
+
+    /// <summary>
+    /// A posted opening entry brought a pre-existing supplier liability into the ledger.
+    /// </summary>
+    SupplierOpeningPayable = 9,
+
+    /// <summary>An opening reversal cancelled that pre-existing supplier liability.</summary>
+    SupplierOpeningPayableReversal = 10,
+
+    /// <summary>
+    /// A posted opening entry brought a pre-existing customer receivable into the ledger.
+    /// </summary>
+    CustomerOpeningReceivable = 11,
+
+    /// <summary>An opening reversal cancelled that pre-existing customer receivable.</summary>
+    CustomerOpeningReceivableReversal = 12,
+
+    /// <summary>
+    /// A posted opening entry brought a pre-existing cash or bank account position into the
+    /// ledger. The amount is signed: an account may begin overdrawn.
+    /// </summary>
+    FinancialAccountOpeningBalance = 13,
+
+    /// <summary>An opening reversal cancelled that pre-existing account position.</summary>
+    FinancialAccountOpeningBalanceReversal = 14,
 }

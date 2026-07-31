@@ -3,12 +3,20 @@ using ConstructionERP.Domain.Common;
 namespace ConstructionERP.Domain.Finance;
 
 /// <summary>
-/// Money leaving a cash or bank account to settle all or part of a posted supplier expense.
+/// Money leaving a cash or bank account to settle all or part of one supplier payable.
 /// </summary>
 /// <remarks>
-/// A payment is not an expense. It settles liability already recorded by a posted expense
-/// (ADR-007; assumption A-006). Posted payments are immutable; mistakes are corrected by an
-/// explicit reversal counter-record.
+/// <para>
+/// A payment is not an expense. It settles liability already recorded elsewhere (ADR-007;
+/// assumption A-006). Posted payments are immutable; mistakes are corrected by an explicit
+/// reversal counter-record.
+/// </para>
+/// <para>
+/// A payment settles exactly one payable source: a posted <see cref="Expense"/>, or a posted
+/// <c>SupplierPayable</c> <see cref="FinancialOpeningEntry"/> for liability the company already
+/// carried before onboarding (ADR-010). The target is an authoritative identifier; it is never
+/// inferred from a reference-number prefix.
+/// </para>
 /// </remarks>
 public sealed class SupplierPayment
 {
@@ -47,7 +55,16 @@ public sealed class SupplierPayment
 
     public string PaymentNumber { get; private set; }
 
-    public Guid ExpenseId { get; private set; }
+    /// <summary>The expense being settled, when this payment targets an expense.</summary>
+    public Guid? ExpenseId { get; private set; }
+
+    /// <summary>
+    /// The supplier opening entry being settled, when this payment targets opening debt.
+    /// </summary>
+    public Guid? SupplierOpeningEntryId { get; private set; }
+
+    /// <summary>Whether this payment settles an opening payable rather than an expense.</summary>
+    public bool TargetsOpeningEntry => SupplierOpeningEntryId is not null;
 
     public Guid SupplierPartyId { get; private set; }
 
@@ -101,6 +118,7 @@ public sealed class SupplierPayment
 
         var details = new SupplierPaymentDetails(
             original.ExpenseId,
+            original.SupplierOpeningEntryId,
             original.SupplierPartyId,
             original.FinancialAccountId,
             original.PaymentDate,
@@ -171,9 +189,23 @@ public sealed class SupplierPayment
     {
         ArgumentNullException.ThrowIfNull(details);
 
-        if (details.ExpenseId == Guid.Empty)
+        // Exactly one payable source. Two targets would make the outstanding amount on each of
+        // them depend on the other; none would leave the money unattributed.
+        if (details.ExpenseId is null && details.SupplierOpeningEntryId is null)
         {
-            throw new DomainRuleViolationException("Expense is required.");
+            throw new DomainRuleViolationException(
+                "A payment must target either an expense or a supplier opening entry.");
+        }
+
+        if (details.ExpenseId is not null && details.SupplierOpeningEntryId is not null)
+        {
+            throw new DomainRuleViolationException(
+                "A payment cannot target both an expense and a supplier opening entry.");
+        }
+
+        if (details.ExpenseId == Guid.Empty || details.SupplierOpeningEntryId == Guid.Empty)
+        {
+            throw new DomainRuleViolationException("The payment target must be a valid identifier.");
         }
 
         if (details.SupplierPartyId == Guid.Empty)
@@ -189,6 +221,7 @@ public sealed class SupplierPayment
         var money = new Money(details.Amount, details.Currency ?? Currencies.Try);
 
         ExpenseId = details.ExpenseId;
+        SupplierOpeningEntryId = details.SupplierOpeningEntryId;
         SupplierPartyId = details.SupplierPartyId;
         FinancialAccountId = details.FinancialAccountId;
         PaymentDate = details.PaymentDate;
@@ -209,8 +242,13 @@ public sealed class SupplierPayment
         value.Length <= maxLength ? value : value[..maxLength];
 }
 
+/// <summary>
+/// The mutable fields of a payment draft. Exactly one of <paramref name="ExpenseId"/> and
+/// <paramref name="SupplierOpeningEntryId"/> must be supplied.
+/// </summary>
 public sealed record SupplierPaymentDetails(
-    Guid ExpenseId,
+    Guid? ExpenseId,
+    Guid? SupplierOpeningEntryId,
     Guid SupplierPartyId,
     Guid FinancialAccountId,
     DateOnly PaymentDate,

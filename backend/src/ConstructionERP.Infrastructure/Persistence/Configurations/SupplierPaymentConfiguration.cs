@@ -18,6 +18,12 @@ internal sealed class SupplierPaymentConfiguration : IEntityTypeConfiguration<Su
                 table.HasCheckConstraint(
                     "CK_SupplierPayments_Amount_Positive",
                     @"""Amount"" > 0");
+
+                // Exactly one payable source. Two targets would make each one's outstanding
+                // amount depend on the other; none would leave the money unattributed.
+                table.HasCheckConstraint(
+                    "CK_SupplierPayments_ExactlyOneTarget",
+                    @"(""ExpenseId"" IS NOT NULL) <> (""SupplierOpeningEntryId"" IS NOT NULL)");
             });
 
         builder.HasKey(payment => payment.Id);
@@ -57,17 +63,34 @@ internal sealed class SupplierPaymentConfiguration : IEntityTypeConfiguration<Su
         builder.HasIndex(payment => payment.ExpenseId)
             .HasDatabaseName("IX_SupplierPayments_ExpenseId");
 
+        // Settlement queries always filter on the opening target plus the lifecycle, so the
+        // outstanding sum for an opening entry is served straight from this index.
+        builder.HasIndex(payment => new
+            {
+                payment.SupplierOpeningEntryId,
+                payment.Status,
+                payment.ReversalOfPaymentId,
+            })
+            .HasFilter(@"""SupplierOpeningEntryId"" IS NOT NULL")
+            .HasDatabaseName("IX_SupplierPayments_SupplierOpeningEntryId_Settlement");
+
         builder.HasIndex(payment => payment.SupplierPartyId)
             .HasDatabaseName("IX_SupplierPayments_SupplierPartyId");
 
         builder.HasIndex(payment => payment.FinancialAccountId)
             .HasDatabaseName("IX_SupplierPayments_FinancialAccountId");
 
+        // Both targets are optional at the column level; the exactly-one check constraint above
+        // is what guarantees a payment always settles something.
         builder.HasOne<Expense>()
             .WithMany()
             .HasForeignKey(payment => payment.ExpenseId)
-            .OnDelete(DeleteBehavior.Restrict)
-            .IsRequired();
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<FinancialOpeningEntry>()
+            .WithMany()
+            .HasForeignKey(payment => payment.SupplierOpeningEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Party>()
             .WithMany()

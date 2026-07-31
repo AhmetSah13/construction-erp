@@ -23,6 +23,12 @@ import {
 import { toFinanceErrorMessage } from './financeErrorMessage';
 import { FINANCIAL_ACCOUNT_TYPE_LABELS, listFinancialAccounts } from './financialAccountsApi';
 import { formatTry, parseAmountInput, validateAmountInput } from './money';
+import {
+  getOpeningEntry,
+  getOpeningEntrySettlementSummary,
+  OPENING_ENTRY_TYPE_LABELS,
+} from './openingEntriesApi';
+import { CUSTOMER_OPENING_SETTLEMENT_NOTE } from './openingEntryCopy';
 
 interface CollectionFormValues {
   customerReceivableId: string;
@@ -36,9 +42,15 @@ function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/**
+ * A collection settles exactly one receivable source. `openingEntryId` is set
+ * only when the form was opened from an opening entry, and the two fields are
+ * mutually exclusive in the request — never both, never neither.
+ */
 function toRequest(
   values: CollectionFormValues,
   customerPartyId: string,
+  openingEntryId: string | null,
 ): CustomerCollectionWriteRequest {
   const amount = parseAmountInput(values.amount);
 
@@ -47,7 +59,8 @@ function toRequest(
   }
 
   return {
-    customerReceivableId: values.customerReceivableId,
+    customerReceivableId: openingEntryId === null ? values.customerReceivableId : null,
+    customerOpeningEntryId: openingEntryId,
     customerPartyId,
     financialAccountId: values.financialAccountId,
     collectionDate: values.collectionDate,
@@ -61,6 +74,7 @@ export default function CustomerCollectionFormPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const presetReceivableId = searchParams.get('receivableId') ?? '';
+  const presetOpeningEntryId = searchParams.get('openingEntryId') ?? '';
   const isEdit = id !== undefined;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -72,13 +86,36 @@ export default function CustomerCollectionFormPage() {
     queryFn: () => getCustomerCollection(id!),
     enabled: isEdit,
   });
+
+  // The target is fixed for the lifetime of the form: opening mode when the URL
+  // named an opening entry, or when the draft being edited already targets one.
+  const openingEntryId = isEdit
+    ? (existing.data?.customerOpeningEntryId ?? '')
+    : presetOpeningEntryId;
+  const opening = openingEntryId !== '';
+
+  const openingEntry = useQuery({
+    queryKey: ['opening-entry', openingEntryId],
+    queryFn: () => getOpeningEntry(openingEntryId),
+    enabled: opening,
+  });
+  const openingSettlement = useQuery({
+    queryKey: ['opening-entry-settlement', openingEntryId],
+    queryFn: () => getOpeningEntrySettlementSummary(openingEntryId),
+    enabled: opening,
+    staleTime: 0,
+  });
+
   const postedReceivables = useQuery({
     queryKey: ['customer-receivables', { status: 'Posted', pageSize: 200 }],
     queryFn: () => listCustomerReceivables({ status: 'Posted', pageSize: 200 }),
+    enabled: !opening,
   });
-  const effectiveReceivableId = isEdit
-    ? (existing.data?.customerReceivableId ?? '')
-    : selectedReceivableId;
+  const effectiveReceivableId = opening
+    ? ''
+    : isEdit
+      ? (existing.data?.customerReceivableId ?? '')
+      : selectedReceivableId;
   const selectedReceivableQuery = useQuery({
     queryKey: ['customer-receivable', effectiveReceivableId],
     queryFn: () => getCustomerReceivable(effectiveReceivableId),
@@ -131,7 +168,7 @@ export default function CustomerCollectionFormPage() {
     }
 
     reset({
-      customerReceivableId: existing.data.customerReceivableId,
+      customerReceivableId: existing.data.customerReceivableId ?? '',
       financialAccountId: existing.data.financialAccountId,
       collectionDate: existing.data.collectionDate,
       description: existing.data.description ?? '',
@@ -147,26 +184,55 @@ export default function CustomerCollectionFormPage() {
 
   const save = useMutation({
     mutationFn: (values: CollectionFormValues) => {
-      const receivable = selectedReceivableQuery.data;
+      let customerPartyId: string;
 
-      if (
-        receivable === undefined ||
-        receivable.id !== values.customerReceivableId ||
-        !isCollectible(receivable)
-      ) {
-        throw new Error('Geçerli, kesinleşmiş ve ters çevrilmemiş bir müşteri alacağı seçin.');
+      if (opening) {
+        const entry = openingEntry.data;
+
+        if (
+          entry === undefined ||
+          entry.type !== 'CustomerReceivable' ||
+          entry.status !== 'Posted' ||
+          entry.reversalOfOpeningEntryId !== null ||
+          entry.partyId === null
+        ) {
+          throw new Error(
+            'Geçerli, kesinleşmiş ve ters çevrilmemiş bir Müşteri Açılış Alacağı kaydı seçin.',
+          );
+        }
+
+        customerPartyId = entry.partyId;
+      } else {
+        const receivable = selectedReceivableQuery.data;
+
+        if (
+          receivable === undefined ||
+          receivable.id !== values.customerReceivableId ||
+          !isCollectible(receivable)
+        ) {
+          throw new Error('Geçerli, kesinleşmiş ve ters çevrilmemiş bir müşteri alacağı seçin.');
+        }
+
+        customerPartyId = receivable.customerPartyId;
       }
 
-      const request = toRequest(values, receivable.customerPartyId);
+      const request = toRequest(values, customerPartyId, opening ? openingEntryId : null);
 
       return isEdit ? updateCustomerCollection(id, request) : createCustomerCollection(request);
     },
     onSuccess: async (collection) => {
       await queryClient.invalidateQueries({ queryKey: ['customer-collections'] });
       await queryClient.invalidateQueries({ queryKey: ['customer-collection', collection.id] });
-      await queryClient.invalidateQueries({
-        queryKey: ['receivable-settlement', collection.customerReceivableId],
-      });
+      if (collection.customerReceivableId !== null) {
+        await queryClient.invalidateQueries({
+          queryKey: ['receivable-settlement', collection.customerReceivableId],
+        });
+      }
+      if (collection.customerOpeningEntryId !== null) {
+        await queryClient.invalidateQueries({
+          queryKey: ['opening-entry-settlement', collection.customerOpeningEntryId],
+        });
+      }
       navigate(`/customer-collections/${collection.id}`);
     },
     onError: (error: unknown) => setFormError(toFinanceErrorMessage(error)),
@@ -199,6 +265,10 @@ export default function CustomerCollectionFormPage() {
    * Guidance, not enforcement: the remaining amount can change between this
    * render and the POST, so the server stays the authority on overcollection.
    */
+  const remaining = opening
+    ? openingSettlement.data?.remainingAmount
+    : settlement.data?.remainingAmount;
+
   function validateCollectionAmount(raw: string): true | string {
     const shape = validateAmountInput(raw);
 
@@ -208,12 +278,8 @@ export default function CustomerCollectionFormPage() {
 
     const parsed = parseAmountInput(raw);
 
-    if (
-      parsed.ok &&
-      settlement.data !== undefined &&
-      parsed.value > settlement.data.remainingAmount
-    ) {
-      return `Tahsilat tutarı kalan alacağı aşamaz (${formatTry(settlement.data.remainingAmount)}).`;
+    if (parsed.ok && remaining !== undefined && parsed.value > remaining) {
+      return `Tahsilat tutarı kalan alacağı aşamaz (${formatTry(remaining)}).`;
     }
 
     return true;
@@ -226,9 +292,17 @@ export default function CustomerCollectionFormPage() {
         description={
           isEdit
             ? 'Taslak müşteri tahsilatını güncelleyin.'
-            : 'Kesinleşmiş bir müşteri alacağı için tahsilat oluşturun.'
+            : opening
+              ? 'Kesinleşmiş bir Müşteri Açılış Alacağı için tahsilat oluşturun.'
+              : 'Kesinleşmiş bir müşteri alacağı için tahsilat oluşturun.'
         }
       />
+
+      {opening && (
+        <Alert tone="info" className="mb-4" title="Açılış alacağı tahsilatı">
+          {CUSTOMER_OPENING_SETTLEMENT_NOTE}
+        </Alert>
+      )}
 
       {formError !== null && (
         <Alert tone="danger" className="mb-4" title="Tahsilat kaydedilemedi">
@@ -238,13 +312,17 @@ export default function CustomerCollectionFormPage() {
       {(postedReceivables.isError ||
         accounts.isError ||
         selectedReceivableQuery.isError ||
-        settlement.isError) && (
+        settlement.isError ||
+        openingEntry.isError ||
+        openingSettlement.isError) && (
         <Alert tone="danger" className="mb-4" title="Form verileri yüklenemedi">
           {toFinanceErrorMessage(
             postedReceivables.error ??
               accounts.error ??
               selectedReceivableQuery.error ??
-              settlement.error,
+              settlement.error ??
+              openingEntry.error ??
+              openingSettlement.error,
           )}
         </Alert>
       )}
@@ -262,24 +340,39 @@ export default function CustomerCollectionFormPage() {
             description="Tahsilatın bağlı olduğu alacağı, hesabı ve tarihi seçin."
           />
           <CardBody className="grid gap-4 sm:grid-cols-2">
-            <Select
-              label="Müşteri Alacağı"
-              hint="Yalnızca kesinleşmiş ve ters çevrilmemiş alacaklar listelenir."
-              error={errors.customerReceivableId?.message}
-              disabled={isEdit}
-              {...register('customerReceivableId', {
-                required: 'Müşteri alacağı zorunludur.',
-                onChange: (event) => setSelectedReceivableId(event.target.value as string),
-              })}
-            >
-              <option value="">Kesinleşmiş alacak seçin</option>
-              {receivableOptions.map((receivable) => (
-                <option key={receivable.id} value={receivable.id}>
-                  {receivable.receivableNumber} · {receivable.customerDisplayName ?? 'Müşteri'} ·{' '}
-                  {formatTry(receivable.amount)}
-                </option>
-              ))}
-            </Select>
+            {opening ? (
+              // The target is fixed and authoritative; it is displayed, never
+              // re-picked, so the opening id in the URL is what gets submitted.
+              <Input
+                label="Tahsil Edilecek Açılış Kaydı"
+                value={
+                  openingEntry.data === undefined
+                    ? '…'
+                    : `${openingEntry.data.openingNumber} · ${OPENING_ENTRY_TYPE_LABELS[openingEntry.data.type]}`
+                }
+                readOnly
+                aria-readonly="true"
+              />
+            ) : (
+              <Select
+                label="Müşteri Alacağı"
+                hint="Yalnızca kesinleşmiş ve ters çevrilmemiş alacaklar listelenir."
+                error={errors.customerReceivableId?.message}
+                disabled={isEdit}
+                {...register('customerReceivableId', {
+                  required: 'Müşteri alacağı zorunludur.',
+                  onChange: (event) => setSelectedReceivableId(event.target.value as string),
+                })}
+              >
+                <option value="">Kesinleşmiş alacak seçin</option>
+                {receivableOptions.map((receivable) => (
+                  <option key={receivable.id} value={receivable.id}>
+                    {receivable.receivableNumber} · {receivable.customerDisplayName ?? 'Müşteri'} ·{' '}
+                    {formatTry(receivable.amount)}
+                  </option>
+                ))}
+              </Select>
+            )}
             <Select
               label="Finansal Hesap"
               hint="Yalnızca aktif Kasa ve Banka hesapları listelenir."
@@ -302,7 +395,64 @@ export default function CustomerCollectionFormPage() {
           </CardBody>
         </Card>
 
-        {selectedReceivable !== undefined && (
+        {opening && openingEntry.data !== undefined && (
+          <Card className="mb-4">
+            <CardHeader
+              title="Açılış Alacağı Özeti"
+              description="Tutarlar sunucunun güncel settlement-summary yanıtından gelir."
+            />
+            <CardBody>
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Müşteri</dt>
+                  <dd className="mt-1 text-sm">
+                    {openingEntry.data.partyDisplayName ?? openingEntry.data.partyId}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Açılış Tutarı</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums">
+                    {openingSettlement.data === undefined
+                      ? '—'
+                      : formatTry(openingSettlement.data.openingAmount)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Kapatılan Tutar</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums">
+                    {openingSettlement.data === undefined
+                      ? '—'
+                      : formatTry(openingSettlement.data.postedCollectionAmount)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Kalan Tutar</dt>
+                  <dd className="mt-1 font-mono text-base font-semibold tabular-nums">
+                    {openingSettlement.data === undefined
+                      ? '—'
+                      : formatTry(openingSettlement.data.remainingAmount)}
+                  </dd>
+                </div>
+              </dl>
+
+              {openingSettlement.data !== undefined &&
+                openingSettlement.data.remainingAmount > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() =>
+                      setValue('amount', String(openingSettlement.data.remainingAmount))
+                    }
+                  >
+                    Kalan tutarı kullan
+                  </Button>
+                )}
+            </CardBody>
+          </Card>
+        )}
+
+        {!opening && selectedReceivable !== undefined && (
           <Card className="mb-4">
             <CardHeader
               title="Alacak ve Müşteri Özeti"

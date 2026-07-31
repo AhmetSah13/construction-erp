@@ -75,6 +75,16 @@ public static class Permissions
             public const string Post = "Finance.Collections.Post";
             public const string Reverse = "Finance.Collections.Reverse";
         }
+
+        /// <summary>Financial onboarding: opening supplier, customer and account positions.</summary>
+        public static class OpeningEntries
+        {
+            public const string Read = "Finance.OpeningEntries.Read";
+            public const string Create = "Finance.OpeningEntries.Create";
+            public const string Update = "Finance.OpeningEntries.Update";
+            public const string Post = "Finance.OpeningEntries.Post";
+            public const string Reverse = "Finance.OpeningEntries.Reverse";
+        }
     }
 
     /// <summary>Every permission that must have a registered policy.</summary>
@@ -114,5 +124,10 @@ public static class Permissions
         Finance.Collections.Update,
         Finance.Collections.Post,
         Finance.Collections.Reverse,
+        Finance.OpeningEntries.Read,
+        Finance.OpeningEntries.Create,
+        Finance.OpeningEntries.Update,
+        Finance.OpeningEntries.Post,
+        Finance.OpeningEntries.Reverse,
     ];
 }

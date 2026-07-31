@@ -99,14 +99,20 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             .Select(movement => movement.Id)
             .ToListAsync(cancellationToken);
 
+        // Every join is optional: an opening movement has no expense document at all, so an
+        // inner join on Expenses would silently drop opening rows from the statement.
         var pageRows = await (
             from movement in dbContext.FinancialMovements.AsNoTracking()
             where pageIds.Contains(movement.Id)
             join expense in dbContext.Expenses.AsNoTracking()
-                on movement.ExpenseId equals expense.Id
+                on movement.ExpenseId equals expense.Id into expenses
+            from expense in expenses.DefaultIfEmpty()
             join payment in dbContext.SupplierPayments.AsNoTracking()
                 on movement.PaymentId equals payment.Id into payments
             from payment in payments.DefaultIfEmpty()
+            join opening in dbContext.FinancialOpeningEntries.AsNoTracking()
+                on movement.FinancialOpeningEntryId equals opening.Id into openings
+            from opening in openings.DefaultIfEmpty()
             join project in dbContext.Projects.AsNoTracking()
                 on movement.ProjectId equals project.Id into projects
             from project in projects.DefaultIfEmpty()
@@ -121,8 +127,10 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                 movement.ProjectId,
                 ProjectCode = project != null ? project.Code : null,
                 ProjectName = project != null ? project.Name : null,
-                ExpenseNumber = expense.ExpenseNumber,
+                ExpenseNumber = expense != null ? expense.ExpenseNumber : null,
                 PaymentNumber = payment != null ? payment.PaymentNumber : null,
+                OpeningNumber = opening != null ? opening.OpeningNumber : null,
+                movement.FinancialOpeningEntryId,
             })
             .ToListAsync(cancellationToken);
 
@@ -142,20 +150,22 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             var credit = row.SignedAmount < 0m ? -row.SignedAmount : 0m;
             var reference = IsPaymentKind(row.Kind)
                 ? row.PaymentNumber ?? row.ExpenseNumber
-                : row.ExpenseNumber;
+                : row.OpeningNumber ?? row.ExpenseNumber;
 
             rows.Add(new PartyStatementRow(
                 row.Id,
                 row.ValueDate,
                 row.Kind,
-                reference,
+                reference ?? string.Empty,
                 row.Description,
                 row.ProjectId,
                 row.ProjectCode,
                 row.ProjectName,
                 debit,
                 credit,
-                running));
+                running,
+                FinancialMovementLabels.For(row.Kind),
+                row.FinancialOpeningEntryId));
         }
 
         return new PartyStatementResponse(
@@ -218,16 +228,39 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                         movement.Kind == FinancialMovementKind.SupplierExpenseLiability
                         || movement.Kind == FinancialMovementKind.SupplierExpenseLiabilityReversal)
                     .Sum(movement => movement.SignedAmount),
+                // Payments settling project expenses only, so this keeps the meaning it has had
+                // since ADR-008. Payments settling an opening payable are counted separately.
                 SupplierPaymentAmount = group
                     .Where(movement =>
-                        movement.Kind == FinancialMovementKind.SupplierPaymentSettlement)
+                        movement.Kind == FinancialMovementKind.SupplierPaymentSettlement
+                        && movement.FinancialOpeningEntryId == null)
                     .Sum(movement => -movement.SignedAmount)
                     - group
                         .Where(movement =>
-                            movement.Kind == FinancialMovementKind.SupplierPaymentSettlementReversal)
+                            movement.Kind == FinancialMovementKind.SupplierPaymentSettlementReversal
+                            && movement.FinancialOpeningEntryId == null)
+                        .Sum(movement => movement.SignedAmount),
+
+                OpeningSupplierPayableSettledAmount = group
+                    .Where(movement =>
+                        movement.Kind == FinancialMovementKind.SupplierPaymentSettlement
+                        && movement.FinancialOpeningEntryId != null)
+                    .Sum(movement => -movement.SignedAmount)
+                    - group
+                        .Where(movement =>
+                            movement.Kind == FinancialMovementKind.SupplierPaymentSettlementReversal
+                            && movement.FinancialOpeningEntryId != null)
                         .Sum(movement => movement.SignedAmount),
                 PostedExpenseCount = group.Count(movement =>
                     movement.Kind == FinancialMovementKind.SupplierExpenseLiability),
+
+                // Deliberately its own figure: a debt the company already owed is not a new
+                // project expense, so it never reaches PostedExpenseAmount or NetProjectCost.
+                OpeningSupplierPayableAmount = group
+                    .Where(movement =>
+                        movement.Kind == FinancialMovementKind.SupplierOpeningPayable
+                        || movement.Kind == FinancialMovementKind.SupplierOpeningPayableReversal)
+                    .Sum(movement => movement.SignedAmount),
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -237,7 +270,10 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
         {
             // Group in memory: EF cannot reliably translate DateOnly.Year/Month for PostgreSQL
             // grouping, and breakdown is an optional, typically date-scoped report.
+            // Restricted to the kinds the breakdown reports, so an opening-only month cannot
+            // add an all-zero row.
             var lean = await movements
+                .Where(movement => ExpenseOrPaymentKinds.Contains(movement.Kind))
                 .Select(movement => new { movement.ValueDate, movement.Kind, movement.SignedAmount })
                 .ToListAsync(cancellationToken);
 
@@ -272,6 +308,11 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                 .ToList();
         }
 
+        var netProjectCost = totals?.NetProjectCost ?? 0m;
+        var supplierPaymentAmount = totals?.SupplierPaymentAmount ?? 0m;
+        var openingSupplierPayable = totals?.OpeningSupplierPayableAmount ?? 0m;
+        var openingSupplierSettled = totals?.OpeningSupplierPayableSettledAmount ?? 0m;
+
         return new ProjectCostSummaryResponse(
             project.Id,
             project.Code,
@@ -281,10 +322,17 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             query.ToDate,
             totals?.PostedExpenseAmount ?? 0m,
             totals?.ReversedExpenseAmount ?? 0m,
-            totals?.NetProjectCost ?? 0m,
-            totals?.SupplierPaymentAmount ?? 0m,
+            netProjectCost,
+            supplierPaymentAmount,
             totals?.PostedExpenseCount ?? 0,
-            breakdown);
+            breakdown,
+            openingSupplierPayable,
+
+            // What the company still owes suppliers on this project: opening debt plus posted
+            // project cost, less everything paid against either. Distinct from NetProjectCost,
+            // which stays a pure cost figure that no settlement touches.
+            openingSupplierPayable - openingSupplierSettled + netProjectCost - supplierPaymentAmount,
+            openingSupplierSettled);
     }
 
     public async Task<FinancialAccountSummaryResponse?> GetFinancialAccountSummaryAsync(
@@ -320,14 +368,35 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                     .Where(movement =>
                         movement.Kind == FinancialMovementKind.SupplierPaymentSettlementReversal)
                     .Sum(movement => movement.SignedAmount),
-                NetMovementAmount = group.Sum(movement =>
-                    movement.Kind == FinancialMovementKind.CustomerCollectionSettlement
-                        ? -movement.SignedAmount
-                        : movement.Kind == FinancialMovementKind.CustomerCollectionSettlementReversal
+                // Operational movement only, so this figure keeps the meaning it already had.
+                // The opening position is reported separately and added by DerivedSystemBalance.
+                NetMovementAmount = group
+                    .Where(movement =>
+                        movement.Kind != FinancialMovementKind.FinancialAccountOpeningBalance
+                        && movement.Kind
+                            != FinancialMovementKind.FinancialAccountOpeningBalanceReversal)
+                    .Sum(movement =>
+                        movement.Kind == FinancialMovementKind.CustomerCollectionSettlement
                             ? -movement.SignedAmount
-                            : movement.SignedAmount),
+                            : movement.Kind
+                                == FinancialMovementKind.CustomerCollectionSettlementReversal
+                                ? -movement.SignedAmount
+                                : movement.SignedAmount),
+
+                // Signed on purpose: an account may have been opened overdrawn. Posting adds
+                // the signed amount; the reversal movement carries its negation, so a reversed
+                // opening nets to zero here.
+                OpeningBalanceAmount = group
+                    .Where(movement =>
+                        movement.Kind == FinancialMovementKind.FinancialAccountOpeningBalance
+                        || movement.Kind
+                            == FinancialMovementKind.FinancialAccountOpeningBalanceReversal)
+                    .Sum(movement => movement.SignedAmount),
             })
             .FirstOrDefaultAsync(cancellationToken);
+
+        var openingBalance = totals?.OpeningBalanceAmount ?? 0m;
+        var netMovement = totals?.NetMovementAmount ?? 0m;
 
         return new FinancialAccountSummaryResponse(
             account.Id,
@@ -338,7 +407,13 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             totals?.TotalReversedInflow ?? 0m,
             totals?.TotalOutflow ?? 0m,
             totals?.TotalReversedOutflow ?? 0m,
-            totals?.NetMovementAmount ?? 0m);
+            netMovement,
+            openingBalance,
+
+            // OpeningBalanceAmount + TotalInflow − TotalReversedInflow − TotalOutflow +
+            // TotalReversedOutflow, which is exactly the opening plus the operational net.
+            // Derived from this application's records; not a bank-confirmed balance.
+            openingBalance + netMovement);
     }
 
     public async Task<FinancialAccountMovementListResponse?> GetFinancialAccountMovementsAsync(
@@ -388,8 +463,14 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             join collection in dbContext.CustomerCollections.AsNoTracking()
                 on movement.CustomerCollectionId equals collection.Id into collections
             from collection in collections.DefaultIfEmpty()
+            join opening in dbContext.FinancialOpeningEntries.AsNoTracking()
+                on movement.FinancialOpeningEntryId equals opening.Id into openings
+            from opening in openings.DefaultIfEmpty()
+            // Optional: an account opening movement has no party at all, and an inner join
+            // would drop it from the account's own movement list.
             join party in dbContext.Parties.AsNoTracking()
-                on movement.PartyId equals party.Id
+                on movement.PartyId equals party.Id into parties
+            from party in parties.DefaultIfEmpty()
             orderby movement.ValueDate descending, movement.RecordedAtUtc descending, movement.Id descending
             select new FinancialAccountMovementRow(
                 movement.Id,
@@ -398,10 +479,11 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                 collection != null ? collection.CollectionNumber
                     : payment != null ? payment.PaymentNumber
                     : receivable != null ? receivable.ReceivableNumber
+                    : opening != null ? opening.OpeningNumber
                     : expense != null ? expense.ExpenseNumber : string.Empty,
                 movement.Description,
                 movement.PartyId,
-                party.DisplayName,
+                party != null ? party.DisplayName : null,
                 movement.ExpenseId,
                 expense != null ? expense.ExpenseNumber : null,
                 movement.PaymentId,
@@ -417,7 +499,8 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                     : 0m,
                 movement.Kind == FinancialMovementKind.SupplierPaymentSettlementReversal
                     ? movement.SignedAmount
-                    : 0m))
+                    : 0m,
+                movement.FinancialOpeningEntryId))
             .Skip(pagination.Skip)
             .Take(pagination.PageSize)
             .ToListAsync(cancellationToken);
@@ -452,9 +535,13 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
         if (query.ToDate is { } periodTo) period = period.Where(x => x.ValueDate <= periodTo);
         var totals = await period.GroupBy(_ => 1).Select(g => new
         {
+            // Opening receivables belong here: they raise the customer position, and the
+            // statement identity Closing = Opening + Increase − Collections must hold.
             ReceivableIncrease = g
                 .Where(x => x.Kind == FinancialMovementKind.CustomerReceivable
-                    || x.Kind == FinancialMovementKind.CustomerReceivableReversal)
+                    || x.Kind == FinancialMovementKind.CustomerReceivableReversal
+                    || x.Kind == FinancialMovementKind.CustomerOpeningReceivable
+                    || x.Kind == FinancialMovementKind.CustomerOpeningReceivableReversal)
                 .Sum(x => x.SignedAmount),
             Collections = g
                 .Where(x => x.Kind == FinancialMovementKind.CustomerCollectionSettlement)
@@ -476,6 +563,9 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             join collection in dbContext.CustomerCollections.AsNoTracking()
                 on movement.CustomerCollectionId equals collection.Id into collections
             from collection in collections.DefaultIfEmpty()
+            join openingEntry in dbContext.FinancialOpeningEntries.AsNoTracking()
+                on movement.FinancialOpeningEntryId equals openingEntry.Id into openingEntries
+            from openingEntry in openingEntries.DefaultIfEmpty()
             join project in dbContext.Projects.AsNoTracking()
                 on movement.ProjectId equals project.Id into projects
             from project in projects.DefaultIfEmpty()
@@ -485,18 +575,21 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                 ProjectName = project != null ? project.Name : null,
                 ReceivableNumber = receivable != null ? receivable.ReceivableNumber : null,
                 CollectionNumber = collection != null ? collection.CollectionNumber : null,
-                movement.CustomerReceivableId, movement.CustomerCollectionId, movement.FinancialAccountId })
+                OpeningNumber = openingEntry != null ? openingEntry.OpeningNumber : null,
+                movement.CustomerReceivableId, movement.CustomerCollectionId,
+                movement.FinancialAccountId, movement.FinancialOpeningEntryId })
             .ToListAsync(cancellationToken);
         var running = pageOpening; var rows = new List<ReceivableStatementRow>(raw.Count);
         foreach (var row in raw.OrderBy(x => x.ValueDate).ThenBy(x => x.RecordedAtUtc).ThenBy(x => x.Id))
         {
             running += row.SignedAmount;
             rows.Add(new(row.Id, row.ValueDate, row.Kind,
-                row.CollectionNumber ?? row.ReceivableNumber ?? string.Empty, row.Description,
-                row.ProjectId, row.ProjectCode, row.ProjectName,
+                row.CollectionNumber ?? row.ReceivableNumber ?? row.OpeningNumber ?? string.Empty,
+                row.Description, row.ProjectId, row.ProjectCode, row.ProjectName,
                 row.SignedAmount > 0m ? row.SignedAmount : 0m,
                 row.SignedAmount < 0m ? -row.SignedAmount : 0m, running,
-                row.CustomerReceivableId, row.CustomerCollectionId, row.FinancialAccountId));
+                row.CustomerReceivableId, row.CustomerCollectionId, row.FinancialAccountId,
+                FinancialMovementLabels.For(row.Kind), row.FinancialOpeningEntryId));
         }
         return new(party.Id, party.DisplayName, Currencies.Try, query.FromDate, query.ToDate,
             query.ProjectId, opening, totals?.ReceivableIncrease ?? 0m, totals?.Collections ?? 0m,
@@ -517,15 +610,44 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                 Posted = g.Where(x => x.Kind == FinancialMovementKind.CustomerReceivable).Sum(x => x.SignedAmount),
                 Reversed = g.Where(x => x.Kind == FinancialMovementKind.CustomerReceivableReversal).Sum(x => -x.SignedAmount),
                 Net = g.Where(x => x.Kind == FinancialMovementKind.CustomerReceivable || x.Kind == FinancialMovementKind.CustomerReceivableReversal).Sum(x => x.SignedAmount),
-                Collected = g.Where(x => x.Kind == FinancialMovementKind.CustomerCollectionSettlement).Sum(x => -x.SignedAmount)
-                    - g.Where(x => x.Kind == FinancialMovementKind.CustomerCollectionSettlementReversal).Sum(x => x.SignedAmount),
+                // Collections against project receivables only, preserving the ADR-009 meaning.
+                Collected = g.Where(x => x.Kind == FinancialMovementKind.CustomerCollectionSettlement
+                        && x.FinancialOpeningEntryId == null).Sum(x => -x.SignedAmount)
+                    - g.Where(x => x.Kind == FinancialMovementKind.CustomerCollectionSettlementReversal
+                        && x.FinancialOpeningEntryId == null).Sum(x => x.SignedAmount),
+                OpeningCollected = g.Where(x => x.Kind == FinancialMovementKind.CustomerCollectionSettlement
+                        && x.FinancialOpeningEntryId != null).Sum(x => -x.SignedAmount)
+                    - g.Where(x => x.Kind == FinancialMovementKind.CustomerCollectionSettlementReversal
+                        && x.FinancialOpeningEntryId != null).Sum(x => x.SignedAmount),
                 Count = g.Count(x => x.Kind == FinancialMovementKind.CustomerReceivable),
+
+                // Its own figure: an amount already owed before onboarding is not new revenue,
+                // so it never reaches PostedReceivableAmount or NetReceivableAmount.
+                Opening = g.Where(x => x.Kind == FinancialMovementKind.CustomerOpeningReceivable
+                        || x.Kind == FinancialMovementKind.CustomerOpeningReceivableReversal)
+                    .Sum(x => x.SignedAmount),
             }).FirstOrDefaultAsync(cancellationToken);
         var net = totals?.Net ?? 0m; var collected = totals?.Collected ?? 0m;
+        var opening = totals?.Opening ?? 0m; var openingCollected = totals?.OpeningCollected ?? 0m;
         return new(project.Id, project.Code, project.Name, Currencies.Try,
             totals?.Posted ?? 0m, totals?.Reversed ?? 0m, net, collected,
-            net - collected, totals?.Count ?? 0);
+            net - collected, totals?.Count ?? 0, opening,
+
+            // What the customer still owes on this project: opening receivable plus posted
+            // receivables, less everything collected against either. NetReceivableAmount stays
+            // a pure receivable figure that no collection touches.
+            opening - openingCollected + net - collected,
+            openingCollected);
     }
+
+    /// <summary>The kinds the project cost breakdown reports on.</summary>
+    private static readonly FinancialMovementKind[] ExpenseOrPaymentKinds =
+    [
+        FinancialMovementKind.SupplierExpenseLiability,
+        FinancialMovementKind.SupplierExpenseLiabilityReversal,
+        FinancialMovementKind.SupplierPaymentSettlement,
+        FinancialMovementKind.SupplierPaymentSettlementReversal,
+    ];
 
     private static bool IsPaymentKind(FinancialMovementKind kind) =>
         kind is FinancialMovementKind.SupplierPaymentSettlement

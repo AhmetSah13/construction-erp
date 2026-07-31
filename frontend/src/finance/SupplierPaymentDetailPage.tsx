@@ -12,8 +12,10 @@ import { toFinanceErrorMessage } from './financeErrorMessage';
 import { formatTry } from './money';
 import {
   getSupplierPayment,
+  paymentTargetLabel,
   postSupplierPayment,
   reverseSupplierPayment,
+  type SupplierPayment,
 } from './supplierPaymentsApi';
 
 type ConfirmKind = 'post' | 'reverse' | null;
@@ -30,25 +32,44 @@ export default function SupplierPaymentDetailPage() {
     enabled: id !== undefined,
   });
 
-  const refresh = async (expenseId: string, accountId: string) => {
+  // Only the settlement summary of the target this payment actually has is
+  // invalidated; the other id is null and would key nothing.
+  const refresh = async (updated: SupplierPayment) => {
     setDialogError(null);
     setConfirmKind(null);
     await queryClient.invalidateQueries({ queryKey: ['payment', id] });
     await queryClient.invalidateQueries({ queryKey: ['payments'] });
-    await queryClient.invalidateQueries({ queryKey: ['expense', expenseId] });
-    await queryClient.invalidateQueries({ queryKey: ['expense-settlement', expenseId] });
-    await queryClient.invalidateQueries({ queryKey: ['financial-account-summary', accountId] });
-    await queryClient.invalidateQueries({ queryKey: ['financial-account-movements', accountId] });
+
+    if (updated.expenseId !== null) {
+      await queryClient.invalidateQueries({ queryKey: ['expense', updated.expenseId] });
+      await queryClient.invalidateQueries({ queryKey: ['expense-settlement', updated.expenseId] });
+    }
+
+    if (updated.supplierOpeningEntryId !== null) {
+      await queryClient.invalidateQueries({
+        queryKey: ['opening-entry', updated.supplierOpeningEntryId],
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['opening-entry-settlement', updated.supplierOpeningEntryId],
+      });
+    }
+
+    await queryClient.invalidateQueries({
+      queryKey: ['financial-account-summary', updated.financialAccountId],
+    });
+    await queryClient.invalidateQueries({
+      queryKey: ['financial-account-movements', updated.financialAccountId],
+    });
   };
 
   const post = useMutation({
     mutationFn: () => postSupplierPayment(id!),
-    onSuccess: (updated) => refresh(updated.expenseId, updated.financialAccountId),
+    onSuccess: refresh,
     onError: (error: unknown) => setDialogError(toFinanceErrorMessage(error)),
   });
   const reverse = useMutation({
     mutationFn: () => reverseSupplierPayment(id!),
-    onSuccess: (updated) => refresh(updated.expenseId, updated.financialAccountId),
+    onSuccess: refresh,
     onError: (error: unknown) => setDialogError(toFinanceErrorMessage(error)),
   });
 
@@ -125,15 +146,33 @@ export default function SupplierPaymentDetailPage() {
                 <StatusBadge status={data.status} />
               </dd>
             </div>
+            {/* Which payable this settles, read from the authoritative id. */}
             <div>
-              <dt className="text-xs font-medium text-neutral-500">Gider</dt>
+              <dt className="text-xs font-medium text-neutral-500">Ödeme Türü</dt>
+              <dd className="mt-1 text-sm">{paymentTargetLabel(data)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">
+                {data.supplierOpeningEntryId !== null ? 'Açılış Kaydı' : 'Gider'}
+              </dt>
               <dd className="mt-1 text-sm">
-                <Link
-                  className="text-accent-700 hover:underline"
-                  to={`/expenses/${data.expenseId}`}
-                >
-                  {data.expenseNumber ?? data.expenseId}
-                </Link>
+                {data.supplierOpeningEntryId !== null ? (
+                  <Link
+                    className="text-accent-700 hover:underline"
+                    to={`/opening-entries/${data.supplierOpeningEntryId}`}
+                  >
+                    {data.supplierOpeningNumber ?? data.supplierOpeningEntryId}
+                  </Link>
+                ) : data.expenseId !== null ? (
+                  <Link
+                    className="text-accent-700 hover:underline"
+                    to={`/expenses/${data.expenseId}`}
+                  >
+                    {data.expenseNumber ?? data.expenseId}
+                  </Link>
+                ) : (
+                  '—'
+                )}
               </dd>
             </div>
             <div>
@@ -194,9 +233,20 @@ export default function SupplierPaymentDetailPage() {
       </Card>
 
       <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="İlgili kayıtlar">
-        <Link className="text-accent-700 hover:underline" to={`/expenses/${data.expenseId}`}>
-          İlgili gidere git
-        </Link>
+        {data.supplierOpeningEntryId !== null ? (
+          <Link
+            className="text-accent-700 hover:underline"
+            to={`/opening-entries/${data.supplierOpeningEntryId}`}
+          >
+            İlgili açılış kaydına git
+          </Link>
+        ) : (
+          data.expenseId !== null && (
+            <Link className="text-accent-700 hover:underline" to={`/expenses/${data.expenseId}`}>
+              İlgili gidere git
+            </Link>
+          )
+        )}
         <Link className="text-accent-700 hover:underline" to={`/parties/${data.supplierPartyId}`}>
           İlgili tedarikçiye git
         </Link>
