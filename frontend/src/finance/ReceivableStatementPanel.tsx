@@ -35,6 +35,11 @@ function rowHref(row: ReceivableStatementRow): string | null {
     return `/customer-receivables/${row.customerReceivableId}`;
   }
 
+  // An opening row has neither: the opening entry is its only related record.
+  if (row.financialOpeningEntryId != null && row.financialOpeningEntryId !== '') {
+    return `/opening-entries/${row.financialOpeningEntryId}`;
+  }
+
   return null;
 }
 

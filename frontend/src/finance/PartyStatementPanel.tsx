@@ -172,7 +172,21 @@ export default function PartyStatementPanel({ partyId }: PartyStatementPanelProp
                             <td className="py-2 pr-3">
                               {FINANCIAL_MOVEMENT_KIND_LABELS[row.movementType]}
                             </td>
-                            <td className="py-2 pr-3">{row.referenceNumber}</td>
+                            {/* Opening rows link to the opening entry through the
+                                authoritative id; every other row stays plain text. */}
+                            <td className="py-2 pr-3">
+                              {row.financialOpeningEntryId != null &&
+                              row.financialOpeningEntryId !== '' ? (
+                                <Link
+                                  to={`/opening-entries/${row.financialOpeningEntryId}`}
+                                  className="text-accent-700 hover:underline"
+                                >
+                                  {row.referenceNumber}
+                                </Link>
+                              ) : (
+                                row.referenceNumber
+                              )}
+                            </td>
                             <td className="py-2 pr-3">{row.description}</td>
                             <td className="py-2 pr-3">
                               {row.projectId === null ? (

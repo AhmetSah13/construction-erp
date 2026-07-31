@@ -25,6 +25,8 @@ const draft: SupplierPayment = {
   paymentNumber: 'PAY-20260730-DRAFT000001',
   expenseId: '0198f2d0-0000-7000-8000-000000000502',
   expenseNumber: 'EXP-20260730-POSTED000001',
+  supplierOpeningEntryId: null,
+  supplierOpeningNumber: null,
   supplierPartyId: '0198f2d0-0000-7000-8000-000000000503',
   supplierDisplayName: 'Anadolu Yapı',
   financialAccountId: '0198f2d0-0000-7000-8000-000000000504',

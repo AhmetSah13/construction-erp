@@ -8,11 +8,18 @@ export type CollectionStatus = (typeof COLLECTION_STATUSES)[number];
 export const COLLECTION_STATUS_LABELS: Record<CollectionStatus, string> =
   FINANCIAL_STATUS_LABELS_TR;
 
+/**
+ * A collection settles exactly one receivable source: a posted receivable, or a
+ * posted customer opening receivable (ADR-010). Both authoritative identifiers
+ * are exposed and exactly one is populated.
+ */
 export interface CustomerCollection {
   readonly id: string;
   readonly collectionNumber: string;
-  readonly customerReceivableId: string;
+  readonly customerReceivableId: string | null;
   readonly receivableNumber: string | null;
+  readonly customerOpeningEntryId: string | null;
+  readonly customerOpeningNumber: string | null;
   readonly customerPartyId: string;
   readonly customerDisplayName: string | null;
   readonly financialAccountId: string;
@@ -29,8 +36,10 @@ export interface CustomerCollection {
   readonly reversedAtUtc: string | null;
 }
 
+/** Exactly one of `customerReceivableId` and `customerOpeningEntryId` must be supplied. */
 export interface CustomerCollectionWriteRequest {
-  readonly customerReceivableId: string;
+  readonly customerReceivableId?: string | null;
+  readonly customerOpeningEntryId?: string | null;
   readonly customerPartyId: string;
   readonly financialAccountId: string;
   readonly collectionDate: string;
@@ -42,6 +51,7 @@ export interface CustomerCollectionWriteRequest {
 export interface CustomerCollectionListParams {
   readonly search?: string;
   readonly customerReceivableId?: string;
+  readonly customerOpeningEntryId?: string;
   readonly customerPartyId?: string;
   readonly financialAccountId?: string;
   readonly status?: CollectionStatus | '';
@@ -94,4 +104,21 @@ export function hasActivePostedCollection(
   return (collections ?? []).some(
     (item) => item.status === 'Posted' && item.reversalOfCollectionId === null,
   );
+}
+
+/** Whether this collection settles an opening receivable rather than a receivable. */
+export function targetsOpeningEntry(collection: CustomerCollection): boolean {
+  return collection.customerOpeningEntryId !== null;
+}
+
+/** What the collection is settling, for list and detail screens. */
+export const COLLECTION_TARGET_LABELS = {
+  receivable: 'Müşteri alacağı tahsilatı',
+  opening: 'Açılış alacağı tahsilatı',
+} as const;
+
+export function collectionTargetLabel(collection: CustomerCollection): string {
+  return targetsOpeningEntry(collection)
+    ? COLLECTION_TARGET_LABELS.opening
+    : COLLECTION_TARGET_LABELS.receivable;
 }

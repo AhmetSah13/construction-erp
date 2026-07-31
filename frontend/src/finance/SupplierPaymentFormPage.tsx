@@ -13,6 +13,12 @@ import { toFinanceErrorMessage } from './financeErrorMessage';
 import { FINANCIAL_ACCOUNT_TYPE_LABELS, listFinancialAccounts } from './financialAccountsApi';
 import { formatTry, parseAmountInput, validateAmountInput } from './money';
 import {
+  getOpeningEntry,
+  getOpeningEntrySettlementSummary,
+  OPENING_ENTRY_TYPE_LABELS,
+} from './openingEntriesApi';
+import { SUPPLIER_OPENING_SETTLEMENT_NOTE } from './openingEntryCopy';
+import {
   createSupplierPayment,
   getSupplierPayment,
   updateSupplierPayment,
@@ -31,14 +37,21 @@ function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+/**
+ * A payment settles exactly one payable source. `openingEntryId` is set only when
+ * the form was opened from an opening entry, and the two fields are mutually
+ * exclusive in the request — never both, never neither.
+ */
 function toRequest(
   values: PaymentFormValues,
   supplierPartyId: string,
+  openingEntryId: string | null,
 ): SupplierPaymentWriteRequest {
   const amount = parseAmountInput(values.amount);
   if (!amount.ok) throw new Error(amount.message);
   return {
-    expenseId: values.expenseId,
+    expenseId: openingEntryId === null ? values.expenseId : null,
+    supplierOpeningEntryId: openingEntryId,
     supplierPartyId,
     financialAccountId: values.financialAccountId,
     paymentDate: values.paymentDate,
@@ -56,6 +69,7 @@ export default function SupplierPaymentFormPage() {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const presetExpenseId = searchParams.get('expenseId') ?? '';
+  const presetOpeningEntryId = searchParams.get('openingEntryId') ?? '';
   const isEdit = id !== undefined;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -67,11 +81,36 @@ export default function SupplierPaymentFormPage() {
     queryFn: () => getSupplierPayment(id!),
     enabled: isEdit,
   });
+
+  // The target is fixed for the lifetime of the form: opening mode when the URL
+  // named an opening entry, or when the draft being edited already targets one.
+  const openingEntryId = isEdit
+    ? (existing.data?.supplierOpeningEntryId ?? '')
+    : presetOpeningEntryId;
+  const opening = openingEntryId !== '';
+
+  const openingEntry = useQuery({
+    queryKey: ['opening-entry', openingEntryId],
+    queryFn: () => getOpeningEntry(openingEntryId),
+    enabled: opening,
+  });
+  const openingSettlement = useQuery({
+    queryKey: ['opening-entry-settlement', openingEntryId],
+    queryFn: () => getOpeningEntrySettlementSummary(openingEntryId),
+    enabled: opening,
+    staleTime: 0,
+  });
+
   const postedExpenses = useQuery({
     queryKey: ['expenses', { status: 'Posted', pageSize: 200 }],
     queryFn: () => listExpenses({ status: 'Posted', pageSize: 200 }),
+    enabled: !opening,
   });
-  const effectiveExpenseId = isEdit ? (existing.data?.expenseId ?? '') : selectedExpenseId;
+  const effectiveExpenseId = opening
+    ? ''
+    : isEdit
+      ? (existing.data?.expenseId ?? '')
+      : selectedExpenseId;
   const selectedExpenseQuery = useQuery({
     queryKey: ['expense', effectiveExpenseId],
     queryFn: () => getExpense(effectiveExpenseId),
@@ -117,7 +156,7 @@ export default function SupplierPaymentFormPage() {
   useEffect(() => {
     if (existing.data === undefined) return;
     reset({
-      expenseId: existing.data.expenseId,
+      expenseId: existing.data.expenseId ?? '',
       financialAccountId: existing.data.financialAccountId,
       paymentDate: existing.data.paymentDate,
       description: existing.data.description ?? '',
@@ -133,17 +172,50 @@ export default function SupplierPaymentFormPage() {
 
   const save = useMutation({
     mutationFn: (values: PaymentFormValues) => {
-      const expense = selectedExpenseQuery.data;
-      if (expense === undefined || expense.id !== values.expenseId || !payable(expense)) {
-        throw new Error('Geçerli, kesinleşmiş ve ters çevrilmemiş bir gider seçin.');
+      let supplierPartyId: string;
+
+      if (opening) {
+        const entry = openingEntry.data;
+
+        if (
+          entry === undefined ||
+          entry.type !== 'SupplierPayable' ||
+          entry.status !== 'Posted' ||
+          entry.reversalOfOpeningEntryId !== null ||
+          entry.partyId === null
+        ) {
+          throw new Error(
+            'Geçerli, kesinleşmiş ve ters çevrilmemiş bir Tedarikçi Açılış Borcu kaydı seçin.',
+          );
+        }
+
+        supplierPartyId = entry.partyId;
+      } else {
+        const expense = selectedExpenseQuery.data;
+
+        if (expense === undefined || expense.id !== values.expenseId || !payable(expense)) {
+          throw new Error('Geçerli, kesinleşmiş ve ters çevrilmemiş bir gider seçin.');
+        }
+
+        supplierPartyId = expense.supplierPartyId;
       }
-      const request = toRequest(values, expense.supplierPartyId);
+
+      const request = toRequest(values, supplierPartyId, opening ? openingEntryId : null);
       return isEdit ? updateSupplierPayment(id, request) : createSupplierPayment(request);
     },
     onSuccess: async (payment) => {
       await queryClient.invalidateQueries({ queryKey: ['payments'] });
       await queryClient.invalidateQueries({ queryKey: ['payment', payment.id] });
-      await queryClient.invalidateQueries({ queryKey: ['expense-settlement', payment.expenseId] });
+      if (payment.expenseId !== null) {
+        await queryClient.invalidateQueries({
+          queryKey: ['expense-settlement', payment.expenseId],
+        });
+      }
+      if (payment.supplierOpeningEntryId !== null) {
+        await queryClient.invalidateQueries({
+          queryKey: ['opening-entry-settlement', payment.supplierOpeningEntryId],
+        });
+      }
       navigate(`/payments/${payment.id}`);
     },
     onError: (error: unknown) => setFormError(toFinanceErrorMessage(error)),
@@ -167,16 +239,18 @@ export default function SupplierPaymentFormPage() {
   const activeAccounts = accounts.data?.items.filter((account) => !account.isArchived) ?? [];
   const selectedExpense = selectedExpenseQuery.data;
 
+  // Guidance, not enforcement: the remaining amount can change between this
+  // render and the POST, so the server stays the authority on overpayment.
+  const remaining = opening
+    ? openingSettlement.data?.remainingAmount
+    : settlement.data?.remainingAmount;
+
   function validatePaymentAmount(raw: string): true | string {
     const shape = validateAmountInput(raw);
     if (shape !== true) return shape;
     const parsed = parseAmountInput(raw);
-    if (
-      parsed.ok &&
-      settlement.data !== undefined &&
-      parsed.value > settlement.data.remainingAmount
-    ) {
-      return `Tutar kalan borcu aşamaz (${formatTry(settlement.data.remainingAmount)}).`;
+    if (parsed.ok && remaining !== undefined && parsed.value > remaining) {
+      return `Tutar kalan borcu aşamaz (${formatTry(remaining)}).`;
     }
     return true;
   }
@@ -188,9 +262,17 @@ export default function SupplierPaymentFormPage() {
         description={
           isEdit
             ? 'Taslak tedarikçi ödemesini güncelleyin.'
-            : 'Kesinleşmiş bir gider için tedarikçi ödemesi oluşturun.'
+            : opening
+              ? 'Kesinleşmiş bir Tedarikçi Açılış Borcu için ödeme oluşturun.'
+              : 'Kesinleşmiş bir gider için tedarikçi ödemesi oluşturun.'
         }
       />
+
+      {opening && (
+        <Alert tone="info" className="mb-4" title="Açılış borcu ödemesi">
+          {SUPPLIER_OPENING_SETTLEMENT_NOTE}
+        </Alert>
+      )}
 
       {formError !== null && (
         <Alert tone="danger" className="mb-4" title="Ödeme kaydedilemedi">
@@ -200,13 +282,17 @@ export default function SupplierPaymentFormPage() {
       {(postedExpenses.isError ||
         accounts.isError ||
         selectedExpenseQuery.isError ||
-        settlement.isError) && (
+        settlement.isError ||
+        openingEntry.isError ||
+        openingSettlement.isError) && (
         <Alert tone="danger" className="mb-4" title="Form verileri yüklenemedi">
           {toFinanceErrorMessage(
             postedExpenses.error ??
               accounts.error ??
               selectedExpenseQuery.error ??
-              settlement.error,
+              settlement.error ??
+              openingEntry.error ??
+              openingSettlement.error,
           )}
         </Alert>
       )}
@@ -224,24 +310,39 @@ export default function SupplierPaymentFormPage() {
             description="Ödemenin bağlı olduğu gideri, hesabı ve tarihi seçin."
           />
           <CardBody className="grid gap-4 sm:grid-cols-2">
-            <Select
-              label="Gider"
-              hint="En fazla 200 kesinleşmiş gider listelenir. Gider detayından başlatılan ödemeler doğrudan yüklenir."
-              error={errors.expenseId?.message}
-              disabled={isEdit}
-              {...register('expenseId', {
-                required: 'Gider zorunludur.',
-                onChange: (event) => setSelectedExpenseId(event.target.value as string),
-              })}
-            >
-              <option value="">Kesinleşmiş gider seçin</option>
-              {expenseOptions.map((expense) => (
-                <option key={expense.id} value={expense.id}>
-                  {expense.expenseNumber} · {expense.supplierDisplayName ?? 'Tedarikçi'} ·{' '}
-                  {formatTry(expense.amount)}
-                </option>
-              ))}
-            </Select>
+            {opening ? (
+              // The target is fixed and authoritative; it is displayed, never
+              // re-picked, so the opening id in the URL is what gets submitted.
+              <Input
+                label="Ödenecek Açılış Kaydı"
+                value={
+                  openingEntry.data === undefined
+                    ? '…'
+                    : `${openingEntry.data.openingNumber} · ${OPENING_ENTRY_TYPE_LABELS[openingEntry.data.type]}`
+                }
+                readOnly
+                aria-readonly="true"
+              />
+            ) : (
+              <Select
+                label="Gider"
+                hint="En fazla 200 kesinleşmiş gider listelenir. Gider detayından başlatılan ödemeler doğrudan yüklenir."
+                error={errors.expenseId?.message}
+                disabled={isEdit}
+                {...register('expenseId', {
+                  required: 'Gider zorunludur.',
+                  onChange: (event) => setSelectedExpenseId(event.target.value as string),
+                })}
+              >
+                <option value="">Kesinleşmiş gider seçin</option>
+                {expenseOptions.map((expense) => (
+                  <option key={expense.id} value={expense.id}>
+                    {expense.expenseNumber} · {expense.supplierDisplayName ?? 'Tedarikçi'} ·{' '}
+                    {formatTry(expense.amount)}
+                  </option>
+                ))}
+              </Select>
+            )}
             <Select
               label="Finansal Hesap"
               error={errors.financialAccountId?.message}
@@ -263,7 +364,50 @@ export default function SupplierPaymentFormPage() {
           </CardBody>
         </Card>
 
-        {selectedExpense !== undefined && (
+        {opening && openingEntry.data !== undefined && (
+          <Card className="mb-4">
+            <CardHeader
+              title="Açılış Borcu Özeti"
+              description="Tutarlar sunucunun güncel settlement-summary yanıtından gelir."
+            />
+            <CardBody>
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Tedarikçi</dt>
+                  <dd className="mt-1 text-sm">
+                    {openingEntry.data.partyDisplayName ?? openingEntry.data.partyId}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Açılış Tutarı</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums">
+                    {openingSettlement.data === undefined
+                      ? '—'
+                      : formatTry(openingSettlement.data.openingAmount)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Kapatılan Tutar</dt>
+                  <dd className="mt-1 font-mono text-sm tabular-nums">
+                    {openingSettlement.data === undefined
+                      ? '—'
+                      : formatTry(openingSettlement.data.postedPaymentAmount)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Kalan Tutar</dt>
+                  <dd className="mt-1 font-mono text-base font-semibold tabular-nums">
+                    {openingSettlement.data === undefined
+                      ? '—'
+                      : formatTry(openingSettlement.data.remainingAmount)}
+                  </dd>
+                </div>
+              </dl>
+            </CardBody>
+          </Card>
+        )}
+
+        {!opening && selectedExpense !== undefined && (
           <Card className="mb-4">
             <CardHeader
               title="Gider ve Tedarikçi Özeti"

@@ -73,4 +73,158 @@ describe('toFinanceErrorMessage', () => {
       ),
     ).toBe('Tutar alanı geçersiz. Currency is required.');
   });
+
+  describe('financial onboarding conflicts', () => {
+    it('explains an existing active account opening', () => {
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(
+            409,
+            'This financial account already has an active posted opening balance in this currency. Reverse the existing opening before posting a new one.',
+          ),
+        ),
+      ).toBe(
+        'Bu finansal hesap için aktif bir açılış kaydı zaten bulunuyor. Önce mevcut kaydı ters çevirin, ardından yeni açılış kaydını oluşturun.',
+      );
+    });
+
+    it('distinguishes payment-blocked from collection-blocked opening reversal', () => {
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(
+            409,
+            'This opening entry has active posted payments. Reverse those payments first; drafts do not block reversal.',
+          ),
+        ),
+      ).toBe(
+        'Bu açılış kaydı için kesinleşmiş ödeme bulunduğundan kayıt ters çevrilemez. Önce ilgili ödemeleri ters çevirin.',
+      );
+
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(
+            409,
+            'This opening entry has active posted collections. Reverse those collections first; drafts do not block reversal.',
+          ),
+        ),
+      ).toBe(
+        'Bu açılış kaydı için kesinleşmiş tahsilat bulunduğundan kayıt ters çevrilemez. Önce ilgili tahsilatları ters çevirin.',
+      );
+    });
+
+    it('explains that an account opening cannot be settled', () => {
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(
+            400,
+            'A financial account balance opening is not a settlement target. It has no payments or collections; read the account summary instead.',
+          ),
+        ),
+      ).toContain('ödeme veya tahsilat ile kapatılamaz');
+    });
+
+    it('explains a wrong opening type for a payment or a collection', () => {
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(400, 'Only a supplier payable opening entry can be settled by a payment.'),
+        ),
+      ).toBe('Yalnızca Tedarikçi Açılış Borcu türündeki kayıtlar için ödeme kaydedilebilir.');
+
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(
+            400,
+            'Only a customer receivable opening entry can be settled by a collection.',
+          ),
+        ),
+      ).toBe('Yalnızca Müşteri Açılış Alacağı türündeki kayıtlar için tahsilat kaydedilebilir.');
+    });
+
+    it('explains an unposted or reversed opening target', () => {
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(400, 'Only a posted, non-reversed opening entry can be paid.'),
+        ),
+      ).toBe('Yalnızca kesinleşmiş ve ters çevrilmemiş bir açılış kaydı için işlem yapılabilir.');
+    });
+
+    it('explains a party mismatch against the opening entry', () => {
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(400, 'The supplier must match the opening entry party.'),
+        ),
+      ).toBe('Seçilen tedarikçi açılış kaydının carisiyle eşleşmiyor.');
+
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(400, 'The customer must match the opening entry party.'),
+        ),
+      ).toBe('Seçilen müşteri açılış kaydının carisiyle eşleşmiyor.');
+    });
+
+    it('explains a currency mismatch', () => {
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(400, 'The payment currency must match the opening entry currency.'),
+        ),
+      ).toBe('Para birimi açılış kaydının para birimiyle eşleşmelidir.');
+    });
+
+    it('explains the exactly-one-target rule', () => {
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(
+            400,
+            'Supply exactly one target: either expenseId or supplierOpeningEntryId.',
+          ),
+        ),
+      ).toBe('Tek bir hedef seçin: ya normal kayıt (gider / müşteri alacağı) ya da açılış kaydı.');
+    });
+
+    it('reports the remaining amount when an opening would be over-settled', () => {
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(
+            409,
+            'Payment would overpay the opening payable. Remaining amount is 60000 TRY.',
+          ),
+        ),
+      ).toBe('Tutar açılış kaydının kalan tutarını aşamaz. Kalan tutar: 60000 TRY.');
+
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(
+            409,
+            'Collection would exceed the opening receivable. Remaining amount on this opening entry is 60000 TRY.',
+          ),
+        ),
+      ).toContain('Tutar açılış kaydının kalan tutarını aşamaz');
+    });
+
+    it('explains a zero or non-positive opening amount', () => {
+      expect(
+        toFinanceErrorMessage(new ApiError(400, 'An account opening amount cannot be zero.')),
+      ).toBe('Açılış tutarı sıfır olamaz.');
+
+      expect(
+        toFinanceErrorMessage(
+          new ApiError(400, 'A supplier opening amount must be greater than zero.'),
+        ),
+      ).toBe('Tedarikçi ve müşteri açılış tutarları sıfırdan büyük olmalıdır.');
+    });
+
+    it('still refuses to edit a posted opening entry with the shared wording', () => {
+      expect(
+        toFinanceErrorMessage(new ApiError(409, 'Only a draft opening entry can be modified.')),
+      ).toBe(
+        'Kesinleşmiş veya ters çevrilmiş kayıtlar düzenlenemez. Yalnızca taslak kayıtlar düzenlenebilir.',
+      );
+    });
+
+    it('keeps the already-posted and already-reversed wording', () => {
+      expect(
+        toFinanceErrorMessage(new ApiError(409, 'This opening entry has already been reversed.')),
+      ).toBe('Bu kayıt zaten ters çevrilmiş.');
+    });
+  });
 });

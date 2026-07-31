@@ -21,6 +21,7 @@ import { listFinancialAccounts } from './financialAccountsApi';
 import { formatTry } from './money';
 import {
   listSupplierPayments,
+  paymentTargetLabel,
   PAYMENT_STATUS_LABELS,
   PAYMENT_STATUSES,
   postSupplierPayment,
@@ -241,7 +242,7 @@ export default function SupplierPaymentsListPage() {
                     <th className="px-4 py-2.5">Ödeme Numarası</th>
                     <th className="px-4 py-2.5">Tarih</th>
                     <th className="px-4 py-2.5">Tedarikçi</th>
-                    <th className="px-4 py-2.5">Gider</th>
+                    <th className="px-4 py-2.5">Kapatılan Kayıt</th>
                     <th className="px-4 py-2.5">Finansal Hesap</th>
                     <th className="px-4 py-2.5 text-right">Tutar</th>
                     <th className="px-4 py-2.5">Durum</th>
@@ -261,13 +262,36 @@ export default function SupplierPaymentsListPage() {
                       </th>
                       <td className="px-4 py-2.5">{payment.paymentDate}</td>
                       <td className="px-4 py-2.5">{payment.supplierDisplayName ?? '—'}</td>
+                      {/* The target is read from the authoritative id, never from the
+                          reference number's prefix. */}
                       <td className="px-4 py-2.5">
-                        <Link
-                          className="text-accent-700 hover:underline"
-                          to={`/expenses/${payment.expenseId}`}
-                        >
-                          {payment.expenseNumber ?? payment.expenseId}
-                        </Link>
+                        {payment.supplierOpeningEntryId !== null ? (
+                          <>
+                            <Link
+                              className="text-accent-700 hover:underline"
+                              to={`/opening-entries/${payment.supplierOpeningEntryId}`}
+                            >
+                              {payment.supplierOpeningNumber ?? payment.supplierOpeningEntryId}
+                            </Link>
+                            <div className="text-xs text-neutral-500">
+                              {paymentTargetLabel(payment)}
+                            </div>
+                          </>
+                        ) : payment.expenseId !== null ? (
+                          <>
+                            <Link
+                              className="text-accent-700 hover:underline"
+                              to={`/expenses/${payment.expenseId}`}
+                            >
+                              {payment.expenseNumber ?? payment.expenseId}
+                            </Link>
+                            <div className="text-xs text-neutral-500">
+                              {paymentTargetLabel(payment)}
+                            </div>
+                          </>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="px-4 py-2.5">{payment.financialAccountCode ?? '—'}</td>
                       <td className="px-4 py-2.5 text-right font-mono tabular-nums">

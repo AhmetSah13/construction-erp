@@ -62,6 +62,8 @@ const postedCollection: CustomerCollection = {
   collectionNumber: 'COL-1',
   customerReceivableId: posted.id,
   receivableNumber: posted.receivableNumber,
+  customerOpeningEntryId: null,
+  customerOpeningNumber: null,
   customerPartyId: posted.customerPartyId,
   customerDisplayName: posted.customerDisplayName,
   financialAccountId: 'account-1',

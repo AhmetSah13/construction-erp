@@ -9,15 +9,18 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, LoadingBlock } from '../ui/Feedback';
 import PageHeader from '../ui/PageHeader';
 import {
+  collectionTargetLabel,
   getCustomerCollection,
   postCustomerCollection,
   reverseCustomerCollection,
+  type CustomerCollection,
 } from './customerCollectionsApi';
 import {
   COLLECTION_POST_CONFIRMATION,
   COLLECTION_REVERSE_CONFIRMATION,
 } from './customerFinanceCopy';
 import { getReceivableSettlementSummary } from './customerReceivablesApi';
+import { getOpeningEntrySettlementSummary } from './openingEntriesApi';
 import { toFinanceErrorMessage } from './financeErrorMessage';
 import { formatTry } from './money';
 
@@ -35,35 +38,64 @@ export default function CustomerCollectionDetailPage() {
     enabled: id !== undefined,
   });
 
-  const receivableId = collection.data?.customerReceivableId;
+  const receivableId = collection.data?.customerReceivableId ?? null;
+  const openingEntryId = collection.data?.customerOpeningEntryId ?? null;
+
   const settlement = useQuery({
     queryKey: ['receivable-settlement', receivableId],
     queryFn: () => getReceivableSettlementSummary(receivableId!),
-    enabled: receivableId !== undefined,
+    enabled: receivableId !== null,
+    staleTime: 0,
+  });
+  const openingSettlement = useQuery({
+    queryKey: ['opening-entry-settlement', openingEntryId],
+    queryFn: () => getOpeningEntrySettlementSummary(openingEntryId!),
+    enabled: openingEntryId !== null,
     staleTime: 0,
   });
 
-  const refresh = async (relatedReceivableId: string, accountId: string) => {
+  // Only the settlement summary of the target this collection actually has is
+  // invalidated; the other id is null and would key nothing.
+  const refresh = async (updated: CustomerCollection) => {
     setDialogError(null);
     setConfirmKind(null);
     await queryClient.invalidateQueries({ queryKey: ['customer-collection', id] });
     await queryClient.invalidateQueries({ queryKey: ['customer-collections'] });
-    await queryClient.invalidateQueries({ queryKey: ['customer-receivable', relatedReceivableId] });
+
+    if (updated.customerReceivableId !== null) {
+      await queryClient.invalidateQueries({
+        queryKey: ['customer-receivable', updated.customerReceivableId],
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['receivable-settlement', updated.customerReceivableId],
+      });
+    }
+
+    if (updated.customerOpeningEntryId !== null) {
+      await queryClient.invalidateQueries({
+        queryKey: ['opening-entry', updated.customerOpeningEntryId],
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['opening-entry-settlement', updated.customerOpeningEntryId],
+      });
+    }
+
     await queryClient.invalidateQueries({
-      queryKey: ['receivable-settlement', relatedReceivableId],
+      queryKey: ['financial-account-summary', updated.financialAccountId],
     });
-    await queryClient.invalidateQueries({ queryKey: ['financial-account-summary', accountId] });
-    await queryClient.invalidateQueries({ queryKey: ['financial-account-movements', accountId] });
+    await queryClient.invalidateQueries({
+      queryKey: ['financial-account-movements', updated.financialAccountId],
+    });
   };
 
   const post = useMutation({
     mutationFn: () => postCustomerCollection(id!),
-    onSuccess: (updated) => refresh(updated.customerReceivableId, updated.financialAccountId),
+    onSuccess: refresh,
     onError: (error: unknown) => setDialogError(toFinanceErrorMessage(error)),
   });
   const reverse = useMutation({
     mutationFn: () => reverseCustomerCollection(id!),
-    onSuccess: (updated) => refresh(updated.customerReceivableId, updated.financialAccountId),
+    onSuccess: refresh,
     onError: (error: unknown) => setDialogError(toFinanceErrorMessage(error)),
   });
 
@@ -84,6 +116,29 @@ export default function CustomerCollectionDetailPage() {
   const canPost = data.status === 'Draft';
   const canReverse = data.status === 'Posted' && data.reversalOfCollectionId === null;
   const pending = post.isPending || reverse.isPending;
+
+  const targetsOpening = data.customerOpeningEntryId !== null;
+  const activeSettlement = targetsOpening ? openingSettlement : settlement;
+
+  // Both summaries carry the same three figures under different field names.
+  const settlementFigures =
+    targetsOpening && openingSettlement.isSuccess
+      ? {
+          totalLabel: 'Açılış Tutarı',
+          total: openingSettlement.data.openingAmount,
+          collected: openingSettlement.data.postedCollectionAmount,
+          remainingLabel: 'Kalan Tutar',
+          remaining: openingSettlement.data.remainingAmount,
+        }
+      : !targetsOpening && settlement.isSuccess
+        ? {
+            totalLabel: 'Alacak Tutarı',
+            total: settlement.data.receivableAmount,
+            collected: settlement.data.postedCollectionAmount,
+            remainingLabel: 'Kalan Alacak',
+            remaining: settlement.data.remainingAmount,
+          }
+        : null;
 
   function openConfirm(kind: Exclude<ConfirmKind, null>): void {
     setDialogError(null);
@@ -146,15 +201,33 @@ export default function CustomerCollectionDetailPage() {
                 <StatusBadge status={data.status} />
               </dd>
             </div>
+            {/* Which receivable this settles, read from the authoritative id. */}
             <div>
-              <dt className="text-xs font-medium text-neutral-500">Müşteri Alacağı</dt>
+              <dt className="text-xs font-medium text-neutral-500">Tahsilat Türü</dt>
+              <dd className="mt-1 text-sm">{collectionTargetLabel(data)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">
+                {data.customerOpeningEntryId !== null ? 'Açılış Kaydı' : 'Müşteri Alacağı'}
+              </dt>
               <dd className="mt-1 text-sm">
-                <Link
-                  className="text-accent-700 hover:underline"
-                  to={`/customer-receivables/${data.customerReceivableId}`}
-                >
-                  {data.receivableNumber ?? data.customerReceivableId}
-                </Link>
+                {data.customerOpeningEntryId !== null ? (
+                  <Link
+                    className="text-accent-700 hover:underline"
+                    to={`/opening-entries/${data.customerOpeningEntryId}`}
+                  >
+                    {data.customerOpeningNumber ?? data.customerOpeningEntryId}
+                  </Link>
+                ) : data.customerReceivableId !== null ? (
+                  <Link
+                    className="text-accent-700 hover:underline"
+                    to={`/customer-receivables/${data.customerReceivableId}`}
+                  >
+                    {data.receivableNumber ?? data.customerReceivableId}
+                  </Link>
+                ) : (
+                  '—'
+                )}
               </dd>
             </div>
             <div>
@@ -221,31 +294,39 @@ export default function CustomerCollectionDetailPage() {
             description="Tutarlar sunucunun settlement-summary yanıtından gelir; React tarafında hesaplanmaz."
           />
           <CardBody>
-            {settlement.isPending && <LoadingBlock label="Tahsilat özeti yükleniyor…" rows={3} />}
-            {settlement.isError && (
+            {/* One panel, two sources: the receivable's summary or the opening
+                entry's, depending on which target the collection settles. */}
+            {activeSettlement.isPending && (
+              <LoadingBlock label="Tahsilat özeti yükleniyor…" rows={3} />
+            )}
+            {activeSettlement.isError && (
               <Alert tone="danger" title="Özet yüklenemedi">
-                {toFinanceErrorMessage(settlement.error)}
+                {toFinanceErrorMessage(activeSettlement.error)}
               </Alert>
             )}
 
-            {settlement.isSuccess && (
+            {settlementFigures !== null && (
               <dl className="grid gap-3 sm:grid-cols-3">
                 <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
-                  <dt className="text-xs font-medium text-neutral-500">Alacak Tutarı</dt>
+                  <dt className="text-xs font-medium text-neutral-500">
+                    {settlementFigures.totalLabel}
+                  </dt>
                   <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
-                    {formatTry(settlement.data.receivableAmount)}
+                    {formatTry(settlementFigures.total)}
                   </dd>
                 </div>
                 <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
                   <dt className="text-xs font-medium text-neutral-500">Tahsil Edilen</dt>
                   <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
-                    {formatTry(settlement.data.postedCollectionAmount)}
+                    {formatTry(settlementFigures.collected)}
                   </dd>
                 </div>
                 <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
-                  <dt className="text-xs font-medium text-neutral-500">Kalan Alacak</dt>
+                  <dt className="text-xs font-medium text-neutral-500">
+                    {settlementFigures.remainingLabel}
+                  </dt>
                   <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-neutral-900">
-                    {formatTry(settlement.data.remainingAmount)}
+                    {formatTry(settlementFigures.remaining)}
                   </dd>
                 </div>
               </dl>
@@ -255,12 +336,23 @@ export default function CustomerCollectionDetailPage() {
       </section>
 
       <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="İlgili kayıtlar">
-        <Link
-          className="text-accent-700 hover:underline"
-          to={`/customer-receivables/${data.customerReceivableId}`}
-        >
-          İlgili alacağa git
-        </Link>
+        {data.customerOpeningEntryId !== null ? (
+          <Link
+            className="text-accent-700 hover:underline"
+            to={`/opening-entries/${data.customerOpeningEntryId}`}
+          >
+            İlgili açılış kaydına git
+          </Link>
+        ) : (
+          data.customerReceivableId !== null && (
+            <Link
+              className="text-accent-700 hover:underline"
+              to={`/customer-receivables/${data.customerReceivableId}`}
+            >
+              İlgili alacağa git
+            </Link>
+          )
+        )}
         <Link className="text-accent-700 hover:underline" to={`/parties/${data.customerPartyId}`}>
           İlgili müşteriye git
         </Link>

@@ -13,6 +13,98 @@ const KNOWN_MESSAGES: readonly {
   readonly pattern: RegExp;
   readonly message: (detail: string) => string;
 }[] = [
+  /* ---------------------------------------------------------------------
+     Financial onboarding (ADR-010). Listed before the general settlement
+     rules because "active posted payments" reads differently when the thing
+     being reversed is an opening entry rather than an expense.
+     --------------------------------------------------------------------- */
+  {
+    pattern: /already has an active posted opening balance|active posted opening/i,
+    message: () =>
+      'Bu finansal hesap için aktif bir açılış kaydı zaten bulunuyor. Önce mevcut kaydı ters ' +
+      'çevirin, ardından yeni açılış kaydını oluşturun.',
+  },
+  {
+    pattern: /opening entry has active posted payments/i,
+    message: () =>
+      'Bu açılış kaydı için kesinleşmiş ödeme bulunduğundan kayıt ters çevrilemez. Önce ilgili ' +
+      'ödemeleri ters çevirin.',
+  },
+  {
+    pattern: /opening entry has active posted collections/i,
+    message: () =>
+      'Bu açılış kaydı için kesinleşmiş tahsilat bulunduğundan kayıt ters çevrilemez. Önce ' +
+      'ilgili tahsilatları ters çevirin.',
+  },
+  {
+    pattern: /account balance opening is not a settlement target|not a settlement target/i,
+    message: () =>
+      'Kasa / Banka açılış tutarları ödeme veya tahsilat ile kapatılamaz. Bu tutar hesabın ' +
+      'Sistem Bakiyesine doğrudan yansır.',
+  },
+  {
+    pattern: /only a supplier payable opening entry can be settled/i,
+    message: () => 'Yalnızca Tedarikçi Açılış Borcu türündeki kayıtlar için ödeme kaydedilebilir.',
+  },
+  {
+    pattern: /only a customer receivable opening entry can be settled/i,
+    message: () =>
+      'Yalnızca Müşteri Açılış Alacağı türündeki kayıtlar için tahsilat kaydedilebilir.',
+  },
+  {
+    pattern:
+      /posted, non-reversed opening entry|active posted supplier opening|active posted customer opening|active posted opening entry can be/i,
+    message: () =>
+      'Yalnızca kesinleşmiş ve ters çevrilmemiş bir açılış kaydı için işlem yapılabilir.',
+  },
+  {
+    pattern: /supply exactly one target/i,
+    message: () =>
+      'Tek bir hedef seçin: ya normal kayıt (gider / müşteri alacağı) ya da açılış kaydı.',
+  },
+  {
+    pattern: /overpay the opening payable|exceed the opening receivable/i,
+    message: (detail) => {
+      const amount = remainingAmount(detail);
+
+      return amount === null
+        ? 'Tutar açılış kaydının kalan tutarını aşamaz.'
+        : `Tutar açılış kaydının kalan tutarını aşamaz. Kalan tutar: ${amount}.`;
+    },
+  },
+  {
+    pattern: /supplier must match the opening entry party/i,
+    message: () => 'Seçilen tedarikçi açılış kaydının carisiyle eşleşmiyor.',
+  },
+  {
+    pattern: /customer must match the opening entry party/i,
+    message: () => 'Seçilen müşteri açılış kaydının carisiyle eşleşmiyor.',
+  },
+  {
+    pattern: /must match the opening entry currency/i,
+    message: () => 'Para birimi açılış kaydının para birimiyle eşleşmelidir.',
+  },
+  {
+    pattern: /must match the financial account currency|opening currency must match/i,
+    message: () => 'Para birimi seçilen finansal hesabın para birimiyle eşleşmelidir.',
+  },
+  {
+    pattern: /opening amount cannot be zero|amount cannot be zero/i,
+    message: () => 'Açılış tutarı sıfır olamaz.',
+  },
+  {
+    pattern: /opening amount must be greater than zero/i,
+    message: () => 'Tedarikçi ve müşteri açılış tutarları sıfırdan büyük olmalıdır.',
+  },
+  {
+    pattern: /opening entry cannot name a (party|project|financial account)/i,
+    message: () => 'Seçilen açılış türü için geçersiz hedef alanları gönderildi.',
+  },
+  {
+    pattern: /must have the supplier or subcontractor role/i,
+    message: () => 'Seçilen cari Tedarikçi veya Taşeron rolüne sahip değil.',
+  },
+
   {
     pattern: /posted supplier payments|active payments|kesinleşmiş ödeme/i,
     message: () =>

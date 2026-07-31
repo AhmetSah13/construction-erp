@@ -7,6 +7,7 @@ import { Input } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
 import { getProjectCostSummary, type ProjectCostSummaryParams } from './financeSummariesApi';
 import { formatTry } from './money';
+import { PROJECT_SUPPLIER_POSITION_NOTE } from './openingEntryCopy';
 
 interface ProjectCostPanelProps {
   readonly projectId: string;
@@ -98,6 +99,44 @@ export default function ProjectCostPanel({ projectId }: ProjectCostPanelProps) {
                   </dd>
                 </div>
               </dl>
+
+              {/* The opening position is reported under its own names, outside the
+                  cost figures above, so Net Proje Maliyeti keeps its meaning. */}
+              <section
+                className="opening-position-panel mt-4"
+                aria-label="Açılış Tedarikçi Pozisyonu"
+              >
+                <h4 className="text-sm font-semibold text-neutral-800">
+                  Açılış Tedarikçi Pozisyonu
+                </h4>
+                <p className="mt-1 mb-3 text-sm text-neutral-600">
+                  {PROJECT_SUPPLIER_POSITION_NOTE}
+                </p>
+                <dl className="grid gap-3 sm:grid-cols-3">
+                  <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                    <dt className="text-xs font-medium text-neutral-500">Açılış Tedarikçi Borcu</dt>
+                    <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                      {formatTry(summary.data.openingSupplierPayableAmount ?? 0)}
+                    </dd>
+                  </div>
+                  <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                    <dt className="text-xs font-medium text-neutral-500">
+                      Açılış Borcundan Kapatılan
+                    </dt>
+                    <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                      {formatTry(summary.data.openingSupplierPayableSettledAmount ?? 0)}
+                    </dd>
+                  </div>
+                  <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                    <dt className="text-xs font-medium text-neutral-500">
+                      Toplam Açık Tedarikçi Pozisyonu
+                    </dt>
+                    <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-neutral-900">
+                      {formatTry(summary.data.outstandingSupplierPosition ?? 0)}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
 
               {summary.data.monthlyBreakdown.length > 0 && (
                 <div className="mt-4 overflow-x-auto">

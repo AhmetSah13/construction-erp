@@ -32,6 +32,8 @@ const draft: CustomerCollection = {
   collectionNumber: 'COL-1',
   customerReceivableId: 'receivable-1',
   receivableNumber: 'REC-1',
+  customerOpeningEntryId: null,
+  customerOpeningNumber: null,
   customerPartyId: 'customer-1',
   customerDisplayName: 'Boğaziçi İnşaat',
   financialAccountId: 'account-1',
@@ -55,7 +57,7 @@ const posted: CustomerCollection = {
 };
 
 const settlement: ReceivableSettlementSummary = {
-  customerReceivableId: draft.customerReceivableId,
+  customerReceivableId: draft.customerReceivableId!,
   receivableAmount: 100_000,
   postedCollectionAmount: 40_000,
   remainingAmount: 60_000,

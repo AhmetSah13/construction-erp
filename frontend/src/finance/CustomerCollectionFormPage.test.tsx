@@ -114,6 +114,8 @@ const created: CustomerCollection = {
   collectionNumber: 'COL-1',
   customerReceivableId: receivable.id,
   receivableNumber: receivable.receivableNumber,
+  customerOpeningEntryId: null,
+  customerOpeningNumber: null,
   customerPartyId: receivable.customerPartyId,
   customerDisplayName: receivable.customerDisplayName,
   financialAccountId: bank.id,
@@ -234,6 +236,8 @@ describe('CustomerCollectionFormPage', () => {
     await waitFor(() =>
       expect(createCustomerCollection).toHaveBeenCalledWith({
         customerReceivableId: receivable.id,
+        // Exactly one target: the receivable, with the opening target explicitly null.
+        customerOpeningEntryId: null,
         customerPartyId: receivable.customerPartyId,
         financialAccountId: bank.id,
         collectionDate: '2026-07-31',

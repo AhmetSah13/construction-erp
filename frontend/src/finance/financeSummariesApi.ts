@@ -10,6 +10,12 @@ export const FINANCIAL_MOVEMENT_KINDS = [
   'CustomerReceivableReversal',
   'CustomerCollectionSettlement',
   'CustomerCollectionSettlementReversal',
+  'SupplierOpeningPayable',
+  'SupplierOpeningPayableReversal',
+  'CustomerOpeningReceivable',
+  'CustomerOpeningReceivableReversal',
+  'FinancialAccountOpeningBalance',
+  'FinancialAccountOpeningBalanceReversal',
 ] as const;
 
 export type FinancialMovementKind = (typeof FINANCIAL_MOVEMENT_KINDS)[number];
@@ -23,6 +29,12 @@ export const FINANCIAL_MOVEMENT_KIND_LABELS: Record<FinancialMovementKind, strin
   CustomerReceivableReversal: 'Müşteri Alacağı Ters Kaydı',
   CustomerCollectionSettlement: 'Müşteri Tahsilatı',
   CustomerCollectionSettlementReversal: 'Müşteri Tahsilatı Ters Kaydı',
+  SupplierOpeningPayable: 'Tedarikçi Açılış Borcu',
+  SupplierOpeningPayableReversal: 'Tedarikçi Açılış Borcu Ters Kaydı',
+  CustomerOpeningReceivable: 'Müşteri Açılış Alacağı',
+  CustomerOpeningReceivableReversal: 'Müşteri Açılış Alacağı Ters Kaydı',
+  FinancialAccountOpeningBalance: 'Kasa / Banka Açılış Tutarı',
+  FinancialAccountOpeningBalanceReversal: 'Açılış Tutarı Ters Kaydı',
 };
 
 export interface PartyStatementRow {
@@ -37,6 +49,9 @@ export interface PartyStatementRow {
   readonly debit: number;
   readonly credit: number;
   readonly runningBalance: number;
+  /** Readable label the server supplies, e.g. "Opening balance". */
+  readonly movementLabel?: string | null;
+  readonly financialOpeningEntryId?: string | null;
 }
 
 export interface PartyStatement {
@@ -83,6 +98,14 @@ export interface ProjectCostSummary {
   readonly supplierPaymentAmount: number;
   readonly postedExpenseCount: number;
   readonly monthlyBreakdown: readonly ProjectCostMonthlyBreakdown[];
+  /**
+   * Opening supplier debt for this project. Deliberately outside
+   * `netProjectCost`: a debt the company already had is not a new project
+   * expense (ADR-010).
+   */
+  readonly openingSupplierPayableAmount?: number;
+  readonly openingSupplierPayableSettledAmount?: number;
+  readonly outstandingSupplierPosition?: number;
 }
 
 export interface ProjectCostSummaryParams {
@@ -100,7 +123,14 @@ export interface FinancialAccountSummary {
   readonly totalReversedInflow: number;
   readonly totalOutflow: number;
   readonly totalReversedOutflow: number;
+  /** Operational movement only. Deliberately excludes the opening balance. */
   readonly netMovementAmount: number;
+  readonly openingBalanceAmount?: number;
+  /**
+   * Opening balance plus operational movement. Derived from records entered into
+   * this application — not a bank-confirmed or reconciled balance (ADR-010).
+   */
+  readonly derivedSystemBalance?: number;
 }
 
 export interface FinancialAccountMovementRow {
@@ -120,6 +150,7 @@ export interface FinancialAccountMovementRow {
   readonly supplierPaymentId?: string | null;
   readonly customerReceivableId?: string | null;
   readonly customerCollectionId?: string | null;
+  readonly financialOpeningEntryId?: string | null;
   readonly signedAmount: number;
   readonly inflow: number;
   readonly reversedInflow: number;
@@ -195,6 +226,8 @@ export interface ReceivableStatementRow {
   readonly customerReceivableId: string | null;
   readonly customerCollectionId: string | null;
   readonly financialAccountId: string | null;
+  readonly movementLabel?: string | null;
+  readonly financialOpeningEntryId?: string | null;
 }
 
 export interface ReceivableStatement {
@@ -230,6 +263,14 @@ export interface ProjectRevenueSummary {
   readonly collectedAmount: number;
   readonly outstandingAmount: number;
   readonly receivableCount: number;
+  /**
+   * Opening customer receivable for this project. Deliberately outside
+   * `netReceivableAmount`: an amount already owed before onboarding is not a new
+   * revenue record (ADR-010).
+   */
+  readonly openingCustomerReceivableAmount?: number;
+  readonly openingCustomerReceivableCollectedAmount?: number;
+  readonly outstandingCustomerPosition?: number;
 }
 
 export function getReceivableStatement(

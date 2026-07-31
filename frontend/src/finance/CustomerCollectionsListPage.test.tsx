@@ -94,6 +94,8 @@ const draft: CustomerCollection = {
   collectionNumber: 'COL-DRAFT-1',
   customerReceivableId: receivable.id,
   receivableNumber: receivable.receivableNumber,
+  customerOpeningEntryId: null,
+  customerOpeningNumber: null,
   customerPartyId: customer.id,
   customerDisplayName: customer.displayName,
   financialAccountId: bank.id,

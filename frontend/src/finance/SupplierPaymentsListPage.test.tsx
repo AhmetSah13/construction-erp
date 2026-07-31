@@ -81,6 +81,8 @@ const draft: SupplierPayment = {
   paymentNumber: 'PAY-DRAFT-1',
   expenseId: expense.id,
   expenseNumber: expense.expenseNumber,
+  supplierOpeningEntryId: null,
+  supplierOpeningNumber: null,
   supplierPartyId: supplier.id,
   supplierDisplayName: supplier.displayName,
   financialAccountId: account.id,

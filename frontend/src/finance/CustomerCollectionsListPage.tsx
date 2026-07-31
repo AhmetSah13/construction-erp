@@ -15,6 +15,7 @@ import { Input, Select } from '../ui/Field';
 import { Alert, EmptyState, LoadingBlock } from '../ui/Feedback';
 import PageHeader from '../ui/PageHeader';
 import {
+  collectionTargetLabel,
   COLLECTION_STATUS_LABELS,
   COLLECTION_STATUSES,
   listCustomerCollections,
@@ -278,13 +279,37 @@ export default function CustomerCollectionsListPage() {
                       </th>
                       <td className="px-4 py-2.5">{collection.collectionDate}</td>
                       <td className="px-4 py-2.5">{collection.customerDisplayName ?? '—'}</td>
+                      {/* The target is read from the authoritative id, never from the
+                          reference number's prefix. */}
                       <td className="px-4 py-2.5">
-                        <Link
-                          className="text-accent-700 hover:underline"
-                          to={`/customer-receivables/${collection.customerReceivableId}`}
-                        >
-                          {collection.receivableNumber ?? collection.customerReceivableId}
-                        </Link>
+                        {collection.customerOpeningEntryId !== null ? (
+                          <>
+                            <Link
+                              className="text-accent-700 hover:underline"
+                              to={`/opening-entries/${collection.customerOpeningEntryId}`}
+                            >
+                              {collection.customerOpeningNumber ??
+                                collection.customerOpeningEntryId}
+                            </Link>
+                            <div className="text-xs text-neutral-500">
+                              {collectionTargetLabel(collection)}
+                            </div>
+                          </>
+                        ) : collection.customerReceivableId !== null ? (
+                          <>
+                            <Link
+                              className="text-accent-700 hover:underline"
+                              to={`/customer-receivables/${collection.customerReceivableId}`}
+                            >
+                              {collection.receivableNumber ?? collection.customerReceivableId}
+                            </Link>
+                            <div className="text-xs text-neutral-500">
+                              {collectionTargetLabel(collection)}
+                            </div>
+                          </>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="px-4 py-2.5">{collection.financialAccountCode ?? '—'}</td>
                       <td className="px-4 py-2.5 text-right font-mono tabular-nums">

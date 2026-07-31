@@ -54,3 +54,49 @@ export function validateAmountInput(raw: string): true | string {
 
   return parsed.ok ? true : parsed.message;
 }
+
+const SIGNED_AMOUNT_PATTERN = /^-?\d+(\.\d{1,2})?$/;
+
+/**
+ * The signed variant, for a cash or bank opening balance.
+ *
+ * An account may start overdrawn, so a leading minus is accepted — but zero is
+ * not, because an opening of nothing is not a position worth recording (ADR-010).
+ */
+export function parseSignedAmountInput(
+  raw: string,
+):
+  { readonly ok: true; readonly value: number } | { readonly ok: false; readonly message: string } {
+  const trimmed = raw.trim();
+
+  if (trimmed === '') {
+    return { ok: false, message: 'Tutar zorunludur.' };
+  }
+
+  if (!SIGNED_AMOUNT_PATTERN.test(trimmed)) {
+    return {
+      ok: false,
+      message:
+        'En fazla iki ondalık basamaklı bir tutar girin (örnek: 50000, 50000.75 veya -25000).',
+    };
+  }
+
+  const value = Number(trimmed);
+
+  if (!Number.isFinite(value)) {
+    return { ok: false, message: 'Geçerli bir tutar girin.' };
+  }
+
+  if (value === 0) {
+    return { ok: false, message: 'Açılış tutarı sıfır olamaz.' };
+  }
+
+  return { ok: true, value };
+}
+
+/** react-hook-form validator that reuses {@link parseSignedAmountInput}. */
+export function validateSignedAmountInput(raw: string): true | string {
+  const parsed = parseSignedAmountInput(raw);
+
+  return parsed.ok ? true : parsed.message;
+}

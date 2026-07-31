@@ -12,11 +12,19 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
  */
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = FINANCIAL_STATUS_LABELS_TR;
 
+/**
+ * A supplier payment settles exactly one payable source: a posted expense, or a
+ * posted supplier opening payable (ADR-010). Both authoritative identifiers are
+ * exposed and exactly one is populated — the target is never inferred from a
+ * reference-number prefix.
+ */
 export interface SupplierPayment {
   readonly id: string;
   readonly paymentNumber: string;
-  readonly expenseId: string;
+  readonly expenseId: string | null;
   readonly expenseNumber: string | null;
+  readonly supplierOpeningEntryId: string | null;
+  readonly supplierOpeningNumber: string | null;
   readonly supplierPartyId: string;
   readonly supplierDisplayName: string | null;
   readonly financialAccountId: string;
@@ -33,8 +41,10 @@ export interface SupplierPayment {
   readonly reversedAtUtc: string | null;
 }
 
+/** Exactly one of `expenseId` and `supplierOpeningEntryId` must be supplied. */
 export interface SupplierPaymentWriteRequest {
-  readonly expenseId: string;
+  readonly expenseId?: string | null;
+  readonly supplierOpeningEntryId?: string | null;
   readonly supplierPartyId: string;
   readonly financialAccountId: string;
   readonly paymentDate: string;
@@ -46,6 +56,7 @@ export interface SupplierPaymentWriteRequest {
 export interface SupplierPaymentListParams {
   readonly search?: string;
   readonly expenseId?: string;
+  readonly supplierOpeningEntryId?: string;
   readonly supplierPartyId?: string;
   readonly financialAccountId?: string;
   readonly status?: PaymentStatus | '';
@@ -84,4 +95,21 @@ export function postSupplierPayment(id: string): Promise<SupplierPayment> {
 
 export function reverseSupplierPayment(id: string): Promise<SupplierPayment> {
   return apiPost<SupplierPayment>(`/api/payments/${id}/reverse`);
+}
+
+/** Whether this payment settles an opening payable rather than an expense. */
+export function targetsOpeningEntry(payment: SupplierPayment): boolean {
+  return payment.supplierOpeningEntryId !== null;
+}
+
+/** What the payment is settling, for list and detail screens. */
+export const PAYMENT_TARGET_LABELS = {
+  expense: 'Gider ödemesi',
+  opening: 'Açılış borcu ödemesi',
+} as const;
+
+export function paymentTargetLabel(payment: SupplierPayment): string {
+  return targetsOpeningEntry(payment)
+    ? PAYMENT_TARGET_LABELS.opening
+    : PAYMENT_TARGET_LABELS.expense;
 }
