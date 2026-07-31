@@ -6,6 +6,10 @@ export const FINANCIAL_MOVEMENT_KINDS = [
   'SupplierExpenseLiabilityReversal',
   'SupplierPaymentSettlement',
   'SupplierPaymentSettlementReversal',
+  'CustomerReceivable',
+  'CustomerReceivableReversal',
+  'CustomerCollectionSettlement',
+  'CustomerCollectionSettlementReversal',
 ] as const;
 
 export type FinancialMovementKind = (typeof FINANCIAL_MOVEMENT_KINDS)[number];
@@ -15,6 +19,10 @@ export const FINANCIAL_MOVEMENT_KIND_LABELS: Record<FinancialMovementKind, strin
   SupplierExpenseLiabilityReversal: 'Gider ters kayıt',
   SupplierPaymentSettlement: 'Tedarikçi Ödemesi',
   SupplierPaymentSettlementReversal: 'Tedarikçi Ödemesi Ters Kaydı',
+  CustomerReceivable: 'Müşteri Alacağı',
+  CustomerReceivableReversal: 'Müşteri Alacağı Ters Kaydı',
+  CustomerCollectionSettlement: 'Müşteri Tahsilatı',
+  CustomerCollectionSettlementReversal: 'Müşteri Tahsilatı Ters Kaydı',
 };
 
 export interface PartyStatementRow {
@@ -88,6 +96,8 @@ export interface FinancialAccountSummary {
   readonly code: string;
   readonly name: string;
   readonly currency: string;
+  readonly totalInflow: number;
+  readonly totalReversedInflow: number;
   readonly totalOutflow: number;
   readonly totalReversedOutflow: number;
   readonly netMovementAmount: number;
@@ -101,15 +111,18 @@ export interface FinancialAccountMovementRow {
   readonly description: string;
   readonly partyId: string | null;
   readonly partyDisplayName: string | null;
-  readonly expenseId: string;
+  readonly expenseId: string | null;
   readonly expenseNumber: string | null;
   /**
-   * Authoritative supplier-payment id for settlement / settlement-reversal rows.
-   * Not yet returned by `GET /api/financial-accounts/{id}/movements` — when absent,
-   * the UI must not invent a payment destination from the reference number or expenseId.
+   * Authoritative related-record ids. When one is absent the UI renders plain text
+   * rather than inferring a destination from the reference-number prefix.
    */
-  readonly paymentId?: string | null;
+  readonly supplierPaymentId?: string | null;
+  readonly customerReceivableId?: string | null;
+  readonly customerCollectionId?: string | null;
   readonly signedAmount: number;
+  readonly inflow: number;
+  readonly reversedInflow: number;
   readonly outflow: number;
   readonly reversedOutflow: number;
 }
@@ -156,4 +169,78 @@ export function listFinancialAccountMovements(
   return apiGet<FinancialAccountMovementList>(
     `/api/financial-accounts/${accountId}/movements${toQueryString({ ...params })}`,
   );
+}
+
+/* ---------------------------------------------------------------------------
+   Customer receivable statement and project receivable summary.
+
+   These are the receivable-side counterparts of the supplier statement and the
+   project cost summary. They are kept separate on purpose: a Cari that is both a
+   supplier and a customer holds two positions, and merging them would produce a
+   single number that means neither.
+   --------------------------------------------------------------------------- */
+
+export interface ReceivableStatementRow {
+  readonly movementId: string;
+  readonly date: string;
+  readonly movementType: FinancialMovementKind;
+  readonly referenceNumber: string;
+  readonly description: string;
+  readonly projectId: string | null;
+  readonly projectCode: string | null;
+  readonly projectName: string | null;
+  readonly increase: number;
+  readonly decrease: number;
+  readonly runningBalance: number;
+  readonly customerReceivableId: string | null;
+  readonly customerCollectionId: string | null;
+  readonly financialAccountId: string | null;
+}
+
+export interface ReceivableStatement {
+  readonly partyId: string;
+  readonly partyDisplayName: string;
+  readonly currency: string;
+  readonly fromDate: string | null;
+  readonly toDate: string | null;
+  readonly projectId: string | null;
+  readonly openingBalance: number;
+  readonly totalReceivableIncrease: number;
+  readonly totalCollections: number;
+  readonly closingBalance: number;
+  readonly rows: PagedResult<ReceivableStatementRow>;
+}
+
+export interface ReceivableStatementParams {
+  readonly fromDate?: string;
+  readonly toDate?: string;
+  readonly projectId?: string;
+  readonly page?: number;
+  readonly pageSize?: number;
+}
+
+export interface ProjectRevenueSummary {
+  readonly projectId: string;
+  readonly projectCode: string;
+  readonly projectName: string;
+  readonly currency: string;
+  readonly postedReceivableAmount: number;
+  readonly reversedReceivableAmount: number;
+  readonly netReceivableAmount: number;
+  readonly collectedAmount: number;
+  readonly outstandingAmount: number;
+  readonly receivableCount: number;
+}
+
+export function getReceivableStatement(
+  partyId: string,
+  params: ReceivableStatementParams = {},
+): Promise<ReceivableStatement> {
+  return apiGet<ReceivableStatement>(
+    `/api/parties/${partyId}/receivable-statement${toQueryString({ ...params })}`,
+  );
+}
+
+export function getProjectRevenueSummary(projectId: string): Promise<ProjectRevenueSummary> {
+  return apiGet<ProjectRevenueSummary>(`/api/projects/${projectId}/revenue-summary`);
 }

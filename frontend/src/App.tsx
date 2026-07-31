@@ -8,6 +8,12 @@ import AppLayout from './app/AppLayout';
 import DashboardPage from './app/DashboardPage';
 import LoginPage from './auth/LoginPage';
 import { fetchCurrentUser, type AuthenticatedUser } from './auth/authApi';
+import CustomerCollectionDetailPage from './finance/CustomerCollectionDetailPage';
+import CustomerCollectionFormPage from './finance/CustomerCollectionFormPage';
+import CustomerCollectionsListPage from './finance/CustomerCollectionsListPage';
+import CustomerReceivableDetailPage from './finance/CustomerReceivableDetailPage';
+import CustomerReceivableFormPage from './finance/CustomerReceivableFormPage';
+import CustomerReceivablesListPage from './finance/CustomerReceivablesListPage';
 import ExpenseDetailPage from './finance/ExpenseDetailPage';
 import ExpenseFormPage from './finance/ExpenseFormPage';
 import ExpensesListPage from './finance/ExpensesListPage';
@@ -112,6 +118,16 @@ export default function App() {
         <Route path="payments/new" element={<SupplierPaymentFormPage />} />
         <Route path="payments/:id" element={<SupplierPaymentDetailPage />} />
         <Route path="payments/:id/edit" element={<SupplierPaymentFormPage />} />
+
+        <Route path="customer-receivables" element={<CustomerReceivablesListPage />} />
+        <Route path="customer-receivables/new" element={<CustomerReceivableFormPage />} />
+        <Route path="customer-receivables/:id" element={<CustomerReceivableDetailPage />} />
+        <Route path="customer-receivables/:id/edit" element={<CustomerReceivableFormPage />} />
+
+        <Route path="customer-collections" element={<CustomerCollectionsListPage />} />
+        <Route path="customer-collections/new" element={<CustomerCollectionFormPage />} />
+        <Route path="customer-collections/:id" element={<CustomerCollectionDetailPage />} />
+        <Route path="customer-collections/:id/edit" element={<CustomerCollectionFormPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

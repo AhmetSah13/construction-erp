@@ -120,6 +120,7 @@ public sealed class ExpenseTests
 
         var movement = FinancialMovement.ForPostedExpense(expense, Now.AddMinutes(1));
 
+        Assert.Equal(FinancialPositionType.Payable, movement.PositionType);
         Assert.Equal(FinancialMovementKind.SupplierExpenseLiability, movement.Kind);
         Assert.Equal(100_000m, movement.SignedAmount);
         Assert.Equal(expense.Id, movement.ExpenseId);

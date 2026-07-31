@@ -55,4 +55,20 @@ public sealed class FinanceSummaryService(IFinanceSummaryRepository summaries)
                 OperationError.NotFound($"No financial account exists with identifier {accountId}."))
             : OperationResult.Success(list);
     }
+
+    public async Task<OperationResult<ReceivableStatementResponse>> GetReceivableStatementAsync(
+        Guid partyId, ReceivableStatementQuery query, CancellationToken cancellationToken = default)
+    {
+        var result = await summaries.GetReceivableStatementAsync(partyId, query, cancellationToken);
+        return result is null ? OperationResult.Failure<ReceivableStatementResponse>(
+            OperationError.NotFound($"No party exists with identifier {partyId}.")) : OperationResult.Success(result);
+    }
+
+    public async Task<OperationResult<ProjectRevenueSummaryResponse>> GetProjectRevenueSummaryAsync(
+        Guid projectId, CancellationToken cancellationToken = default)
+    {
+        var result = await summaries.GetProjectRevenueSummaryAsync(projectId, cancellationToken);
+        return result is null ? OperationResult.Failure<ProjectRevenueSummaryResponse>(
+            OperationError.NotFound($"No project exists with identifier {projectId}.")) : OperationResult.Success(result);
+    }
 }

@@ -57,6 +57,24 @@ public static class Permissions
             public const string Post = "Finance.Payments.Post";
             public const string Reverse = "Finance.Payments.Reverse";
         }
+
+        public static class Receivables
+        {
+            public const string Read = "Finance.Receivables.Read";
+            public const string Create = "Finance.Receivables.Create";
+            public const string Update = "Finance.Receivables.Update";
+            public const string Post = "Finance.Receivables.Post";
+            public const string Reverse = "Finance.Receivables.Reverse";
+        }
+
+        public static class Collections
+        {
+            public const string Read = "Finance.Collections.Read";
+            public const string Create = "Finance.Collections.Create";
+            public const string Update = "Finance.Collections.Update";
+            public const string Post = "Finance.Collections.Post";
+            public const string Reverse = "Finance.Collections.Reverse";
+        }
     }
 
     /// <summary>Every permission that must have a registered policy.</summary>
@@ -86,5 +104,15 @@ public static class Permissions
         Finance.Payments.Update,
         Finance.Payments.Post,
         Finance.Payments.Reverse,
+        Finance.Receivables.Read,
+        Finance.Receivables.Create,
+        Finance.Receivables.Update,
+        Finance.Receivables.Post,
+        Finance.Receivables.Reverse,
+        Finance.Collections.Read,
+        Finance.Collections.Create,
+        Finance.Collections.Update,
+        Finance.Collections.Post,
+        Finance.Collections.Reverse,
     ];
 }

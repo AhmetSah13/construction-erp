@@ -22,13 +22,30 @@ interface FinancialAccountActivityPanelProps {
   readonly accountId: string;
 }
 
-function formatSignedAmount(row: FinancialAccountMovementRow): string {
-  if (row.signedAmount < 0) {
-    return `Çıkış ${formatTry(Math.abs(row.signedAmount))}`;
+/**
+ * Account cash direction, not party-position SignedAmount.
+ *
+ * Collection settlements store a negative SignedAmount (they reduce the receivable)
+ * but they are an account inflow. The authoritative inflow/outflow fields already
+ * flip that convention; use them so the table matches the summary panel.
+ */
+function formatAccountMovementAmount(row: FinancialAccountMovementRow): string {
+  if (row.inflow > 0) {
+    return `Giriş ${formatTry(row.inflow)}`;
   }
 
-  if (row.signedAmount > 0) {
-    return `Giriş ${formatTry(row.signedAmount)}`;
+  // A reversed payment returns cash to the account.
+  if (row.reversedOutflow > 0) {
+    return `Giriş ${formatTry(row.reversedOutflow)}`;
+  }
+
+  if (row.outflow > 0) {
+    return `Çıkış ${formatTry(row.outflow)}`;
+  }
+
+  // A reversed collection removes cash that had entered the account.
+  if (row.reversedInflow > 0) {
+    return `Çıkış ${formatTry(row.reversedInflow)}`;
   }
 
   return formatTry(0);
@@ -88,8 +105,8 @@ export default function FinancialAccountActivityPanel({
         />
         <CardBody>
           <p className="mb-4 text-sm text-neutral-600">
-            Bu tutar hesabın gerçek banka veya kasa bakiyesi değildir. Sisteme girilen ödeme ve ters
-            kayıt hareketlerinin net toplamını gösterir.
+            Bu tutar hesabın gerçek banka veya kasa bakiyesi değildir. Sisteme girilen tahsilat,
+            ödeme ve ters kayıt hareketlerinin net toplamını gösterir.
           </p>
 
           {summary.isPending && <LoadingBlock label="Hareket özeti yükleniyor…" rows={3} />}
@@ -100,7 +117,19 @@ export default function FinancialAccountActivityPanel({
           )}
 
           {summary.isSuccess && (
-            <dl className="grid gap-3 sm:grid-cols-3">
+            <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                <dt className="text-xs font-medium text-neutral-500">Toplam Giriş</dt>
+                <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                  {formatTry(summary.data.totalInflow)}
+                </dd>
+              </div>
+              <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                <dt className="text-xs font-medium text-neutral-500">Ters Çevrilen Giriş</dt>
+                <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                  {formatTry(summary.data.totalReversedInflow)}
+                </dd>
+              </div>
               <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
                 <dt className="text-xs font-medium text-neutral-500">Toplam Çıkış</dt>
                 <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
@@ -207,7 +236,7 @@ export default function FinancialAccountActivityPanel({
                               </div>
                             )}
                           </td>
-                          <td className="py-2 font-mono tabular-nums">{formatSignedAmount(row)}</td>
+                          <td className="py-2 font-mono tabular-nums">{formatAccountMovementAmount(row)}</td>
                         </tr>
                       ))}
                     </tbody>

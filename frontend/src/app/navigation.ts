@@ -1,7 +1,9 @@
 import {
   Banknote,
   Building2,
+  HandCoins,
   LayoutDashboard,
+  PiggyBank,
   ReceiptText,
   Users,
   Wallet,
@@ -46,6 +48,8 @@ export const NAVIGATION: readonly NavigationGroup[] = [
       { to: '/financial-accounts', label: 'Finansal Hesaplar', icon: Wallet, end: false },
       { to: '/expenses', label: 'Giderler', icon: ReceiptText, end: false },
       { to: '/payments', label: 'Tedarikçi Ödemeleri', icon: Banknote, end: false },
+      { to: '/customer-receivables', label: 'Müşteri Alacakları', icon: HandCoins, end: false },
+      { to: '/customer-collections', label: 'Müşteri Tahsilatları', icon: PiggyBank, end: false },
     ],
   },
 ];
@@ -57,6 +61,8 @@ const PAGE_TITLES: readonly (readonly [string, string])[] = [
   ['/financial-accounts', 'Finansal Hesaplar'],
   ['/expenses', 'Giderler'],
   ['/payments', 'Tedarikçi Ödemeleri'],
+  ['/customer-receivables', 'Müşteri Alacakları'],
+  ['/customer-collections', 'Müşteri Tahsilatları'],
 ];
 
 /**

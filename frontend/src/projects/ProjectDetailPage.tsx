@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import ProjectCostPanel from '../finance/ProjectCostPanel';
+import ProjectReceivablePanel from '../finance/ProjectReceivablePanel';
 import { Badge, StatusBadge } from '../ui/Badge';
 import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
@@ -140,6 +141,8 @@ export default function ProjectDetailPage() {
       </Card>
 
       <ProjectCostPanel projectId={data.id} />
+
+      <ProjectReceivablePanel projectId={data.id} />
 
       <p className="mt-4">
         <Link to="/projects" className="text-sm text-accent-700 hover:underline">

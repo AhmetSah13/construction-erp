@@ -200,7 +200,7 @@ describe('SupplierPaymentsListPage', () => {
     await user.click(screen.getByRole('button', { name: 'Ödemeyi Kesinleştir' }));
     expect(
       await screen.findByText(
-        'Arşivlenmiş finansal hesap ödemede kullanılamaz. Aktif bir hesap seçin.',
+        'Arşivlenmiş finansal hesap bu işlemde kullanılamaz. Aktif bir hesap seçin.',
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();

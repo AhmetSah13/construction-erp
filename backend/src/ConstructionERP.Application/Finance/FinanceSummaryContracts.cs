@@ -82,6 +82,8 @@ public sealed record FinancialAccountSummaryResponse(
     string Code,
     string Name,
     string Currency,
+    decimal TotalInflow,
+    decimal TotalReversedInflow,
     decimal TotalOutflow,
     decimal TotalReversedOutflow,
     decimal NetMovementAmount);
@@ -107,8 +109,32 @@ public sealed record FinancialAccountMovementRow(
     string Description,
     Guid? PartyId,
     string? PartyDisplayName,
-    Guid ExpenseId,
+    Guid? ExpenseId,
     string? ExpenseNumber,
+    Guid? SupplierPaymentId,
+    Guid? CustomerReceivableId,
+    Guid? CustomerCollectionId,
     decimal SignedAmount,
+    decimal Inflow,
+    decimal ReversedInflow,
     decimal Outflow,
     decimal ReversedOutflow);
+
+public sealed record ReceivableStatementQuery(DateOnly? FromDate = null, DateOnly? ToDate = null,
+    Guid? ProjectId = null, int? Page = null, int? PageSize = null);
+
+public sealed record ReceivableStatementResponse(Guid PartyId, string PartyDisplayName,
+    string Currency, DateOnly? FromDate, DateOnly? ToDate, Guid? ProjectId,
+    decimal OpeningBalance, decimal TotalReceivableIncrease, decimal TotalCollections,
+    decimal ClosingBalance, PagedResult<ReceivableStatementRow> Rows);
+
+public sealed record ReceivableStatementRow(Guid MovementId, DateOnly Date,
+    FinancialMovementKind MovementType, string ReferenceNumber, string Description,
+    Guid? ProjectId, string? ProjectCode, string? ProjectName, decimal Increase,
+    decimal Decrease, decimal RunningBalance, Guid? CustomerReceivableId,
+    Guid? CustomerCollectionId, Guid? FinancialAccountId);
+
+public sealed record ProjectRevenueSummaryResponse(Guid ProjectId, string ProjectCode,
+    string ProjectName, string Currency, decimal PostedReceivableAmount,
+    decimal ReversedReceivableAmount, decimal NetReceivableAmount, decimal CollectedAmount,
+    decimal OutstandingAmount, int ReceivableCount);

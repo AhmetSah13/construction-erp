@@ -15,3 +15,8 @@ export const PARTY_ROLE_LABELS: Record<PartyRole, string> = {
 export function hasSupplierStatementRole(roles: readonly PartyRole[]): boolean {
   return roles.includes('Supplier') || roles.includes('Subcontractor');
 }
+
+/** The customer receivable statement is offered only to a Cari that buys from us. */
+export function hasCustomerStatementRole(roles: readonly PartyRole[]): boolean {
+  return roles.includes('Customer');
+}
