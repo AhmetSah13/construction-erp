@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<IFinanceSummaryRepository, FinanceSummaryRepository>();
         services.AddScoped<ICustomerReceivableRepository, CustomerReceivableRepository>();
         services.AddScoped<ICustomerCollectionRepository, CustomerCollectionRepository>();
+        services.AddScoped<IFinancialOpeningEntryRepository, FinancialOpeningEntryRepository>();
 
         return services;
     }

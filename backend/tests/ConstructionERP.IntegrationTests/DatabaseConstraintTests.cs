@@ -201,7 +201,7 @@ public sealed class DatabaseConstraintTests(PostgresDatabaseFixture database) : 
             Guid.CreateVersion7(), ReceivableDetails(customer.Id), "REC-COLLECTION-DUP", Now);
         dbContext.AddRange(customer, account, receivable);
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var details = new CustomerCollectionDetails(receivable.Id, customer.Id, account.Id,
+        var details = new CustomerCollectionDetails(receivable.Id, null, customer.Id, account.Id,
             new DateOnly(2026, 7, 30), "Duplicate", 10m);
         dbContext.CustomerCollections.Add(CustomerCollection.CreateDraft(
             Guid.CreateVersion7(), details, "COL-DUPLICATE", Now));
@@ -234,6 +234,273 @@ public sealed class DatabaseConstraintTests(PostgresDatabaseFixture database) : 
         Assert.True(await reader.IsDBNullAsync(0, TestContext.Current.CancellationToken));
         Assert.Equal("NO", reader.GetString(1));
     }
+
+    [Fact]
+    public async Task OpeningNumber_IsRejectedByPostgreSqlUniqueConstraint()
+    {
+        await using var dbContext = CreateDbContext();
+        var supplier = CreateSupplier();
+        dbContext.Parties.Add(supplier);
+        dbContext.FinancialOpeningEntries.Add(FinancialOpeningEntry.CreateDraft(
+            Guid.CreateVersion7(), SupplierOpeningDetails(supplier.Id), "OPN-DUPLICATE", Now));
+        dbContext.FinancialOpeningEntries.Add(FinancialOpeningEntry.CreateDraft(
+            Guid.CreateVersion7(), SupplierOpeningDetails(supplier.Id), "OPN-DUPLICATE", Now));
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(
+            () => dbContext.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation,
+            Assert.IsType<PostgresException>(exception.InnerException).SqlState);
+    }
+
+    [Fact]
+    public async Task SecondMovementForOneOpeningEntry_IsRejectedByPostgreSql()
+    {
+        await using var dbContext = CreateDbContext();
+        var supplier = CreateSupplier();
+        var entry = FinancialOpeningEntry.CreateDraft(
+            Guid.CreateVersion7(), SupplierOpeningDetails(supplier.Id), "OPN-MOVEMENT-ONCE", Now);
+        entry.Post(Now);
+        dbContext.Parties.Add(supplier);
+        dbContext.FinancialOpeningEntries.Add(entry);
+        dbContext.FinancialMovements.Add(FinancialMovement.ForPostedOpeningEntry(entry, Now));
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // A second effect for the same entry is refused even though the row is otherwise valid.
+        dbContext.FinancialMovements.Add(FinancialMovement.ForPostedOpeningEntry(entry, Now));
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(
+            () => dbContext.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation,
+            Assert.IsType<PostgresException>(exception.InnerException).SqlState);
+    }
+
+    [Fact]
+    public async Task SecondActivePostedAccountOpening_IsRejectedByTheFilteredUniqueIndex()
+    {
+        await using var dbContext = CreateDbContext();
+        var account = FinancialAccount.Create(
+            new FinancialAccountDetails("BANK-OPEN", "Opening bank", FinancialAccountType.Bank), Now);
+        dbContext.FinancialAccounts.Add(account);
+
+        var first = FinancialOpeningEntry.CreateDraft(
+            Guid.CreateVersion7(), AccountOpeningDetails(account.Id, 50_000m), "OPN-ACCOUNT-1", Now);
+        var second = FinancialOpeningEntry.CreateDraft(
+            Guid.CreateVersion7(), AccountOpeningDetails(account.Id, 60_000m), "OPN-ACCOUNT-2", Now);
+        dbContext.FinancialOpeningEntries.AddRange(first, second);
+
+        // Drafts do not compete for the one active opening.
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        first.Post(Now);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+        second.Post(Now);
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(
+            () => dbContext.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation,
+            Assert.IsType<PostgresException>(exception.InnerException).SqlState);
+    }
+
+    [Fact]
+    public async Task AccountOpeningMovement_CannotBeStoredAsAPayableOrReceivablePosition()
+    {
+        await using var dbContext = CreateDbContext();
+        var supplier = CreateSupplier();
+        var account = FinancialAccount.Create(
+            new FinancialAccountDetails("BANK-CLASS", "Classification bank",
+                FinancialAccountType.Bank), Now);
+        var entry = FinancialOpeningEntry.CreateDraft(
+            Guid.CreateVersion7(), AccountOpeningDetails(account.Id, 50_000m), "OPN-CLASS", Now);
+        entry.Post(Now);
+        dbContext.Parties.Add(supplier);
+        dbContext.FinancialAccounts.Add(account);
+        dbContext.FinancialOpeningEntries.Add(entry);
+        var movement = FinancialMovement.ForPostedOpeningEntry(entry, Now);
+        dbContext.FinancialMovements.Add(movement);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Written with ExecuteUpdate so the entity's own guard is bypassed. A party is supplied
+        // in the same statement so that the row satisfies every other guard and the kind-to-
+        // position constraint is the only thing left to refuse the reclassification.
+        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+            dbContext.FinancialMovements
+                .Where(candidate => candidate.Id == movement.Id)
+                .ExecuteUpdateAsync(
+                    setters => setters
+                        .SetProperty(
+                            candidate => candidate.PositionType, FinancialPositionType.Payable)
+                        .SetProperty(candidate => candidate.PartyId, supplier.Id),
+                    TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Contains(
+            "CK_FinancialMovements_PositionType_MatchesKind",
+            exception.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OpeningEntry_CannotBeStoredWithATargetItsTypeForbids()
+    {
+        await using var dbContext = CreateDbContext();
+        var supplier = CreateSupplier();
+        var account = FinancialAccount.Create(
+            new FinancialAccountDetails("BANK-TARGET", "Target bank", FinancialAccountType.Bank), Now);
+        var entry = FinancialOpeningEntry.CreateDraft(
+            Guid.CreateVersion7(), SupplierOpeningDetails(supplier.Id), "OPN-TARGET", Now);
+        dbContext.Parties.Add(supplier);
+        dbContext.FinancialAccounts.Add(account);
+        dbContext.FinancialOpeningEntries.Add(entry);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+            dbContext.FinancialOpeningEntries
+                .Where(candidate => candidate.Id == entry.Id)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(
+                        candidate => candidate.FinancialAccountId, account.Id),
+                    TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Contains(
+            "CK_FinancialOpeningEntries_TargetMatchesType",
+            exception.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AccountOpeningAmount_IsRefusedWhenSetToZero()
+    {
+        await using var dbContext = CreateDbContext();
+        var account = FinancialAccount.Create(
+            new FinancialAccountDetails("BANK-ZERO", "Zero bank", FinancialAccountType.Bank), Now);
+        var entry = FinancialOpeningEntry.CreateDraft(
+            Guid.CreateVersion7(), AccountOpeningDetails(account.Id, 50_000m), "OPN-ZERO", Now);
+        dbContext.FinancialAccounts.Add(account);
+        dbContext.FinancialOpeningEntries.Add(entry);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+            dbContext.FinancialOpeningEntries
+                .Where(candidate => candidate.Id == entry.Id)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(candidate => candidate.Amount, 0m),
+                    TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Contains(
+            "CK_FinancialOpeningEntries_Amount_NonZeroForAccountOpenings",
+            exception.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PostedOpeningEntry_CannotBeHardDeletedWhileItsMovementExists()
+    {
+        await using var dbContext = CreateDbContext();
+        var supplier = CreateSupplier();
+        var entry = FinancialOpeningEntry.CreateDraft(
+            Guid.CreateVersion7(), SupplierOpeningDetails(supplier.Id), "OPN-NO-DELETE", Now);
+        entry.Post(Now);
+        dbContext.Parties.Add(supplier);
+        dbContext.FinancialOpeningEntries.Add(entry);
+        dbContext.FinancialMovements.Add(FinancialMovement.ForPostedOpeningEntry(entry, Now));
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // There is no DELETE endpoint; this proves the database would refuse one anyway.
+        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+            dbContext.Database.ExecuteSqlAsync(
+                $"""DELETE FROM "FinancialOpeningEntries" WHERE "Id" = {entry.Id}""",
+                TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.RestrictViolation, exception.SqlState);
+    }
+
+    [Fact]
+    public async Task SupplierPayment_CannotNameBothAnExpenseAndAnOpeningEntry()
+    {
+        await using var dbContext = CreateDbContext();
+        var supplier = CreateSupplier();
+        var account = FinancialAccount.Create(
+            new FinancialAccountDetails("BANK-TWOTGT", "Two target bank", FinancialAccountType.Bank),
+            Now);
+        var expense = Expense.CreateDraft(
+            Guid.CreateVersion7(),
+            new ExpenseDetails(supplier.Id, null, new DateOnly(2026, 7, 30), "Cost", 100_000m),
+            "EXP-TWOTGT", Now);
+        expense.Post(Now);
+        var entry = FinancialOpeningEntry.CreateDraft(
+            Guid.CreateVersion7(), SupplierOpeningDetails(supplier.Id), "OPN-TWOTGT", Now);
+        entry.Post(Now);
+        var payment = SupplierPayment.CreateDraft(
+            Guid.CreateVersion7(),
+            new SupplierPaymentDetails(expense.Id, null, supplier.Id, account.Id,
+                new DateOnly(2026, 7, 30), "Payment", 10_000m),
+            "PAY-TWOTGT", Now);
+        dbContext.AddRange(supplier, account, expense, entry, payment);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Written with ExecuteUpdate so the entity's own guard is bypassed and the check
+        // constraint is what has to refuse the second target.
+        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+            dbContext.SupplierPayments
+                .Where(candidate => candidate.Id == payment.Id)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(
+                        candidate => candidate.SupplierOpeningEntryId, entry.Id),
+                    TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Contains(
+            "CK_SupplierPayments_ExactlyOneTarget", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CustomerCollection_CannotBeStoredWithoutATarget()
+    {
+        await using var dbContext = CreateDbContext();
+        var customer = CreateCustomer();
+        var account = FinancialAccount.Create(
+            new FinancialAccountDetails("BANK-NOTGT", "No target bank", FinancialAccountType.Bank),
+            Now);
+        var receivable = CustomerReceivable.CreateDraft(
+            Guid.CreateVersion7(), ReceivableDetails(customer.Id), "REC-NOTGT", Now);
+        var collection = CustomerCollection.CreateDraft(
+            Guid.CreateVersion7(),
+            new CustomerCollectionDetails(receivable.Id, null, customer.Id, account.Id,
+                new DateOnly(2026, 7, 30), "Receipt", 10m),
+            "COL-NOTGT", Now);
+        dbContext.AddRange(customer, account, receivable, collection);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+            dbContext.CustomerCollections
+                .Where(candidate => candidate.Id == collection.Id)
+                .ExecuteUpdateAsync(
+                    setters => setters.SetProperty(
+                        candidate => candidate.CustomerReceivableId, (Guid?)null),
+                    TestContext.Current.CancellationToken));
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Contains(
+            "CK_CustomerCollections_ExactlyOneTarget", exception.Message, StringComparison.Ordinal);
+    }
+
+    private static Party CreateSupplier() => Party.Create(
+        "Constraint Supplier", PartyKind.Organization, [PartyRole.Supplier],
+        PartyContactDetails.None, Now);
+
+    private static FinancialOpeningEntryDetails SupplierOpeningDetails(Guid partyId) => new(
+        FinancialOpeningEntryType.SupplierPayable, partyId, null, null, new DateOnly(2026, 1, 1),
+        "Constraint opening", 100_000m);
+
+    private static FinancialOpeningEntryDetails AccountOpeningDetails(
+        Guid accountId, decimal amount) => new(
+        FinancialOpeningEntryType.FinancialAccountBalance, null, accountId, null,
+        new DateOnly(2026, 1, 1), "Constraint account opening", amount);
 
     private static Party CreateCustomer() => Party.Create(
         "Constraint Customer", PartyKind.Organization, [PartyRole.Customer],

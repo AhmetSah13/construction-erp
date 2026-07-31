@@ -7,7 +7,13 @@ public sealed class CustomerCollectionWriteRequestValidator : AbstractValidator<
 {
     public CustomerCollectionWriteRequestValidator()
     {
-        RuleFor(x => x.CustomerReceivableId).NotNull().NotEqual(Guid.Empty);
+        // Exactly one receivable source.
+        RuleFor(x => x.CustomerReceivableId)
+            .Must((request, _) => HasExactlyOneTarget(request))
+            .WithMessage(
+                "Supply exactly one target: either customerReceivableId or customerOpeningEntryId.")
+            .NotEqual(Guid.Empty);
+        RuleFor(x => x.CustomerOpeningEntryId).NotEqual(Guid.Empty);
         RuleFor(x => x.CustomerPartyId).NotNull().NotEqual(Guid.Empty);
         RuleFor(x => x.FinancialAccountId).NotNull().NotEqual(Guid.Empty);
         RuleFor(x => x.CollectionDate).NotNull();
@@ -17,4 +23,7 @@ public sealed class CustomerCollectionWriteRequestValidator : AbstractValidator<
             .WithMessage($"Amount must have at most {Money.AmountScale} decimal places.");
         RuleFor(x => x.Currency).NotEmpty().Must(Currencies.IsSupported);
     }
+
+    private static bool HasExactlyOneTarget(CustomerCollectionWriteRequest request) =>
+        request.CustomerReceivableId is not null ^ request.CustomerOpeningEntryId is not null;
 }

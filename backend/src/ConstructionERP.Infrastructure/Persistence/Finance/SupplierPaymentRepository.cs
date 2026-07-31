@@ -10,10 +10,15 @@ namespace ConstructionERP.Infrastructure.Persistence.Finance;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Concurrency strategy for posting: inside one database transaction the expense row is locked
-/// with PostgreSQL <c>SELECT … FOR UPDATE</c>, remaining liability is recomputed from posted
-/// non-reversal payments, and only then are the payment status change and settlement movement
-/// written. Concurrent posters serialize on the expense lock and the second overpay fails.
+/// Concurrency strategy for posting: inside one database transaction the payment's target row —
+/// the expense, or the supplier opening entry — is locked with PostgreSQL
+/// <c>SELECT … FOR UPDATE</c>, remaining liability is recomputed from posted non-reversal
+/// payments, and only then are the payment status change and settlement movement written.
+/// Concurrent posters serialize on that lock and the second overpay fails.
+/// </para>
+/// <para>
+/// Opening-entry reversal locks the same <c>FinancialOpeningEntries</c> row, so a settlement
+/// cannot post while the opening it settles is being reversed.
 /// </para>
 /// </remarks>
 internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbContext)
@@ -30,6 +35,11 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
         if (criteria.ExpenseId is { } expenseId)
         {
             query = query.Where(payment => payment.ExpenseId == expenseId);
+        }
+
+        if (criteria.SupplierOpeningEntryId is { } openingEntryId)
+        {
+            query = query.Where(payment => payment.SupplierOpeningEntryId == openingEntryId);
         }
 
         if (criteria.SupplierPartyId is { } supplierPartyId)
@@ -149,7 +159,6 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
     public async Task SavePostAsync(
         SupplierPayment payment,
         FinancialMovement movement,
-        Guid expenseIdToLock,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(payment);
@@ -158,13 +167,34 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
         await using var transaction =
             await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
+        if (payment.SupplierOpeningEntryId is { } openingEntryId)
+        {
+            await LockOpeningEntryAndCheckRemainingAsync(payment, openingEntryId, cancellationToken);
+        }
+        else
+        {
+            await LockExpenseAndCheckRemainingAsync(
+                payment, payment.ExpenseId!.Value, cancellationToken);
+        }
+
+        dbContext.FinancialMovements.Add(movement);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private async Task LockExpenseAndCheckRemainingAsync(
+        SupplierPayment payment,
+        Guid expenseId,
+        CancellationToken cancellationToken)
+    {
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
-            $"""SELECT 1 FROM "Expenses" WHERE "Id" = {expenseIdToLock} FOR UPDATE""",
+            $"""SELECT 1 FROM "Expenses" WHERE "Id" = {expenseId} FOR UPDATE""",
             cancellationToken);
 
         var expense = await dbContext.Expenses
             .AsNoTracking()
-            .FirstAsync(item => item.Id == expenseIdToLock, cancellationToken);
+            .FirstAsync(item => item.Id == expenseId, cancellationToken);
 
         if (expense.Status != ExpenseStatus.Posted || expense.ReversalOfExpenseId is not null)
         {
@@ -173,7 +203,7 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
         }
 
         var alreadyPosted = await SumPostedPaymentAmountAsync(
-            expenseIdToLock,
+            expenseId,
             excludingPaymentId: payment.Id,
             cancellationToken);
 
@@ -184,11 +214,59 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
             throw new InvalidOperationException(
                 $"Payment would overpay the expense. Remaining amount is {remaining} {expense.Currency}.");
         }
+    }
 
-        dbContext.FinancialMovements.Add(movement);
+    private async Task LockOpeningEntryAndCheckRemainingAsync(
+        SupplierPayment payment,
+        Guid openingEntryId,
+        CancellationToken cancellationToken)
+    {
+        // The same row the opening-entry reversal locks, so posting a settlement and reversing
+        // the opening it settles can never interleave.
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT 1 FROM "FinancialOpeningEntries" WHERE "Id" = {openingEntryId} FOR UPDATE""",
+            cancellationToken);
 
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        var entry = await dbContext.FinancialOpeningEntries
+            .AsNoTracking()
+            .FirstAsync(item => item.Id == openingEntryId, cancellationToken);
+
+        if (entry.Type != FinancialOpeningEntryType.SupplierPayable || !entry.IsActivePostedOpening)
+        {
+            throw new InvalidOperationException(
+                "Only an active posted supplier opening payable can be paid.");
+        }
+
+        var alreadyPosted = await SumPostedOpeningPaymentAmountAsync(
+            openingEntryId, payment.Id, cancellationToken);
+
+        var remaining = entry.Amount - alreadyPosted;
+
+        if (payment.Amount > remaining)
+        {
+            throw new InvalidOperationException(
+                "Payment would overpay the opening payable. "
+                + $"Remaining amount is {remaining} {entry.Currency}.");
+        }
+    }
+
+    private async Task<decimal> SumPostedOpeningPaymentAmountAsync(
+        Guid openingEntryId,
+        Guid? excludingPaymentId,
+        CancellationToken cancellationToken)
+    {
+        var query = dbContext.SupplierPayments.AsNoTracking()
+            .Where(payment =>
+                payment.SupplierOpeningEntryId == openingEntryId
+                && payment.Status == PaymentStatus.Posted
+                && payment.ReversalOfPaymentId == null);
+
+        if (excludingPaymentId is { } excluded)
+        {
+            query = query.Where(payment => payment.Id != excluded);
+        }
+
+        return await query.SumAsync(payment => payment.Amount, cancellationToken);
     }
 
     public async Task SaveReversalAsync(
@@ -203,6 +281,16 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
 
         await using var transaction =
             await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+        // Reversing a payment restores the opening payable, so it must serialize against both a
+        // concurrent settlement post and a concurrent reversal of the opening itself. Expense
+        // payments keep their established behaviour and lock nothing extra here.
+        if (original.SupplierOpeningEntryId is { } openingEntryId)
+        {
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""SELECT 1 FROM "FinancialOpeningEntries" WHERE "Id" = {openingEntryId} FOR UPDATE""",
+                cancellationToken);
+        }
 
         dbContext.SupplierPayments.Add(reversal);
         dbContext.FinancialMovements.Add(movement);
@@ -242,5 +330,10 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
             payment.CreatedAtUtc,
             payment.UpdatedAtUtc,
             payment.PostedAtUtc,
-            payment.ReversedAtUtc));
+            payment.ReversedAtUtc,
+            payment.SupplierOpeningEntryId,
+            dbContext.FinancialOpeningEntries
+                .Where(entry => entry.Id == payment.SupplierOpeningEntryId)
+                .Select(entry => entry.OpeningNumber)
+                .FirstOrDefault()));
 }

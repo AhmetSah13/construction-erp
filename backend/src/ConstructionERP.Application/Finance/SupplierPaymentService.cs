@@ -6,9 +6,16 @@ namespace ConstructionERP.Application.Finance;
 /// <summary>
 /// Supplier payment use cases: draft write, post with overpayment protection, reverse.
 /// </summary>
+/// <remarks>
+/// A payment settles exactly one payable source — a posted expense, or a posted supplier
+/// opening payable (ADR-010). Both paths share the lifecycle, the overpayment rule and the
+/// settlement movement; they differ only in which record the outstanding amount is measured
+/// against and which row is locked when posting.
+/// </remarks>
 public sealed class SupplierPaymentService(
     ISupplierPaymentRepository payments,
     IExpenseRepository expenses,
+    IFinancialOpeningEntryRepository openingEntries,
     IFinancialAccountRepository accounts,
     TimeProvider timeProvider)
 {
@@ -27,7 +34,8 @@ public sealed class SupplierPaymentService(
                 query.Status,
                 query.FromDate,
                 query.ToDate,
-                Pagination.From(query.Page, query.PageSize)),
+                Pagination.From(query.Page, query.PageSize),
+                query.SupplierOpeningEntryId),
             cancellationToken);
     }
 
@@ -60,22 +68,11 @@ public sealed class SupplierPaymentService(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        var context = await ResolveContextAsync(request, cancellationToken);
+        var error = await ValidateTargetAsync(request, excludingPaymentId: null, cancellationToken);
 
-        if (context.Error is { } error)
+        if (error is not null)
         {
             return OperationResult.Failure<SupplierPaymentResponse>(error);
-        }
-
-        var overpay = await CheckWouldOverpayAsync(
-            context.Expense!.Id,
-            request.Amount!.Value,
-            excludingPaymentId: null,
-            cancellationToken);
-
-        if (overpay is { } overpayError)
-        {
-            return OperationResult.Failure<SupplierPaymentResponse>(overpayError);
         }
 
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
@@ -89,13 +86,7 @@ public sealed class SupplierPaymentService(
                 $"The generated payment number '{paymentNumber}' is already in use."));
         }
 
-        var payment = SupplierPayment.CreateDraft(
-            id,
-            DetailsOf(request),
-            paymentNumber,
-            utcNow);
-
-        payments.Add(payment);
+        payments.Add(SupplierPayment.CreateDraft(id, DetailsOf(request), paymentNumber, utcNow));
         await payments.SaveChangesAsync(cancellationToken);
 
         return OperationResult.Success((await payments.FindResponseAsync(id, cancellationToken))!);
@@ -122,22 +113,11 @@ public sealed class SupplierPaymentService(
                 "Only a draft payment can be modified."));
         }
 
-        var context = await ResolveContextAsync(request, cancellationToken);
+        var error = await ValidateTargetAsync(request, excludingPaymentId: id, cancellationToken);
 
-        if (context.Error is { } error)
+        if (error is not null)
         {
             return OperationResult.Failure<SupplierPaymentResponse>(error);
-        }
-
-        var overpay = await CheckWouldOverpayAsync(
-            context.Expense!.Id,
-            request.Amount!.Value,
-            excludingPaymentId: id,
-            cancellationToken);
-
-        if (overpay is { } overpayError)
-        {
-            return OperationResult.Failure<SupplierPaymentResponse>(overpayError);
         }
 
         payment.Update(DetailsOf(request), timeProvider.GetUtcNow().UtcDateTime);
@@ -164,19 +144,16 @@ public sealed class SupplierPaymentService(
                 "Only a draft payment can be posted."));
         }
 
-        var expense = await expenses.FindAsync(payment.ExpenseId, cancellationToken);
+        var request = ToRequest(payment);
 
-        if (expense is null)
+        // Re-checked here because posting is what creates the financial effect. The same rule
+        // runs again inside SavePostAsync under FOR UPDATE; this catches the common case before
+        // the payment entity is mutated.
+        var error = await ValidateTargetAsync(request, excludingPaymentId: payment.Id, cancellationToken);
+
+        if (error is not null)
         {
-            return OperationResult.Failure<SupplierPaymentResponse>(
-                OperationError.Invalid("expenseId", "The selected expense does not exist."));
-        }
-
-        var readiness = EnsureExpensePayable(expense, payment.SupplierPartyId, payment.Currency);
-
-        if (readiness is { } readinessError)
-        {
-            return OperationResult.Failure<SupplierPaymentResponse>(readinessError);
+            return OperationResult.Failure<SupplierPaymentResponse>(error);
         }
 
         var account = await accounts.FindAsync(payment.FinancialAccountId, cancellationToken);
@@ -188,38 +165,45 @@ public sealed class SupplierPaymentService(
                 "The selected financial account is archived or no longer exists."));
         }
 
-        if (!string.Equals(account.Currency, payment.Currency, StringComparison.Ordinal))
-        {
-            return OperationResult.Failure<SupplierPaymentResponse>(OperationError.Invalid(
-                "financialAccountId",
-                "The financial account currency must match the payment currency."));
-        }
-
-        // Remaining check also runs inside SavePostAsync under FOR UPDATE; this catches the
-        // common case before mutating the payment entity.
-        var overpay = await CheckWouldOverpayAsync(
-            expense.Id,
-            payment.Amount,
-            excludingPaymentId: payment.Id,
-            cancellationToken);
-
-        if (overpay is { } overpayError)
-        {
-            return OperationResult.Failure<SupplierPaymentResponse>(overpayError);
-        }
-
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         payment.Post(utcNow);
-        var movement = FinancialMovement.ForPostedPayment(payment, expense, utcNow);
+
+        FinancialMovement movement;
+
+        if (payment.SupplierOpeningEntryId is { } openingEntryId)
+        {
+            var openingEntry = await openingEntries.FindAsync(openingEntryId, cancellationToken);
+
+            if (openingEntry is null)
+            {
+                return OperationResult.Failure<SupplierPaymentResponse>(OperationError.Invalid(
+                    "supplierOpeningEntryId", "The selected opening entry does not exist."));
+            }
+
+            movement = FinancialMovement.ForPostedPaymentAgainstOpening(
+                payment, openingEntry, utcNow);
+        }
+        else
+        {
+            var expense = await expenses.FindAsync(payment.ExpenseId!.Value, cancellationToken);
+
+            if (expense is null)
+            {
+                return OperationResult.Failure<SupplierPaymentResponse>(
+                    OperationError.Invalid("expenseId", "The selected expense does not exist."));
+            }
+
+            movement = FinancialMovement.ForPostedPayment(payment, expense, utcNow);
+        }
 
         try
         {
-            await payments.SavePostAsync(payment, movement, expense.Id, cancellationToken);
+            await payments.SavePostAsync(payment, movement, cancellationToken);
         }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("overpay", StringComparison.OrdinalIgnoreCase))
+        catch (InvalidOperationException ex)
         {
             return OperationResult.Failure<SupplierPaymentResponse>(OperationError.Conflict(
-                "Payment would overpay the expense.",
+                "Payment cannot be posted.",
                 ex.Message));
         }
 
@@ -258,12 +242,28 @@ public sealed class SupplierPaymentService(
                 "Only a posted payment can be reversed."));
         }
 
-        var expense = await expenses.FindAsync(payment.ExpenseId, cancellationToken);
+        Expense? expense = null;
+        FinancialOpeningEntry? openingEntry = null;
 
-        if (expense is null)
+        if (payment.SupplierOpeningEntryId is { } openingEntryId)
         {
-            return OperationResult.Failure<SupplierPaymentResponse>(
-                OperationError.NotFound($"No expense exists with identifier {payment.ExpenseId}."));
+            openingEntry = await openingEntries.FindAsync(openingEntryId, cancellationToken);
+
+            if (openingEntry is null)
+            {
+                return OperationResult.Failure<SupplierPaymentResponse>(OperationError.NotFound(
+                    $"No opening entry exists with identifier {openingEntryId}."));
+            }
+        }
+        else
+        {
+            expense = await expenses.FindAsync(payment.ExpenseId!.Value, cancellationToken);
+
+            if (expense is null)
+            {
+                return OperationResult.Failure<SupplierPaymentResponse>(OperationError.NotFound(
+                    $"No expense exists with identifier {payment.ExpenseId}."));
+            }
         }
 
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
@@ -280,143 +280,186 @@ public sealed class SupplierPaymentService(
         }
 
         var reversal = SupplierPayment.CreateReversal(reversalId, payment, reversalNumber, utcNow);
-        var movement = FinancialMovement.ForReversedPayment(payment, reversal, expense, utcNow);
+
+        var movement = openingEntry is null
+            ? FinancialMovement.ForReversedPayment(payment, reversal, expense!, utcNow)
+            : FinancialMovement.ForReversedPaymentAgainstOpening(
+                payment, reversal, openingEntry, utcNow);
 
         await payments.SaveReversalAsync(payment, reversal, movement, cancellationToken);
 
         return OperationResult.Success((await payments.FindResponseAsync(id, cancellationToken))!);
     }
 
-    private async Task<(OperationError? Error, Expense? Expense, FinancialAccount? Account)>
-        ResolveContextAsync(SupplierPaymentWriteRequest request, CancellationToken cancellationToken)
+    /// <summary>
+    /// Validates the payable source, the supplier, the account, the currencies and the
+    /// outstanding amount, for whichever of the two targets the request names.
+    /// </summary>
+    private async Task<OperationError?> ValidateTargetAsync(
+        SupplierPaymentWriteRequest request,
+        Guid? excludingPaymentId,
+        CancellationToken cancellationToken)
     {
-        var expense = await expenses.FindAsync(request.ExpenseId!.Value, cancellationToken);
-
-        if (expense is null)
+        if (request.ExpenseId is not null == (request.SupplierOpeningEntryId is not null))
         {
-            return (
-                OperationError.Invalid("expenseId", "The selected expense does not exist."),
-                null,
-                null);
+            return OperationError.Invalid(
+                "expenseId",
+                "Supply exactly one target: either expenseId or supplierOpeningEntryId.");
         }
 
-        var payable = EnsureExpensePayable(expense, request.SupplierPartyId!.Value, request.Currency!);
+        var accountError = await ValidateAccountAsync(request, cancellationToken);
 
-        if (payable is { } payableError)
+        if (accountError is not null)
         {
-            return (payableError, null, null);
+            return accountError;
         }
 
+        return request.SupplierOpeningEntryId is { } openingEntryId
+            ? await ValidateOpeningTargetAsync(
+                request, openingEntryId, excludingPaymentId, cancellationToken)
+            : await ValidateExpenseTargetAsync(
+                request, request.ExpenseId!.Value, excludingPaymentId, cancellationToken);
+    }
+
+    private async Task<OperationError?> ValidateAccountAsync(
+        SupplierPaymentWriteRequest request,
+        CancellationToken cancellationToken)
+    {
         var account = await accounts.FindAsync(request.FinancialAccountId!.Value, cancellationToken);
 
         if (account is null)
         {
-            return (
-                OperationError.Invalid(
-                    "financialAccountId",
-                    "The selected financial account does not exist."),
-                null,
-                null);
+            return OperationError.Invalid(
+                "financialAccountId", "The selected financial account does not exist.");
         }
 
         if (!account.IsAssignable)
         {
-            return (
-                OperationError.Invalid(
-                    "financialAccountId",
-                    "The selected financial account is archived and cannot be used for a payment."),
-                null,
-                null);
+            return OperationError.Invalid(
+                "financialAccountId",
+                "The selected financial account is archived and cannot be used for a payment.");
         }
 
-        if (!string.Equals(account.Currency, request.Currency, StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(expense.Currency, request.Currency, StringComparison.OrdinalIgnoreCase))
-        {
-            return (
-                OperationError.Invalid(
-                    "currency",
-                    "The payment currency must match both the expense and the financial account."),
-                null,
-                null);
-        }
-
-        return (null, expense, account);
+        return string.Equals(account.Currency, request.Currency, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : OperationError.Invalid(
+                "currency", "The payment currency must match the financial account currency.");
     }
 
-    private static OperationError? EnsureExpensePayable(
-        Expense expense,
-        Guid supplierPartyId,
-        string currency)
-    {
-        if (expense.Status != ExpenseStatus.Posted || expense.ReversalOfExpenseId is not null)
-        {
-            return OperationError.Invalid(
-                "expenseId",
-                "Only a posted, non-reversed expense can be paid.");
-        }
-
-        if (expense.SupplierPartyId != supplierPartyId)
-        {
-            return OperationError.Invalid(
-                "supplierPartyId",
-                "The supplier must match the expense supplier.");
-        }
-
-        if (!string.Equals(expense.Currency, currency, StringComparison.OrdinalIgnoreCase))
-        {
-            return OperationError.Invalid(
-                "currency",
-                "The payment currency must match the expense currency.");
-        }
-
-        return null;
-    }
-
-    private async Task<OperationError?> CheckWouldOverpayAsync(
+    private async Task<OperationError?> ValidateExpenseTargetAsync(
+        SupplierPaymentWriteRequest request,
         Guid expenseId,
-        decimal paymentAmount,
         Guid? excludingPaymentId,
         CancellationToken cancellationToken)
     {
-        var summary = await payments.GetSettlementSummaryAsync(expenseId, cancellationToken);
+        var expense = await expenses.FindAsync(expenseId, cancellationToken);
 
-        if (summary is null)
+        if (expense is null)
         {
             return OperationError.Invalid("expenseId", "The selected expense does not exist.");
         }
 
-        var alreadyPosted = await payments.SumPostedPaymentAmountAsync(
-            expenseId,
-            excludingPaymentId,
-            cancellationToken);
-
-        // When excluding a draft being updated, RemainingAmount still counts other drafts? No —
-        // Remaining uses only Posted payments. Drafts are not in PostedPaymentAmount.
-        // For update of a draft, excludingPaymentId does not change the sum of posted payments.
-        // For create/update we compare against RemainingAmount from posted only.
-        // When posting, SavePostAsync excludes this payment from the posted sum (still draft
-        // until saved) so remaining must cover the full payment amount.
-        var remaining = summary.ExpenseAmount - alreadyPosted;
-
-        if (paymentAmount > remaining)
+        if (expense.Status != ExpenseStatus.Posted || expense.ReversalOfExpenseId is not null)
         {
-            return OperationError.Conflict(
-                "Payment would overpay the expense.",
-                $"The remaining amount on this expense is {remaining} {summary.Currency}.");
+            return OperationError.Invalid(
+                "expenseId", "Only a posted, non-reversed expense can be paid.");
         }
 
-        return null;
+        if (expense.SupplierPartyId != request.SupplierPartyId)
+        {
+            return OperationError.Invalid(
+                "supplierPartyId", "The supplier must match the expense supplier.");
+        }
+
+        if (!string.Equals(expense.Currency, request.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            return OperationError.Invalid(
+                "currency", "The payment currency must match the expense currency.");
+        }
+
+        var alreadyPosted = await payments.SumPostedPaymentAmountAsync(
+            expenseId, excludingPaymentId, cancellationToken);
+        var remaining = expense.Amount - alreadyPosted;
+
+        return request.Amount!.Value > remaining
+            ? OperationError.Conflict(
+                "Payment would overpay the expense.",
+                $"The remaining amount on this expense is {remaining} {expense.Currency}.")
+            : null;
+    }
+
+    private async Task<OperationError?> ValidateOpeningTargetAsync(
+        SupplierPaymentWriteRequest request,
+        Guid openingEntryId,
+        Guid? excludingPaymentId,
+        CancellationToken cancellationToken)
+    {
+        var entry = await openingEntries.FindAsync(openingEntryId, cancellationToken);
+
+        if (entry is null)
+        {
+            return OperationError.Invalid(
+                "supplierOpeningEntryId", "The selected opening entry does not exist.");
+        }
+
+        if (entry.Type != FinancialOpeningEntryType.SupplierPayable)
+        {
+            return OperationError.Invalid(
+                "supplierOpeningEntryId",
+                "Only a supplier payable opening entry can be settled by a payment.");
+        }
+
+        if (!entry.IsActivePostedOpening)
+        {
+            return OperationError.Invalid(
+                "supplierOpeningEntryId",
+                "Only a posted, non-reversed opening entry can be paid.");
+        }
+
+        if (entry.PartyId != request.SupplierPartyId)
+        {
+            return OperationError.Invalid(
+                "supplierPartyId", "The supplier must match the opening entry party.");
+        }
+
+        if (!string.Equals(entry.Currency, request.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            return OperationError.Invalid(
+                "currency", "The payment currency must match the opening entry currency.");
+        }
+
+        var alreadyPosted = await openingEntries.SumPostedSettlementAmountAsync(
+            openingEntryId, excludingPaymentId, cancellationToken);
+        var remaining = entry.Amount - alreadyPosted;
+
+        return request.Amount!.Value > remaining
+            ? OperationError.Conflict(
+                "Payment would overpay the opening payable.",
+                $"The remaining amount on this opening entry is {remaining} {entry.Currency}.")
+            : null;
     }
 
     private static SupplierPaymentDetails DetailsOf(SupplierPaymentWriteRequest request) =>
         new(
-            request.ExpenseId!.Value,
+            request.ExpenseId,
+            request.SupplierOpeningEntryId,
             request.SupplierPartyId!.Value,
             request.FinancialAccountId!.Value,
             request.PaymentDate!.Value,
             request.Description,
             request.Amount!.Value,
             request.Currency);
+
+    private static SupplierPaymentWriteRequest ToRequest(SupplierPayment payment) =>
+        new(
+            payment.ExpenseId,
+            payment.SupplierPartyId,
+            payment.FinancialAccountId,
+            payment.PaymentDate,
+            payment.Description,
+            payment.Amount,
+            payment.Currency,
+            payment.SupplierOpeningEntryId);
 
     private static OperationError NotFound(Guid id) =>
         OperationError.NotFound($"No payment exists with identifier {id}.");

@@ -39,7 +39,9 @@ public sealed record PartyStatementRow(
     string? ProjectName,
     decimal Debit,
     decimal Credit,
-    decimal RunningBalance);
+    decimal RunningBalance,
+    string MovementLabel = "",
+    Guid? FinancialOpeningEntryId = null);
 
 /// <summary>Query parameters for a project cost summary.</summary>
 public sealed record ProjectCostSummaryQuery(
@@ -51,6 +53,11 @@ public sealed record ProjectCostSummaryQuery(
 /// Project cost from expense liability movements only. Supplier payments are informational
 /// and do not reduce <see cref="NetProjectCost"/>.
 /// </summary>
+/// <remarks>
+/// An opening supplier payable is a debt the company already had; it is not a new project
+/// expense, so it is deliberately excluded from <see cref="PostedExpenseAmount"/> and
+/// <see cref="NetProjectCost"/> and reported separately (ADR-010).
+/// </remarks>
 public sealed record ProjectCostSummaryResponse(
     Guid ProjectId,
     string ProjectCode,
@@ -63,7 +70,10 @@ public sealed record ProjectCostSummaryResponse(
     decimal NetProjectCost,
     decimal SupplierPaymentAmount,
     int PostedExpenseCount,
-    IReadOnlyList<ProjectCostMonthlyBreakdown> MonthlyBreakdown);
+    IReadOnlyList<ProjectCostMonthlyBreakdown> MonthlyBreakdown,
+    decimal OpeningSupplierPayableAmount = 0m,
+    decimal OutstandingSupplierPosition = 0m,
+    decimal OpeningSupplierPayableSettledAmount = 0m);
 
 public sealed record ProjectCostMonthlyBreakdown(
     int Year,
@@ -74,9 +84,23 @@ public sealed record ProjectCostMonthlyBreakdown(
     decimal SupplierPaymentAmount);
 
 /// <summary>
-/// Cash/bank account movement totals. Not a real-world bank balance: opening balances and
-/// collections are not modelled yet.
+/// Cash/bank account totals derived from the records entered into this application.
 /// </summary>
+/// <remarks>
+/// <para>
+/// <see cref="NetMovementAmount"/> keeps its established meaning: operational inflow and
+/// outflow only, excluding opening balances. <see cref="DerivedSystemBalance"/> adds the
+/// opening position on top:
+/// </para>
+/// <para>
+/// <c>DerivedSystemBalance = OpeningBalanceAmount + TotalInflow − TotalReversedInflow −
+/// TotalOutflow + TotalReversedOutflow</c>
+/// </para>
+/// <para>
+/// It is not a bank-confirmed balance, a reconciled balance or an official bank balance. It is
+/// what this application's own records add up to (ADR-010).
+/// </para>
+/// </remarks>
 public sealed record FinancialAccountSummaryResponse(
     Guid FinancialAccountId,
     string Code,
@@ -86,7 +110,9 @@ public sealed record FinancialAccountSummaryResponse(
     decimal TotalReversedInflow,
     decimal TotalOutflow,
     decimal TotalReversedOutflow,
-    decimal NetMovementAmount);
+    decimal NetMovementAmount,
+    decimal OpeningBalanceAmount = 0m,
+    decimal DerivedSystemBalance = 0m);
 
 public sealed record FinancialAccountMovementListQuery(
     DateOnly? FromDate = null,
@@ -118,7 +144,8 @@ public sealed record FinancialAccountMovementRow(
     decimal Inflow,
     decimal ReversedInflow,
     decimal Outflow,
-    decimal ReversedOutflow);
+    decimal ReversedOutflow,
+    Guid? FinancialOpeningEntryId = null);
 
 public sealed record ReceivableStatementQuery(DateOnly? FromDate = null, DateOnly? ToDate = null,
     Guid? ProjectId = null, int? Page = null, int? PageSize = null);
@@ -132,9 +159,20 @@ public sealed record ReceivableStatementRow(Guid MovementId, DateOnly Date,
     FinancialMovementKind MovementType, string ReferenceNumber, string Description,
     Guid? ProjectId, string? ProjectCode, string? ProjectName, decimal Increase,
     decimal Decrease, decimal RunningBalance, Guid? CustomerReceivableId,
-    Guid? CustomerCollectionId, Guid? FinancialAccountId);
+    Guid? CustomerCollectionId, Guid? FinancialAccountId, string MovementLabel = "",
+    Guid? FinancialOpeningEntryId = null);
 
+/// <summary>
+/// Project receivable position from customer receivable movements only.
+/// </summary>
+/// <remarks>
+/// An opening customer receivable is an amount already owed before onboarding; it is not a new
+/// statutory revenue record, so it is excluded from <see cref="PostedReceivableAmount"/> and
+/// <see cref="NetReceivableAmount"/> and reported separately (ADR-010).
+/// </remarks>
 public sealed record ProjectRevenueSummaryResponse(Guid ProjectId, string ProjectCode,
     string ProjectName, string Currency, decimal PostedReceivableAmount,
     decimal ReversedReceivableAmount, decimal NetReceivableAmount, decimal CollectedAmount,
-    decimal OutstandingAmount, int ReceivableCount);
+    decimal OutstandingAmount, int ReceivableCount,
+    decimal OpeningCustomerReceivableAmount = 0m, decimal OutstandingCustomerPosition = 0m,
+    decimal OpeningCustomerReceivableCollectedAmount = 0m);

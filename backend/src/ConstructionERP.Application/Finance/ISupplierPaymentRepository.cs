@@ -42,10 +42,17 @@ public interface ISupplierPaymentRepository
 
     void Add(SupplierPayment payment);
 
+    /// <summary>
+    /// Commits the posted payment and its single settlement movement in one transaction, having
+    /// first locked the payment's target — the expense row, or the opening-entry row — and
+    /// re-checked outstanding under that lock.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    /// The target is no longer settleable, or the payment would exceed the outstanding amount.
+    /// </exception>
     Task SavePostAsync(
         SupplierPayment payment,
         FinancialMovement movement,
-        Guid expenseIdToLock,
         CancellationToken cancellationToken = default);
 
     Task SaveReversalAsync(
@@ -65,4 +72,5 @@ public sealed record SupplierPaymentSearchCriteria(
     PaymentStatus? Status,
     DateOnly? FromDate,
     DateOnly? ToDate,
-    Pagination Pagination);
+    Pagination Pagination,
+    Guid? SupplierOpeningEntryId = null);

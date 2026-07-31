@@ -2,7 +2,13 @@ using ConstructionERP.Domain.Common;
 
 namespace ConstructionERP.Domain.Finance;
 
-/// <summary>Money received into a financial account against a customer receivable.</summary>
+/// <summary>Money received into a financial account against one customer receivable position.</summary>
+/// <remarks>
+/// A collection settles exactly one receivable source: a posted <see cref="CustomerReceivable"/>,
+/// or a posted <c>CustomerReceivable</c> <see cref="FinancialOpeningEntry"/> for an amount the
+/// customer already owed before onboarding (ADR-010). The target is an authoritative identifier
+/// and is never inferred from a reference-number prefix.
+/// </remarks>
 #pragma warning disable CA1711 // Product language requires the aggregate name CustomerCollection.
 public sealed class CustomerCollection
 {
@@ -20,7 +26,12 @@ public sealed class CustomerCollection
     }
     public Guid Id { get; private set; }
     public string CollectionNumber { get; private set; }
-    public Guid CustomerReceivableId { get; private set; }
+    /// <summary>The receivable being settled, when this collection targets a receivable.</summary>
+    public Guid? CustomerReceivableId { get; private set; }
+    /// <summary>The opening entry being settled, when this collection targets opening debt.</summary>
+    public Guid? CustomerOpeningEntryId { get; private set; }
+    /// <summary>Whether this collection settles an opening receivable rather than a receivable.</summary>
+    public bool TargetsOpeningEntry => CustomerOpeningEntryId is not null;
     public Guid CustomerPartyId { get; private set; }
     public Guid FinancialAccountId { get; private set; }
     public DateOnly CollectionDate { get; private set; }
@@ -46,8 +57,9 @@ public sealed class CustomerCollection
             (original.Description is null ? string.Empty : $": {original.Description}");
         if (text.Length > DescriptionMaxLength) text = text[..DescriptionMaxLength];
         return new CustomerCollection(id, number,
-            new CustomerCollectionDetails(original.CustomerReceivableId, original.CustomerPartyId,
-                original.FinancialAccountId, original.CollectionDate, text, original.Amount, original.Currency),
+            new CustomerCollectionDetails(original.CustomerReceivableId, original.CustomerOpeningEntryId,
+                original.CustomerPartyId, original.FinancialAccountId, original.CollectionDate, text,
+                original.Amount, original.Currency),
             CollectionStatus.Posted, original.Id, utcNow, utcNow);
     }
     public void Update(CustomerCollectionDetails details, DateTime utcNow)
@@ -66,11 +78,21 @@ public sealed class CustomerCollection
     private void Apply(CustomerCollectionDetails details)
     {
         ArgumentNullException.ThrowIfNull(details);
-        if (details.CustomerReceivableId == Guid.Empty) throw new DomainRuleViolationException("Receivable is required.");
+        // Exactly one receivable source, for the same reason a payment has exactly one payable.
+        if (details.CustomerReceivableId is null && details.CustomerOpeningEntryId is null)
+            throw new DomainRuleViolationException(
+                "A collection must target either a receivable or a customer opening entry.");
+        if (details.CustomerReceivableId is not null && details.CustomerOpeningEntryId is not null)
+            throw new DomainRuleViolationException(
+                "A collection cannot target both a receivable and a customer opening entry.");
+        if (details.CustomerReceivableId == Guid.Empty || details.CustomerOpeningEntryId == Guid.Empty)
+            throw new DomainRuleViolationException("The collection target must be a valid identifier.");
         if (details.CustomerPartyId == Guid.Empty) throw new DomainRuleViolationException("Customer is required.");
         if (details.FinancialAccountId == Guid.Empty) throw new DomainRuleViolationException("Financial account is required.");
         var money = new Money(details.Amount, details.Currency ?? Currencies.Try);
-        CustomerReceivableId = details.CustomerReceivableId; CustomerPartyId = details.CustomerPartyId;
+        CustomerReceivableId = details.CustomerReceivableId;
+        CustomerOpeningEntryId = details.CustomerOpeningEntryId;
+        CustomerPartyId = details.CustomerPartyId;
         FinancialAccountId = details.FinancialAccountId; CollectionDate = details.CollectionDate;
         Description = TextField.Optional(details.Description, DescriptionMaxLength, "Description");
         Amount = money.Amount; Currency = money.Currency;
@@ -81,7 +103,12 @@ public sealed class CustomerCollection
     }
 }
 
-public sealed record CustomerCollectionDetails(Guid CustomerReceivableId, Guid CustomerPartyId,
-    Guid FinancialAccountId, DateOnly CollectionDate, string? Description, decimal Amount,
+/// <summary>
+/// The mutable fields of a collection draft. Exactly one of <paramref name="CustomerReceivableId"/>
+/// and <paramref name="CustomerOpeningEntryId"/> must be supplied.
+/// </summary>
+public sealed record CustomerCollectionDetails(Guid? CustomerReceivableId,
+    Guid? CustomerOpeningEntryId, Guid CustomerPartyId, Guid FinancialAccountId,
+    DateOnly CollectionDate, string? Description, decimal Amount,
     string? Currency = Currencies.Try);
 #pragma warning restore CA1711

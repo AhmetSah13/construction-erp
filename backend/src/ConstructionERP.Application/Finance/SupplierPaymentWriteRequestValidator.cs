@@ -7,9 +7,16 @@ public sealed class SupplierPaymentWriteRequestValidator : AbstractValidator<Sup
 {
     public SupplierPaymentWriteRequestValidator()
     {
+        // Exactly one payable source. The message names both options so a client that sent
+        // neither, or both, is told what the endpoint actually accepts.
         RuleFor(request => request.ExpenseId)
-            .NotNull().WithMessage("Expense is required.")
+            .Must((request, _) => HasExactlyOneTarget(request))
+            .WithMessage(
+                "Supply exactly one target: either expenseId or supplierOpeningEntryId.")
             .NotEqual(Guid.Empty).WithMessage("Select a valid expense.");
+
+        RuleFor(request => request.SupplierOpeningEntryId)
+            .NotEqual(Guid.Empty).WithMessage("Select a valid supplier opening entry.");
 
         RuleFor(request => request.SupplierPartyId)
             .NotNull().WithMessage("Supplier is required.")
@@ -37,4 +44,7 @@ public sealed class SupplierPaymentWriteRequestValidator : AbstractValidator<Sup
             .Must(Currencies.IsSupported)
             .WithMessage($"Currency must be {Currencies.Try} in this version.");
     }
+
+    private static bool HasExactlyOneTarget(SupplierPaymentWriteRequest request) =>
+        request.ExpenseId is not null ^ request.SupplierOpeningEntryId is not null;
 }

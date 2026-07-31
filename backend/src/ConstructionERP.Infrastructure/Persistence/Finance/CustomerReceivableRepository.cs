@@ -34,6 +34,8 @@ internal sealed class CustomerReceivableRepository(ConstructionErpDbContext db) 
         await db.Entry(original).ReloadAsync(ct);
         if (original.Status != ReceivableStatus.Posted || original.ReversalOfReceivableId is not null) throw new InvalidOperationException("Only an active posted receivable can be reversed.");
         var active = await db.CustomerCollections.AsNoTracking().AnyAsync(x => x.CustomerReceivableId == original.Id && x.Status == CollectionStatus.Posted && x.ReversalOfCollectionId == null, ct);
+        // Only collections that target this receivable count; a collection settling an opening
+        // entry never references it.
         if (active) throw new InvalidOperationException("This receivable has active posted collections. Reverse those collections first; drafts do not block reversal.");
         original.MarkReversed(reversal.CreatedAtUtc);
         db.CustomerReceivables.Add(reversal); db.FinancialMovements.Add(movement);

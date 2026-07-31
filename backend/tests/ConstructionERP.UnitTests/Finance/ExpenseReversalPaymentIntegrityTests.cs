@@ -191,7 +191,6 @@ public sealed class ExpenseReversalPaymentIntegrityTests
         public Task SavePostAsync(
             SupplierPayment payment,
             FinancialMovement movement,
-            Guid expenseIdToLock,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
