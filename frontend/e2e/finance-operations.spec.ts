@@ -124,6 +124,8 @@ test.describe('finance operations', () => {
       timeout: 15_000,
     });
     const paymentNumber = (await main.getByRole('heading', { level: 2 }).innerText()).trim();
+    const paymentDetailPath = new URL(page.url()).pathname;
+    expect(paymentDetailPath).toMatch(/^\/payments\/[0-9a-f-]+$/i);
     await page.getByRole('button', { name: 'Kesinleştir' }).click();
     await page.getByRole('button', { name: 'Ödemeyi Kesinleştir' }).click();
     await expect(page.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
@@ -153,8 +155,9 @@ test.describe('finance operations', () => {
     );
     await expect(main.getByText('Tedarikçi Ödemesi')).toBeVisible();
     await expect(main.getByText('Çıkış ₺40.000,00')).toBeVisible();
-    await expect(main.getByRole('link', { name: /PAY-/ })).toHaveCount(0);
-    await expect(main.getByText(/PAY-/)).toBeVisible();
+    const paymentReference = main.getByRole('link', { name: paymentNumber });
+    await expect(paymentReference).toBeVisible();
+    await expect(paymentReference).toHaveAttribute('href', paymentDetailPath);
 
     await page
       .getByRole('navigation', { name: 'Ana menü' })

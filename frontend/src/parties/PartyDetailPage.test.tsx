@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/http';
-import { getPartyStatement } from '../finance/financeSummariesApi';
+import { getPartyStatement, getReceivableStatement } from '../finance/financeSummariesApi';
 import { listProjects } from '../projects/projectsApi';
 import { renderWithProviders } from '../test/renderWithProviders';
 import PartyDetailPage from './PartyDetailPage';
@@ -19,6 +19,7 @@ vi.mock('./partiesApi', async (importOriginal) => ({
 vi.mock('../finance/financeSummariesApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../finance/financeSummariesApi')>()),
   getPartyStatement: vi.fn(),
+  getReceivableStatement: vi.fn(),
 }));
 
 vi.mock('../projects/projectsApi', async (importOriginal) => ({
@@ -30,6 +31,7 @@ const getPartyMock = vi.mocked(getParty);
 const archivePartyMock = vi.mocked(archiveParty);
 const restorePartyMock = vi.mocked(restoreParty);
 const getPartyStatementMock = vi.mocked(getPartyStatement);
+const getReceivableStatementMock = vi.mocked(getReceivableStatement);
 const listProjectsMock = vi.mocked(listProjects);
 
 const supplier: Party = {
@@ -54,6 +56,20 @@ const customerOnly: Party = {
   roles: ['Customer'],
 };
 
+const dualRole: Party = {
+  ...supplier,
+  id: '0198f2d0-0000-7000-8000-000000000103',
+  displayName: 'Marmara Ticaret',
+  roles: ['Customer', 'Supplier'],
+};
+
+const otherOnly: Party = {
+  ...supplier,
+  id: '0198f2d0-0000-7000-8000-000000000104',
+  displayName: 'Nötr Cari',
+  roles: ['Other'],
+};
+
 describe('PartyDetailPage', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -68,6 +84,19 @@ describe('PartyDetailPage', () => {
       totalDebit: 0,
       totalCredit: 0,
       closingBalance: 0,
+      rows: { items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 },
+    });
+    getReceivableStatementMock.mockResolvedValue({
+      partyId: customerOnly.id,
+      partyDisplayName: customerOnly.displayName,
+      currency: 'TRY',
+      fromDate: null,
+      toDate: null,
+      projectId: null,
+      openingBalance: 0,
+      totalReceivableIncrease: 100_000,
+      totalCollections: 40_000,
+      closingBalance: 60_000,
       rows: { items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 },
     });
     listProjectsMock.mockResolvedValue({
@@ -99,7 +128,7 @@ describe('PartyDetailPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('explains why customer-only parties have no supplier statement', async () => {
+  it('shows only the customer receivable statement for a customer-only Cari', async () => {
     getPartyMock.mockResolvedValue(customerOnly);
 
     renderWithProviders(<PartyDetailPage />, {
@@ -108,9 +137,67 @@ describe('PartyDetailPage', () => {
     });
 
     await screen.findByRole('heading', { name: 'Boğaziçi Müşteri' });
+    expect(
+      await screen.findByRole('heading', { name: 'Müşteri Alacak Ekstresi' }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Cari Ekstresi' })).not.toBeInTheDocument();
     expect(
-      screen.getByText(/yalnızca tedarikçi veya taşeron rollerine sahip cariler/),
+      screen.getByText('Pozitif bakiye, müşterinin işletmeye olan borcunu gösterir.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Açılış Bakiyesi')).toBeInTheDocument();
+    expect(screen.getByText('Alacak Artışı')).toBeInTheDocument();
+    expect(screen.getByText('Tahsilatlar')).toBeInTheDocument();
+    expect(screen.getByText('Kapanış Bakiyesi')).toBeInTheDocument();
+    expect(screen.getByText('₺60.000,00')).toBeInTheDocument();
+    expect(getPartyStatementMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps the two positions of a dual-role Cari on separate tabs', async () => {
+    const user = userEvent.setup();
+
+    getPartyMock.mockResolvedValue(dualRole);
+
+    renderWithProviders(<PartyDetailPage />, {
+      route: `/parties/${dualRole.id}`,
+      path: '/parties/:id',
+    });
+
+    await screen.findByRole('heading', { name: 'Marmara Ticaret' });
+
+    const supplierTab = screen.getByRole('tab', { name: 'Tedarikçi Ekstresi' });
+    const customerTab = screen.getByRole('tab', { name: 'Müşteri Alacak Ekstresi' });
+
+    // The supplier position is shown first and the receivable one is not merged into it.
+    expect(supplierTab).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('heading', { name: 'Cari Ekstresi' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Müşteri Alacak Ekstresi' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(customerTab);
+
+    expect(customerTab).toHaveAttribute('aria-selected', 'true');
+    expect(
+      await screen.findByRole('heading', { name: 'Müşteri Alacak Ekstresi' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Cari Ekstresi' })).not.toBeInTheDocument();
+  });
+
+  it('explains why a Cari with neither role has no statement', async () => {
+    getPartyMock.mockResolvedValue(otherOnly);
+
+    renderWithProviders(<PartyDetailPage />, {
+      route: `/parties/${otherOnly.id}`,
+      path: '/parties/:id',
+    });
+
+    await screen.findByRole('heading', { name: 'Nötr Cari' });
+    expect(screen.queryByRole('heading', { name: 'Cari Ekstresi' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Müşteri Alacak Ekstresi' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/yalnızca müşteri, tedarikçi veya taşeron rollerine sahip cariler/),
     ).toBeInTheDocument();
   });
 

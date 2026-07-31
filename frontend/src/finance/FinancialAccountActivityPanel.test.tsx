@@ -28,6 +28,8 @@ const summary: FinancialAccountSummary = {
   code: 'BANK-1',
   name: 'Ziraat',
   currency: 'TRY',
+  totalInflow: 25_000,
+  totalReversedInflow: 5_000,
   totalOutflow: 40_000,
   totalReversedOutflow: 10_000,
   netMovementAmount: -30_000,
@@ -59,6 +61,8 @@ const pagedMovements: FinancialAccountMovementList = {
         expenseId: '0198f2d0-0000-7000-8000-000000000403',
         expenseNumber: 'EXP-1',
         signedAmount: -40_000,
+        inflow: 0,
+        reversedInflow: 0,
         outflow: 40_000,
         reversedOutflow: 0,
       },
@@ -73,6 +77,8 @@ const pagedMovements: FinancialAccountMovementList = {
         expenseId: '0198f2d0-0000-7000-8000-000000000403',
         expenseNumber: 'EXP-1',
         signedAmount: 10_000,
+        inflow: 0,
+        reversedInflow: 0,
         outflow: 0,
         reversedOutflow: 10_000,
       },
@@ -95,9 +101,13 @@ describe('FinancialAccountActivityPanel', () => {
 
     renderWithProviders(<FinancialAccountActivityPanel accountId={accountId} />);
 
-    expect(await screen.findByText('Toplam Çıkış')).toBeInTheDocument();
+    expect(await screen.findByText('Toplam Giriş')).toBeInTheDocument();
+    expect(screen.getByText('Ters Çevrilen Giriş')).toBeInTheDocument();
+    expect(screen.getByText('Toplam Çıkış')).toBeInTheDocument();
     expect(screen.getByText('Ters Çevrilen Çıkış')).toBeInTheDocument();
     expect(screen.getByText('Net Hareket Tutarı')).toBeInTheDocument();
+    expect(screen.getByText('₺25.000,00')).toBeInTheDocument();
+    expect(screen.getByText('₺5.000,00')).toBeInTheDocument();
     expect(screen.getByText('₺40.000,00')).toBeInTheDocument();
     expect(screen.getByText('₺10.000,00')).toBeInTheDocument();
     expect(screen.getByText('-₺30.000,00')).toBeInTheDocument();
@@ -123,7 +133,7 @@ describe('FinancialAccountActivityPanel', () => {
     expect(screen.getByRole('columnheader', { name: 'Tutar' })).toBeInTheDocument();
   });
 
-  it('does not link PAY references to an expense page when paymentId is missing', async () => {
+  it('does not link PAY references to an expense page when supplierPaymentId is missing', async () => {
     summaryMock.mockResolvedValue(summary);
     movementsMock.mockResolvedValue(pagedMovements);
 
@@ -139,7 +149,7 @@ describe('FinancialAccountActivityPanel', () => {
     ).toBeNull();
   });
 
-  it('links payment references to the payment detail when paymentId is present', async () => {
+  it('links payment references to the payment detail when supplierPaymentId is present', async () => {
     const paymentId = '0198f2d0-0000-7000-8000-000000000501';
     const reversalPaymentId = '0198f2d0-0000-7000-8000-000000000502';
 
@@ -149,8 +159,8 @@ describe('FinancialAccountActivityPanel', () => {
       rows: {
         ...pagedMovements.rows,
         items: [
-          { ...pagedMovements.rows.items[0]!, paymentId },
-          { ...pagedMovements.rows.items[1]!, paymentId: reversalPaymentId },
+          { ...pagedMovements.rows.items[0]!, supplierPaymentId: paymentId },
+          { ...pagedMovements.rows.items[1]!, supplierPaymentId: reversalPaymentId },
         ],
       },
     });
@@ -192,6 +202,8 @@ describe('FinancialAccountActivityPanel', () => {
             expenseId,
             expenseNumber: 'EXP-9',
             signedAmount: 0,
+            inflow: 0,
+            reversedInflow: 0,
             outflow: 0,
             reversedOutflow: 0,
           },
@@ -209,6 +221,75 @@ describe('FinancialAccountActivityPanel', () => {
       'href',
       `/expenses/${expenseId}`,
     );
+  });
+
+  it('labels customer collection movements and links them by authoritative id', async () => {
+    const customerCollectionId = '0198f2d0-0000-7000-8000-000000000701';
+
+    summaryMock.mockResolvedValue(summary);
+    movementsMock.mockResolvedValue({
+      financialAccountId: accountId,
+      currency: 'TRY',
+      fromDate: null,
+      toDate: null,
+      rows: {
+        items: [
+          {
+            movementId: '0198f2d0-0000-7000-8000-000000000702',
+            date: '2026-07-30',
+            movementType: 'CustomerCollectionSettlement',
+            referenceNumber: 'COL-1',
+            description: 'Ara ödeme tahsilatı',
+            partyId: null,
+            partyDisplayName: null,
+            expenseId: null,
+            expenseNumber: null,
+            customerCollectionId,
+            signedAmount: -40_000,
+            inflow: 40_000,
+            reversedInflow: 0,
+            outflow: 0,
+            reversedOutflow: 0,
+          },
+          {
+            movementId: '0198f2d0-0000-7000-8000-000000000703',
+            date: '2026-07-31',
+            movementType: 'CustomerCollectionSettlementReversal',
+            referenceNumber: 'COL-1-REV',
+            description: 'Tahsilat ters kaydı',
+            partyId: null,
+            partyDisplayName: null,
+            expenseId: null,
+            expenseNumber: null,
+            customerCollectionId: null,
+            signedAmount: 40_000,
+            inflow: 0,
+            reversedInflow: 40_000,
+            outflow: 0,
+            reversedOutflow: 0,
+          },
+        ],
+        page: 1,
+        pageSize: 20,
+        totalCount: 2,
+        totalPages: 1,
+      },
+    });
+
+    renderWithProviders(<FinancialAccountActivityPanel accountId={accountId} />);
+
+    expect(await screen.findByText('Müşteri Tahsilatı')).toBeInTheDocument();
+    expect(screen.getByText('Müşteri Tahsilatı Ters Kaydı')).toBeInTheDocument();
+    // Party SignedAmount is negative on the settlement, but the account cash field is inflow.
+    expect(screen.getByText('Giriş ₺40.000,00')).toBeInTheDocument();
+    expect(screen.getByText('Çıkış ₺40.000,00')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'COL-1' })).toHaveAttribute(
+      'href',
+      `/customer-collections/${customerCollectionId}`,
+    );
+    // No authoritative id on the reversal row, so it stays plain text.
+    expect(screen.getByText('COL-1-REV')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'COL-1-REV' })).not.toBeInTheDocument();
   });
 
   it('passes date filters and page changes to the movements API', async () => {

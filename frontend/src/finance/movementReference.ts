@@ -1,19 +1,43 @@
 import type { FinancialAccountMovementRow } from './financeSummariesApi';
 
+function id(value: string | null | undefined): string | null {
+  return value != null && value !== '' ? value : null;
+}
+
 /**
- * Destination for the movement reference, based on movement type and related IDs.
+ * Destination for the movement reference, based on movement type and the
+ * authoritative related ids the API returned.
  *
- * Payment settlement rows must not link via expenseId. The account-movements API
- * does not currently return paymentId, so those references stay plain text until
- * the backend exposes it.
+ * The reference *number* never decides the destination: a settlement row whose
+ * visible text starts with "EXP-" is still a payment, and a row missing the id
+ * its route needs is rendered as plain text rather than pointed somewhere it
+ * might not belong.
  */
 export function movementReferenceHref(row: FinancialAccountMovementRow): string | null {
   switch (row.movementType) {
     case 'SupplierPaymentSettlement':
-    case 'SupplierPaymentSettlementReversal':
-      return row.paymentId != null && row.paymentId !== '' ? `/payments/${row.paymentId}` : null;
+    case 'SupplierPaymentSettlementReversal': {
+      const paymentId = id(row.supplierPaymentId);
+
+      return paymentId === null ? null : `/payments/${paymentId}`;
+    }
     case 'SupplierExpenseLiability':
-    case 'SupplierExpenseLiabilityReversal':
-      return `/expenses/${row.expenseId}`;
+    case 'SupplierExpenseLiabilityReversal': {
+      const expenseId = id(row.expenseId);
+
+      return expenseId === null ? null : `/expenses/${expenseId}`;
+    }
+    case 'CustomerCollectionSettlement':
+    case 'CustomerCollectionSettlementReversal': {
+      const collectionId = id(row.customerCollectionId);
+
+      return collectionId === null ? null : `/customer-collections/${collectionId}`;
+    }
+    case 'CustomerReceivable':
+    case 'CustomerReceivableReversal': {
+      const receivableId = id(row.customerReceivableId);
+
+      return receivableId === null ? null : `/customer-receivables/${receivableId}`;
+    }
   }
 }
