@@ -31,13 +31,16 @@ criteria.
 
 ---
 
-## Package: Financial Opening Import (CSV/Excel)
+## Package: Financial Opening Import (CSV/Excel) — `Deferred`
 
 Bulk-loading opening balances instead of one-by-one entry, built on the RM-01
 endpoints rather than bypassing them. Broken into independently reviewable tasks;
-later tasks depend on earlier ones in this package.
+later tasks depend on earlier ones in this package. Deferred until the
+onboarding/import boundaries are reconsidered alongside the product and
+opening-stock import tasks in the new Inventory and Material Trade package
+below (see INV-10); do not resume RM-02 without revisiting that boundary first.
 
-### RM-02: Import package design and contracts — `Active`
+### RM-02: Import package design and contracts — `Deferred`
 
 - **Goal:** Define the row model, validation rules, duplicate handling,
   all-or-nothing vs. partial-success behavior, preview result contract and error
@@ -94,6 +97,145 @@ later tasks depend on earlier ones in this package.
 - **Dependencies:** RM-05.
 - **Acceptance criteria:** The result view matches what was actually posted;
   the end-to-end spec exercises a file with at least one valid and one invalid row.
+
+---
+
+## Package: Inventory and Material Trade
+
+The business is a hybrid company: it also purchases and stores construction
+materials, sells them to external customers, and may consume warehouse
+materials in its own projects. Scope and architecture are decided in ADR-011.
+Broken into independently reviewable, roughly commit-sized tasks; later tasks
+depend on earlier ones in this package unless noted.
+
+### INV-00: Scope and architecture decision — `Completed`
+
+- **Goal:** Decide business model, module boundaries, core entities, stock
+  movement principles, and finance integration for inventory and material
+  sales before any code is written.
+- **Scope:** Architecture decision only.
+- **Out of scope:** Any implementation.
+- **Dependencies:** None.
+- **Acceptance criteria:** Met — see ADR-011.
+
+### INV-01: Product, unit and warehouse domain/backend foundation — `Active`
+
+- **Goal:** Define the backend/domain foundation for `Product`,
+  `UnitOfMeasure` and `Warehouse`: unique codes, validation, archive/restore,
+  API contracts, migration and focused tests.
+- **Scope:** Domain entities, EF Core migration, API contracts, unit/
+  integration tests for this foundation only.
+- **Out of scope:** Stock quantities, stock movements, purchasing, sales,
+  project issues, pricing, barcode scanning, frontend screens, CSV/Excel
+  import.
+- **Dependencies:** INV-00 (ADR-011).
+- **Acceptance criteria:** See `docs/ACTIVE_TASK.md` for the full, current
+  acceptance criteria of this task.
+
+### INV-02: Product and warehouse management UI
+
+- **Goal:** Let an administrator create, edit, archive and restore products
+  and warehouses through the UI, consuming INV-01's API.
+- **Scope:** Frontend list/detail/form pages for Product and Warehouse.
+- **Out of scope:** Stock quantities/movements, pricing, barcode scanning.
+- **Dependencies:** INV-01.
+- **Acceptance criteria:** To be defined at scoping time.
+
+### INV-03: Append-only stock movement ledger and stock summaries
+
+- **Goal:** Introduce the `StockMovement` ledger and derived stock-on-hand
+  summaries per product/warehouse, mirroring the ADR-007 append-only pattern.
+- **Scope:** Domain/backend for stock movements and derived summaries.
+- **Out of scope:** Purchasing, sales, project issues, pricing (movement
+  sources are stubbed/test-only in this task).
+- **Dependencies:** INV-01.
+- **Acceptance criteria:** To be defined at scoping time; must include the
+  negative-stock policy decision flagged as a risk in ADR-011.
+
+### INV-04: Opening stock and stock adjustment workflow
+
+- **Goal:** Let a warehouse record an opening stock position and post
+  stock-count adjustments, both as `CountAdjustment`-style movements, never a
+  direct quantity overwrite.
+- **Scope:** Backend + minimal UI for opening stock entry and count
+  adjustment.
+- **Out of scope:** Purchasing, sales, project issues.
+- **Dependencies:** INV-03.
+- **Acceptance criteria:** To be defined at scoping time.
+
+### INV-05: Purchasing and goods receipt
+
+- **Goal:** Record a purchase/goods-receipt document that posts stock-in
+  movements and raises/references a supplier payable (ADR-008).
+- **Scope:** Backend domain/API + UI; Finance integration for the payable.
+- **Out of scope:** Legal invoice generation (external identifiers only).
+- **Dependencies:** INV-03, INV-04.
+- **Acceptance criteria:** To be defined at scoping time.
+
+### INV-06: Project material issue and project return
+
+- **Goal:** Let a project draw material from a warehouse, posting stock-out
+  movements and a project cost; support returning unused material.
+- **Scope:** Backend domain/API + UI; project cost integration.
+- **Out of scope:** External sales.
+- **Dependencies:** INV-03, INV-04.
+- **Acceptance criteria:** To be defined at scoping time; must include the
+  cost-valuation method decision flagged as a risk in ADR-011.
+
+### INV-07: Material sales and finance integration
+
+- **Goal:** Record an external sale (cash or credit) that posts stock-out
+  movements and raises/references a customer receivable (ADR-009), using
+  list price with manual override per line.
+- **Scope:** Backend domain/API + UI; Finance integration for the
+  receivable.
+- **Out of scope:** Legal invoice/dispatch-note generation, campaign
+  pricing engine.
+- **Dependencies:** INV-03, INV-04, INV-05.
+- **Acceptance criteria:** To be defined at scoping time.
+
+### INV-08: Customer and supplier returns
+
+- **Goal:** Support customer returns of sold material and supplier returns
+  of purchased material, each as a symmetric reversal-style document with
+  its Finance-side effect (receivable/payable adjustment).
+- **Scope:** Backend domain/API + UI for both return types.
+- **Out of scope:** Project returns (covered in INV-06).
+- **Dependencies:** INV-05, INV-07.
+- **Acceptance criteria:** To be defined at scoping time.
+
+### INV-09: Warehouse transfers and stock count
+
+- **Goal:** Support moving stock between warehouses and performing a full
+  stock count that reconciles derived stock to counted stock via adjustment
+  movements.
+- **Scope:** Backend domain/API + UI for transfers and counts.
+- **Out of scope:** None beyond this package's general scope.
+- **Dependencies:** INV-03, INV-04.
+- **Acceptance criteria:** To be defined at scoping time.
+
+### INV-10: Product and opening-stock import
+
+- **Goal:** Bulk-import products and opening stock positions via CSV/Excel,
+  reusing the INV-01/INV-04 endpoints rather than bypassing them. Revisit the
+  deferred Financial Opening Import (RM-02) boundary at this point, since both
+  packages solve the same "bulk-load opening state" problem.
+- **Scope:** Design first (contracts), then parsing/validation, then
+  preview/commit endpoints and UI, following the same phased approach as the
+  deferred RM-02–RM-06 package.
+- **Out of scope:** None beyond this package's general scope.
+- **Dependencies:** INV-01, INV-04.
+- **Acceptance criteria:** To be defined at scoping time.
+
+### INV-11: Reporting and operational dashboard
+
+- **Goal:** Provide stock-on-hand, sales and purchase reporting for the
+  Inventory module, feeding into the broader Reporting scope (RM-12).
+- **Scope:** To be scoped once INV-05–INV-09 establish what data is
+  available to report on.
+- **Out of scope:** Official/statutory reporting.
+- **Dependencies:** INV-05, INV-06, INV-07, INV-09.
+- **Acceptance criteria:** To be defined at scoping time.
 
 ---
 
