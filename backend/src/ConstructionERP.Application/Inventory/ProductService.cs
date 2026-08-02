@@ -65,7 +65,14 @@ public sealed class ProductService(
 
         products.Add(product);
 
-        await products.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await products.SaveCreateAsync(product, cancellationToken);
+        }
+        catch (InventoryOperationException exception)
+        {
+            return OperationResult.Failure<ProductResponse>(exception.ToOperationError());
+        }
 
         var response = await products.FindResponseAsync(product.Id, cancellationToken);
 
@@ -89,8 +96,9 @@ public sealed class ProductService(
         if (product.IsArchived)
         {
             return OperationResult.Failure<ProductResponse>(OperationError.Conflict(
-                "Product is archived.",
-                "An archived product cannot be modified."));
+                "Ürün arşivlenmiş.",
+                "Arşivlenmiş ürün değiştirilemez.",
+                InventoryErrorCodes.ArchivedProduct));
         }
 
         var baseUnitError = await ValidateBaseUnitAsync(request.BaseUnitOfMeasureId!.Value, cancellationToken);
@@ -105,9 +113,17 @@ public sealed class ProductService(
             return OperationResult.Failure<ProductResponse>(DuplicateCode(request.Code!));
         }
 
+        var previousBaseUnitOfMeasureId = product.BaseUnitOfMeasureId;
         product.Update(DetailsOf(request), timeProvider.GetUtcNow().UtcDateTime);
 
-        await products.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await products.SaveUpdateAsync(product, previousBaseUnitOfMeasureId, cancellationToken);
+        }
+        catch (InventoryOperationException exception)
+        {
+            return OperationResult.Failure<ProductResponse>(exception.ToOperationError());
+        }
 
         var response = await products.FindResponseAsync(id, cancellationToken);
 
@@ -128,13 +144,21 @@ public sealed class ProductService(
         if (product.IsArchived)
         {
             return OperationResult.Failure<ProductResponse>(OperationError.Conflict(
-                "Already archived.",
-                "This product is already archived."));
+                "Ürün zaten arşivlenmiş.",
+                "Bu ürün zaten arşivlenmiş.",
+                InventoryErrorCodes.InvalidLifecycle));
         }
 
         product.Archive(timeProvider.GetUtcNow().UtcDateTime);
 
-        await products.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await products.SaveArchiveAsync(product, cancellationToken);
+        }
+        catch (InventoryOperationException exception)
+        {
+            return OperationResult.Failure<ProductResponse>(exception.ToOperationError());
+        }
 
         var response = await products.FindResponseAsync(id, cancellationToken);
 
@@ -155,8 +179,9 @@ public sealed class ProductService(
         if (!product.IsArchived)
         {
             return OperationResult.Failure<ProductResponse>(OperationError.Conflict(
-                "Not archived.",
-                "This product is not archived."));
+                "Ürün arşivlenmemiş.",
+                "Bu ürün arşivlenmemiş.",
+                InventoryErrorCodes.InvalidLifecycle));
         }
 
         product.Restore(timeProvider.GetUtcNow().UtcDateTime);
@@ -181,14 +206,15 @@ public sealed class ProductService(
         {
             return OperationError.Invalid(
                 "baseUnitOfMeasureId",
-                "The selected base unit of measure does not exist.");
+                "Seçilen temel ölçü birimi bulunamadı.");
         }
 
         if (unitOfMeasure.IsArchived)
         {
             return OperationError.Invalid(
                 "baseUnitOfMeasureId",
-                "The selected base unit of measure is archived and cannot be assigned to a product.");
+                "Arşivlenmiş ölçü birimi ürüne atanamaz.",
+                InventoryErrorCodes.ArchivedUnit);
         }
 
         return null;
@@ -198,10 +224,11 @@ public sealed class ProductService(
         new(request.Code, request.Name, request.BaseUnitOfMeasureId!.Value, request.Barcode);
 
     private static OperationError NotFound(Guid id) =>
-        OperationError.NotFound($"No product exists with identifier {id}.");
+        OperationError.NotFound($"{id} kimlikli ürün bulunamadı.");
 
     private static OperationError DuplicateCode(string code) =>
         OperationError.Conflict(
-            "Duplicate product code.",
-            $"Another product already uses the code '{code.Trim()}'.");
+            "Ürün kodu kullanılıyor.",
+            $"'{code.Trim()}' kodu başka bir ürün tarafından kullanılıyor.",
+            InventoryErrorCodes.DuplicateCode);
 }

@@ -25,21 +25,23 @@ public sealed record OperationError(
     OperationErrorKind Kind,
     string Title,
     string Detail,
-    IReadOnlyDictionary<string, string[]>? ValidationErrors = null)
+    IReadOnlyDictionary<string, string[]>? ValidationErrors = null,
+    string? Code = null)
 {
     public static OperationError NotFound(string detail) =>
         new(OperationErrorKind.NotFound, "Record not found.", detail);
 
-    public static OperationError Conflict(string title, string detail) =>
-        new(OperationErrorKind.Conflict, title, detail);
+    public static OperationError Conflict(string title, string detail, string? code = null) =>
+        new(OperationErrorKind.Conflict, title, detail, Code: code);
 
     /// <summary>A rule violation attributable to one request field.</summary>
-    public static OperationError Invalid(string field, string message) =>
+    public static OperationError Invalid(string field, string message, string? code = null) =>
         new(
             OperationErrorKind.Validation,
             "One or more validation errors occurred.",
             message,
-            new Dictionary<string, string[]>(StringComparer.Ordinal) { [field] = [message] });
+            new Dictionary<string, string[]>(StringComparer.Ordinal) { [field] = [message] },
+            code);
 }
 
 /// <summary>

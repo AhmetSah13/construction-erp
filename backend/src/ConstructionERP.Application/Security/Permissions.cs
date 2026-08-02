@@ -115,6 +115,11 @@ public static class Permissions
             public const string Archive = "Inventory.Warehouses.Archive";
             public const string Restore = "Inventory.Warehouses.Restore";
         }
+
+        public static class Stock
+        {
+            public const string Read = "Inventory.Stock.Read";
+        }
     }
 
     /// <summary>Every permission that must have a registered policy.</summary>
@@ -174,5 +179,6 @@ public static class Permissions
         Inventory.Warehouses.Update,
         Inventory.Warehouses.Archive,
         Inventory.Warehouses.Restore,
+        Inventory.Stock.Read,
     ];
 }

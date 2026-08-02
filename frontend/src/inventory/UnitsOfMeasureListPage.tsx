@@ -153,6 +153,9 @@ export default function UnitsOfMeasureListPage() {
                       Birim Adı
                     </th>
                     <th scope="col" className="px-4 py-2.5">
+                      Hassasiyet
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
                       Durum
                     </th>
                     <th scope="col" className="px-4 py-2.5 text-right">
@@ -179,6 +182,7 @@ export default function UnitsOfMeasureListPage() {
                         </Link>
                       </th>
                       <td className="px-4 py-2.5">{unit.name}</td>
+                      <td className="px-4 py-2.5">{unit.quantityScale}</td>
                       <td className="px-4 py-2.5">
                         {unit.isArchived ? (
                           <Badge tone="neutral">Arşivlendi</Badge>

@@ -1,4 +1,5 @@
 using ConstructionERP.Infrastructure.Persistence;
+using ConstructionERP.Domain.Inventory;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Respawn;
@@ -106,6 +107,25 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
         await connection.OpenAsync();
 
         await _respawner!.ResetAsync(connection);
+
+        // Respawn clears business tables, including HasData rows. Restore the authoritative
+        // default warehouse so every isolated test sees the same post-migration baseline.
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO "Warehouses"
+                ("Id", "Code", "NormalizedCode", "Name", "IsArchived", "CreatedAtUtc", "UpdatedAtUtc")
+            VALUES
+                (@id, @code, @normalizedCode, @name, false, @timestamp, @timestamp)
+            ON CONFLICT ("Id") DO NOTHING;
+            """;
+        command.Parameters.AddWithValue("id", Warehouse.DefaultId);
+        command.Parameters.AddWithValue("code", Warehouse.DefaultCode);
+        command.Parameters.AddWithValue("normalizedCode", Warehouse.NormalizeCode(Warehouse.DefaultCode));
+        command.Parameters.AddWithValue("name", Warehouse.DefaultName);
+        command.Parameters.AddWithValue(
+            "timestamp",
+            new DateTime(2026, 8, 2, 0, 0, 0, DateTimeKind.Utc));
+        await command.ExecuteNonQueryAsync();
     }
 
     public async ValueTask DisposeAsync()

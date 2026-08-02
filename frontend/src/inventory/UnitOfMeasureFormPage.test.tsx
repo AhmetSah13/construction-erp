@@ -27,6 +27,7 @@ const created: UnitOfMeasure = {
   id: '0198f2d0-0000-7000-8000-000000000201',
   code: 'KG',
   name: 'Kilogram',
+  quantityScale: 3,
   isArchived: false,
   createdAtUtc: '2026-08-02T09:00:00Z',
   updatedAtUtc: '2026-08-02T09:00:00Z',
@@ -62,7 +63,11 @@ describe('UnitOfMeasureFormPage', () => {
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
     await waitFor(() => {
-      expect(createUnitOfMeasureMock).toHaveBeenCalledWith({ code: 'KG', name: 'Kilogram' });
+      expect(createUnitOfMeasureMock).toHaveBeenCalledWith({
+        code: 'KG',
+        name: 'Kilogram',
+        quantityScale: 6,
+      });
     });
 
     expect(await screen.findByTestId('navigated')).toBeInTheDocument();
@@ -81,6 +86,7 @@ describe('UnitOfMeasureFormPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Birimi Düzenle' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Birim Kodu/)).toHaveValue('KG');
+    expect(screen.getByLabelText(/Miktar Hassasiyeti/)).toHaveValue(3);
 
     await user.clear(screen.getByLabelText(/Birim Adı/));
     await user.type(screen.getByLabelText(/Birim Adı/), 'Kilogram (güncel)');

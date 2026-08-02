@@ -35,6 +35,8 @@ public interface IWarehouseRepository
 
     void Add(Warehouse warehouse);
 
+    Task SaveArchiveAsync(Warehouse warehouse, CancellationToken cancellationToken = default);
+
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 

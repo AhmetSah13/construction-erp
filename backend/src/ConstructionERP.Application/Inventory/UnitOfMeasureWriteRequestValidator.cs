@@ -15,11 +15,15 @@ public sealed class UnitOfMeasureWriteRequestValidator : AbstractValidator<UnitO
     public UnitOfMeasureWriteRequestValidator()
     {
         RuleFor(request => request.Code)
-            .NotEmpty().WithMessage("Code is required.")
+            .NotEmpty().WithMessage("Birim kodu zorunludur.")
             .MaximumLength(UnitOfMeasure.CodeMaxLength);
 
         RuleFor(request => request.Name)
-            .NotEmpty().WithMessage("Name is required.")
+            .NotEmpty().WithMessage("Birim adı zorunludur.")
             .MaximumLength(UnitOfMeasure.NameMaxLength);
+
+        RuleFor(request => request.QuantityScale)
+            .InclusiveBetween(UnitOfMeasure.MinQuantityScale, UnitOfMeasure.MaxQuantityScale)
+            .WithMessage("Miktar hassasiyeti 0 ile 6 arasında olmalıdır.");
     }
 }

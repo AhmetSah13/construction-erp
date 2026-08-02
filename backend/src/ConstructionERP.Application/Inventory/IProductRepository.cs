@@ -36,6 +36,15 @@ public interface IProductRepository
 
     void Add(Product product);
 
+    Task SaveCreateAsync(Product product, CancellationToken cancellationToken = default);
+
+    Task SaveUpdateAsync(
+        Product product,
+        Guid previousBaseUnitOfMeasureId,
+        CancellationToken cancellationToken = default);
+
+    Task SaveArchiveAsync(Product product, CancellationToken cancellationToken = default);
+
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 

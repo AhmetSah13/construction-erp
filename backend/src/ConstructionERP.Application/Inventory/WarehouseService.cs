@@ -77,8 +77,9 @@ public sealed class WarehouseService(IWarehouseRepository warehouses, TimeProvid
         if (warehouse.IsArchived)
         {
             return OperationResult.Failure<WarehouseResponse>(OperationError.Conflict(
-                "Warehouse is archived.",
-                "An archived warehouse cannot be modified."));
+                "Depo arşivlenmiş.",
+                "Arşivlenmiş depo değiştirilemez.",
+                InventoryErrorCodes.ArchivedWarehouse));
         }
 
         if (await warehouses.CodeExistsAsync(request.Code!, id, cancellationToken))
@@ -107,13 +108,21 @@ public sealed class WarehouseService(IWarehouseRepository warehouses, TimeProvid
         if (warehouse.IsArchived)
         {
             return OperationResult.Failure<WarehouseResponse>(OperationError.Conflict(
-                "Already archived.",
-                "This warehouse is already archived."));
+                "Depo zaten arşivlenmiş.",
+                "Bu depo zaten arşivlenmiş.",
+                InventoryErrorCodes.InvalidLifecycle));
         }
 
         warehouse.Archive(timeProvider.GetUtcNow().UtcDateTime);
 
-        await warehouses.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await warehouses.SaveArchiveAsync(warehouse, cancellationToken);
+        }
+        catch (InventoryOperationException exception)
+        {
+            return OperationResult.Failure<WarehouseResponse>(exception.ToOperationError());
+        }
 
         return OperationResult.Success(ToResponse(warehouse));
     }
@@ -132,8 +141,9 @@ public sealed class WarehouseService(IWarehouseRepository warehouses, TimeProvid
         if (!warehouse.IsArchived)
         {
             return OperationResult.Failure<WarehouseResponse>(OperationError.Conflict(
-                "Not archived.",
-                "This warehouse is not archived."));
+                "Depo arşivlenmemiş.",
+                "Bu depo arşivlenmemiş.",
+                InventoryErrorCodes.InvalidLifecycle));
         }
 
         warehouse.Restore(timeProvider.GetUtcNow().UtcDateTime);
@@ -156,10 +166,11 @@ public sealed class WarehouseService(IWarehouseRepository warehouses, TimeProvid
             warehouse.UpdatedAtUtc);
 
     private static OperationError NotFound(Guid id) =>
-        OperationError.NotFound($"No warehouse exists with identifier {id}.");
+        OperationError.NotFound($"{id} kimlikli depo bulunamadı.");
 
     private static OperationError DuplicateCode(string code) =>
         OperationError.Conflict(
-            "Duplicate warehouse code.",
-            $"Another warehouse already uses the code '{code.Trim()}'.");
+            "Depo kodu kullanılıyor.",
+            $"'{code.Trim()}' kodu başka bir depo tarafından kullanılıyor.",
+            InventoryErrorCodes.DuplicateCode);
 }

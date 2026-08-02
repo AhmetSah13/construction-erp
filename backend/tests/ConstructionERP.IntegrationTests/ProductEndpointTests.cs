@@ -98,7 +98,8 @@ public sealed class ProductEndpointTests(PostgresDatabaseFixture database) : IAs
 
         var problem = await response.ReadProblemAsync();
 
-        Assert.Equal("Duplicate product code.", problem.Title);
+        Assert.Equal("Ürün kodu kullanılıyor.", problem.Title);
+        Assert.Equal(InventoryErrorCodes.DuplicateCode, problem.Code);
     }
 
     [Fact]
@@ -133,10 +134,11 @@ public sealed class ProductEndpointTests(PostgresDatabaseFixture database) : IAs
             ValidRequest(unitOfMeasure.Id));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Contains(
-            "archived",
-            (await response.ReadProblemAsync()).Errors!["baseUnitOfMeasureId"].Single(),
-            StringComparison.OrdinalIgnoreCase);
+        var problem = await response.ReadProblemAsync();
+        Assert.Equal(
+            "Arşivlenmiş ölçü birimi ürüne atanamaz.",
+            problem.Errors!["baseUnitOfMeasureId"].Single());
+        Assert.Equal(InventoryErrorCodes.ArchivedUnit, problem.Code);
     }
 
     [Fact]

@@ -2,7 +2,142 @@
 
 ## Status
 
-Proposed
+Accepted
+
+## INV-03 integrity amendment (proposed)
+
+This section was approved at the INV-03 decision gate. It supersedes the unresolved
+negative-stock and movement-shape alternatives later in this ADR.
+
+### 1. Quantity precision and unit rules
+
+- All persisted stock quantities use .NET `decimal` and PostgreSQL
+  `numeric(18,6)`. The absolute maximum is `999999999999.999999`; zero movements
+  are invalid.
+- The application never rounds a submitted stock quantity. It rejects a value that
+  exceeds the allowed precision or scale before persistence; database precision,
+  non-zero and range constraints are the final barrier where PostgreSQL can enforce
+  them.
+- `UnitOfMeasure` gains a required `QuantityScale` from 0 through 6. Scale 0 is an
+  indivisible unit and accepts only whole quantities; scales 1 through 6 allow that
+  many fractional digits. Existing unit rows are backfilled to 6 because no stock
+  movement exists yet, then an operator can correct the scale before first use.
+- A product's base unit is immutable after that product's first movement. A unit's
+  `QuantityScale` is immutable after any movement exists for any product that uses
+  the unit as its base unit. Changing either would reinterpret history and is refused
+  rather than converted.
+- This rule requires a narrow INV-03 scope adjustment: the existing UnitOfMeasure
+  API contract and management form must expose `QuantityScale`. It does not add a
+  stock-ledger screen or another inventory workflow.
+
+### 2. Immutable movement representation and idempotency
+
+- `StockMovement` is the authoritative append-only quantity fact. It stores product,
+  warehouse, signed quantity, movement kind, typed source-document kind, source
+  document ID, source line ID, source leg, server-assigned effective timestamp and
+  creation timestamp.
+- The domain posting API accepts an absolute magnitude plus a typed direction and
+  derives signed quantity internally. Positive means stock-in; negative means
+  stock-out. Callers cannot supply a sign that contradicts direction.
+- A movement has no mutable Draft/Posted/Reversed status. The source document owns
+  lifecycle; a movement exists only after its source posts successfully.
+- Corrections append an equal and opposite movement with
+  `ReversalOfStockMovementId`. A filtered unique index permits exactly one direct
+  reversal per movement. Product, warehouse and absolute quantity must match the
+  original; the original row is never updated. A reversal movement cannot itself be
+  reversed. Any later correction needs a new source document and ordinary movement.
+- A unique source key over source-document kind, source document ID, source line ID
+  and source leg makes posting retry-safe and supports two distinct transfer legs.
+  Source identity is never inferred from a reference-number prefix or display text.
+- `DocumentDate` may be historical, but stock effect is ordered only by the
+  server-assigned `PostedAtUtc`. Posting never inserts an effect into an earlier stock
+  position or recomputes prior positions.
+
+### 3. Negative-stock policy
+
+- Pilot and production v1 use one global policy: **block negative stock**. Warn/allow
+  modes and per-product/per-warehouse configuration are post-v1 decisions.
+- Every stock-out, including a reversal of an earlier stock-in, re-reads derived
+  availability inside the posting transaction after all required locks are held. It
+  is rejected when the result would be below zero.
+- A rejected post writes no source lifecycle change, stock movement or partial leg.
+  Stock-in and reversal of stock-out remain allowed when their other invariants hold.
+
+### 4. Concurrency and lock ordering
+
+- Posting first takes PostgreSQL `FOR SHARE` locks on all affected active Product rows
+  ordered by product ID, then their UnitOfMeasure rows ordered by unit ID, then all
+  affected active Warehouse rows ordered by warehouse ID. Archive/base-unit/scale
+  updates take `FOR UPDATE` on the same master row, so they cannot race a post.
+- It then takes transaction-scoped PostgreSQL advisory locks for each distinct
+  `(ProductId, WarehouseId)` pair, ordered by ProductId then WarehouseId. The advisory
+  key is derived only from the two authoritative UUIDs; a hash collision may reduce
+  concurrency but cannot corrupt quantity.
+- Availability is summed again only after the pair locks are held. Every posting,
+  reversal, transfer and later stock-count path must use this same master-then-pair
+  order. Multi-line requests acquire all locks before writing any row.
+- Real PostgreSQL tests must cover the last-stock race, stock-out versus reversal and
+  two multi-key requests presented in opposite input order. Deadlock retry is not a
+  substitute for deterministic ordering.
+
+### 5. Base-unit changes after movements
+
+- Product code, name and barcode may still be corrected, subject to ordinary rules.
+- `BaseUnitOfMeasureId` may change only while no StockMovement exists for the product.
+  Product update locks/revalidates the product inside its transaction before deciding.
+- Converting historical quantities is not part of INV-03. A later conversion feature
+  requires its own ADR and explicit migration; it may not rewrite posted movements.
+
+### 6. Archive and restore with stock
+
+- A Product or Warehouse with any non-zero derived on-hand quantity cannot be
+  archived. Zero-stock masters with movement history may be archived, and all history
+  and summaries continue to resolve them.
+- A UnitOfMeasure cannot be archived while any active Product references it.
+- The last active Warehouse cannot be archived, even when it has zero stock.
+- Once stock documents exist, an open Draft document also blocks archive. INV-03
+  establishes the rule and stock check; later document packages add their own open-
+  document checks through the same application boundary.
+- Posting any new movement, including a correction, requires active Product,
+  Warehouse and base unit. To correct archived history, the operator restores the
+  master first. Restore never changes historical movements.
+- Archived masters remain available to historical queries but are excluded from all
+  selectors used to create new stock documents.
+- Archive takes `FOR UPDATE` on the master, re-checks derived stock under the same
+  transaction and then updates lifecycle. Posting takes the compatible ordering
+  defined above, so archive and posting cannot interleave incorrectly.
+
+### 7. Default Ana Depo identity
+
+- `Warehouse.DefaultId` (`00000000-0000-0000-0000-000000000001`) is the
+  authoritative identity; `ANA-DEPO` is its stable initial business code and
+  `Ana Depo` is display text. Code/name are never used to infer a movement target.
+- The existing migration seed remains unchanged. Primary-key and normalized-code
+  uniqueness ensure one row. Future import/onboarding code resolves the default by
+  the fixed ID or requires an explicit warehouse selection.
+- The PostgreSQL fixture must restore the seeded row after Respawn clears business
+  data; currently Respawn deletes it. A migration/seed integration test must prove
+  identity and idempotency without editing the applied inventory-foundation migration.
+- The default row follows ordinary archive rules: it may be archived only at zero
+  stock, and another active warehouse must exist before doing so.
+
+### 8. Turkish Inventory error contract
+
+- Inventory business failures use stable machine-readable codes in Problem Details
+  and Turkish user messages. Internal SQL/exception text is never returned.
+- Required codes/messages are:
+  - `inventory.insufficient_stock`: `Yetersiz stok. Kullanılabilir miktar: {quantity} {unit}.`
+  - `inventory.archived_product`: `Arşivlenmiş ürün için stok hareketi oluşturulamaz.`
+  - `inventory.archived_warehouse`: `Arşivlenmiş depo için stok hareketi oluşturulamaz.`
+  - `inventory.archived_unit`: `Arşivlenmiş ölçü birimi için stok hareketi oluşturulamaz.`
+  - `inventory.invalid_quantity`: `Miktar sıfırdan büyük olmalıdır.`
+  - `inventory.invalid_quantity_precision`: `Miktar, ölçü biriminin izin verdiği ondalık basamak sayısını aşıyor.`
+  - `inventory.duplicate_source`: `Bu kaynak için stok hareketi zaten oluşturulmuş.`
+  - `inventory.invalid_lifecycle`: `Stok işlemi mevcut durumda gerçekleştirilemez.`
+  - `inventory.concurrent_conflict`: `Stok, eşzamanlı bir işlem nedeniyle değişti. Lütfen tekrar deneyin.`
+- Existing Inventory master-data English business errors are brought under the same
+  Turkish/code convention as part of INV-03; frontend copy may display the server
+  message but does not infer behavior from it.
 
 ## Context
 

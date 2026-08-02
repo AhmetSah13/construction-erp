@@ -20,12 +20,17 @@ import {
 interface UnitOfMeasureFormValues {
   code: string;
   name: string;
+  quantityScale: number;
 }
 
-const EMPTY_FORM: UnitOfMeasureFormValues = { code: '', name: '' };
+const EMPTY_FORM: UnitOfMeasureFormValues = { code: '', name: '', quantityScale: 6 };
 
 function toRequest(values: UnitOfMeasureFormValues): UnitOfMeasureWriteRequest {
-  return { code: values.code.trim(), name: values.name.trim() };
+  return {
+    code: values.code.trim(),
+    name: values.name.trim(),
+    quantityScale: values.quantityScale,
+  };
 }
 
 export default function UnitOfMeasureFormPage() {
@@ -53,7 +58,11 @@ export default function UnitOfMeasureFormPage() {
       return;
     }
 
-    reset({ code: existing.data.code, name: existing.data.name });
+    reset({
+      code: existing.data.code,
+      name: existing.data.name,
+      quantityScale: existing.data.quantityScale,
+    });
   }, [existing.data, reset]);
 
   const save = useMutation({
@@ -141,6 +150,24 @@ export default function UnitOfMeasureFormPage() {
                 maxLength: { value: 100, message: 'Birim adı en fazla 100 karakter olabilir.' },
               })}
               error={errors.name?.message}
+            />
+
+            <Input
+              type="number"
+              min={0}
+              max={6}
+              step={1}
+              label="Miktar Hassasiyeti *"
+              hint="Bu birimle girilebilecek en fazla ondalık basamak sayısı (0–6)."
+              {...register('quantityScale', {
+                valueAsNumber: true,
+                required: 'Miktar hassasiyeti zorunludur.',
+                min: { value: 0, message: 'Miktar hassasiyeti en az 0 olabilir.' },
+                max: { value: 6, message: 'Miktar hassasiyeti en fazla 6 olabilir.' },
+                validate: (value) =>
+                  Number.isInteger(value) || 'Miktar hassasiyeti tam sayı olmalıdır.',
+              })}
+              error={errors.quantityScale?.message}
             />
           </CardBody>
 

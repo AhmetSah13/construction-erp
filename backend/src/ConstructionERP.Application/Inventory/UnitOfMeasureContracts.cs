@@ -5,6 +5,7 @@ public sealed record UnitOfMeasureResponse(
     Guid Id,
     string Code,
     string Name,
+    int QuantityScale,
     bool IsArchived,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc);
@@ -17,7 +18,7 @@ public sealed record UnitOfMeasureResponse(
 /// One type for both, because <c>PUT</c> replaces the record in full and the two bodies must
 /// satisfy the same rules.
 /// </remarks>
-public sealed record UnitOfMeasureWriteRequest(string? Code, string? Name);
+public sealed record UnitOfMeasureWriteRequest(string? Code, string? Name, int QuantityScale = 6);
 
 /// <summary>The query string of <c>GET /api/inventory/units-of-measure</c>.</summary>
 public sealed record UnitOfMeasureListQuery(

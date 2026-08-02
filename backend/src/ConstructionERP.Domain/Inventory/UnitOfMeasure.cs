@@ -13,6 +13,8 @@ public sealed class UnitOfMeasure
 {
     public const int CodeMaxLength = 20;
     public const int NameMaxLength = 100;
+    public const int MinQuantityScale = 0;
+    public const int MaxQuantityScale = 6;
 
     /// <summary>Materialisation constructor for Entity Framework Core only.</summary>
     private UnitOfMeasure()
@@ -47,6 +49,9 @@ public sealed class UnitOfMeasure
     public string NormalizedCode { get; private set; }
 
     public string Name { get; private set; }
+
+    /// <summary>The maximum fractional digits accepted for stock quantities in this unit.</summary>
+    public int QuantityScale { get; private set; }
 
     public bool IsArchived { get; private set; }
 
@@ -101,6 +106,14 @@ public sealed class UnitOfMeasure
         Code = TextField.Required(details.Code, CodeMaxLength, "Code");
         NormalizedCode = NormalizeCode(Code);
         Name = TextField.Required(details.Name, NameMaxLength, "Name");
+
+        if (details.QuantityScale is < MinQuantityScale or > MaxQuantityScale)
+        {
+            throw new DomainRuleViolationException(
+                $"Quantity scale must be between {MinQuantityScale} and {MaxQuantityScale}.");
+        }
+
+        QuantityScale = details.QuantityScale;
     }
 
     private void EnsureNotArchived()
@@ -116,4 +129,4 @@ public sealed class UnitOfMeasure
 /// The full set of values that define a unit of measure, used by both creation and update so
 /// that the two paths cannot drift apart.
 /// </summary>
-public sealed record UnitOfMeasureDetails(string? Code, string? Name);
+public sealed record UnitOfMeasureDetails(string? Code, string? Name, int QuantityScale = 6);

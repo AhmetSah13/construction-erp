@@ -37,6 +37,15 @@ public interface IUnitOfMeasureRepository
 
     void Add(UnitOfMeasure unitOfMeasure);
 
+    Task SaveUpdateAsync(
+        UnitOfMeasure unitOfMeasure,
+        int previousQuantityScale,
+        CancellationToken cancellationToken = default);
+
+    Task SaveArchiveAsync(
+        UnitOfMeasure unitOfMeasure,
+        CancellationToken cancellationToken = default);
+
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 

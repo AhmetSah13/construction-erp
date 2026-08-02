@@ -15,16 +15,16 @@ public sealed class ProductWriteRequestValidator : AbstractValidator<ProductWrit
     public ProductWriteRequestValidator()
     {
         RuleFor(request => request.Code)
-            .NotEmpty().WithMessage("Code is required.")
+            .NotEmpty().WithMessage("Ürün kodu zorunludur.")
             .MaximumLength(Product.CodeMaxLength);
 
         RuleFor(request => request.Name)
-            .NotEmpty().WithMessage("Name is required.")
+            .NotEmpty().WithMessage("Ürün adı zorunludur.")
             .MaximumLength(Product.NameMaxLength);
 
         RuleFor(request => request.BaseUnitOfMeasureId)
-            .NotEmpty().WithMessage("A base unit of measure is required.")
-            .NotEqual(Guid.Empty).WithMessage("A base unit of measure is required.");
+            .NotEmpty().WithMessage("Temel ölçü birimi zorunludur.")
+            .NotEqual(Guid.Empty).WithMessage("Temel ölçü birimi zorunludur.");
 
         RuleFor(request => request.Barcode).MaximumLength(Product.BarcodeMaxLength);
     }

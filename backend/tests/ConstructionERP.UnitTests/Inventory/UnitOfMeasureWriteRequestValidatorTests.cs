@@ -36,4 +36,15 @@ public sealed class UnitOfMeasureWriteRequestValidatorTests
 
         Assert.False(result.IsValid);
     }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(7)]
+    public void RejectsQuantityScaleOutsideTheApprovedRange(int quantityScale)
+    {
+        var result = _validator.Validate(new UnitOfMeasureWriteRequest("KG", "Kilogram", quantityScale));
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.PropertyName == nameof(UnitOfMeasureWriteRequest.QuantityScale));
+    }
 }

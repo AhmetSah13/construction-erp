@@ -1,128 +1,97 @@
 # Project Status
 
-_Current-state snapshot, not a log. Update in place when state changes; do not append
-dated history here — Git and the ADRs in `docs/decisions/` are the historical record._
+_Current-state snapshot, not a work log. Git and ADRs are the historical record;
+the remaining package sequence is authoritative in `docs/ROADMAP.md`._
 
-## Completed Product Modules
+## Completed and usable foundations
 
-- Identity: cookie authentication, antiforgery, Administrator role, sign-in/out,
-  current-user (ADR-005).
-- Projects and Parties: domain, API and UI (ADR-006).
-- Finance — operational ledger: append-only `FinancialMovement`, no mutable balance
-  columns (ADR-007).
-- Finance — supplier payments and settlement (ADR-008).
-- Finance — customer receivables and collections (ADR-009).
-- Finance — financial opening entries and settlement (Financial Onboarding): lets a
-  company entering the system record supplier, customer and account opening
-  positions as explicit ledger entries; settled through the existing payment and
-  collection workflows (ADR-010). Backend and frontend both complete and merged.
-- Finance — derived summaries (party, project and account balances derived from
-  movements, not stored).
-- Shared UI design system, with Projects, Parties, Financial Accounts, Expenses,
-  Supplier Payments and Customer Finance all built or redesigned on it.
+- **Identity:** Secure cookie authentication, antiforgery, Administrator role,
+  sign-in/out and current-user endpoints/UI (ADR-005). There is no user, role or
+  permission administration UI yet.
+- **Projects and Parties:** Domain, PostgreSQL persistence, API, Turkish UI,
+  archive/restore and tests (ADR-006).
+- **Core Finance:** Append-only `FinancialMovement`; expenses and supplier payments;
+  customer receivables and collections; financial accounts; party, project and
+  account summaries; Draft/Posted/Reversed lifecycle (ADR-007 through ADR-009).
+- **Financial Onboarding:** Supplier, customer and account opening positions,
+  settlement through existing payment/collection flows, UI and tests (ADR-010).
+- **Finance integrity hardening:** Supplier and customer posting/reversal paths use
+  PostgreSQL transactions, row locking and revalidation. Filtered unique indexes
+  prevent duplicate expense, payment, receivable and collection reversal
+  counter-records. Real PostgreSQL concurrency and constraint tests cover these rules.
+- **Shared UI:** The current Projects, Parties and Finance flows use the common design
+  system and have component/E2E coverage.
+- **Inventory master data:** Product, UnitOfMeasure and Warehouse domain, API,
+  migration, default `Ana Depo` seed, Turkish management UI, archive/restore and
+  tests are complete (INV-01/INV-02).
+- **Inventory integrity and ledger:** ADR-011 is accepted. Signed stock movements
+  are append-only, source/reversal identities are database-constrained, on-hand is
+  derived by product/warehouse and `PostedAtUtc`, and globally blocked negative
+  stock is serialized with deterministic PostgreSQL locks. Base units and quantity
+  scales lock after first use; archive guards preserve stock and history; the fixed
+  `Ana Depo` seed is repaired idempotently in PostgreSQL test fixtures (INV-03).
+- **Local operation:** Root `compose.yaml` supports PostgreSQL-only host development
+  and full-stack local Docker with health checks and persistent database volume.
 
-- Inventory — Product, UnitOfMeasure and Warehouse domain/backend foundation
-  (INV-01): entities, validation, archive/restore, unique codes, API contracts,
-  the initial migration and its default "Ana Depo" warehouse seed (ADR-011).
-- Inventory — Product, UnitOfMeasure and Warehouse management UI (INV-02):
-  Turkish list/detail/form screens for all three, under a new "Envanter"
-  sidebar group; search, archived filtering, pagination, archive/restore with
-  confirmation, and a product base-unit selector sourced from active units of
-  measure. Backend and frontend both complete and merged.
-- Infrastructure — Local Full-Stack Docker (INF-01): `docker compose up --build`
-  containerises PostgreSQL, the API and the frontend for local development, in
-  addition to the pre-existing `docker compose up postgres` database-only mode.
-  See "Local Development" below.
+## Current product stage
 
-Not yet started: CashAndBank as a module boundary distinct from Finance,
-ChecksAndNotes, Documents, a dedicated Audit module, Reporting, Settings, and
-every inventory/material-sales capability beyond the INV-01/INV-02 foundation
-(stock quantities, stock movements, purchasing, sales, project issues,
-pricing, imports).
+The repository is in the Inventory execution stream on `feature/inventory-core`.
+Projects, Parties and the core Finance/onboarding loop are genuinely usable end to
+end. Inventory master data and its authoritative read-only stock ledger are usable;
+operator stock documents have not yet been implemented.
 
-## Newly Confirmed Product Requirement
+The next task is **INV-04 / PKG-02: Stock onboarding and warehouse controls**.
+`docs/ACTIVE_TASK.md` is the exact next-task contract.
 
-The business is now understood to be a hybrid company: it also purchases and
-stores construction materials, sells them to external customers, and may
-consume warehouse materials in its own projects. Scope and architecture are
-recorded in ADR-011.
+## Release targets
 
-## Current Product Stage
+- **Customer-usable pilot:** PKG-01 through PKG-07. Includes stock controls,
+  purchasing, project issues, sales/returns, product/opening-stock import, users/
+  permissions, audit, reports, Turkish/E2E hardening and customer UAT in a supervised
+  environment.
+- **Safe production v1:** PKG-08 through PKG-10 additionally complete treasury,
+  checks/notes, documents/settings/reporting and production deployment operations.
+- **Post-v1:** Advanced inventory and commercial/ERP expansions remain separately
+  approved work; they do not block v1.
 
-MVP build-out. The core party/project/finance operational loop — expenses,
-payments, receivables, collections, summaries, and opening balances — is
-implemented, tested and merged. The Inventory module has its
-Product/UnitOfMeasure/Warehouse backend foundation and management UI
-(INV-01, INV-02); the next step is the append-only stock movement ledger
-(INV-03). See `docs/ACTIVE_TASK.md`. Financial Opening Import (bulk
-CSV/Excel import of opening balances) remains planned but is deferred until
-it can be reconsidered alongside product and opening-stock import (see
-`docs/ROADMAP.md`).
+## Confirmed gaps and risks
 
-## Local Development
+- Inventory has no opening/adjustment document, purchase, sale, project issue,
+  return, transfer, stock count, valuation or import. The internal ledger has no
+  public general-purpose write endpoint by design; later source documents must post
+  through its transactional repository.
+- Open stock-affecting document archive checks become actionable in INV-04, when
+  the first Draft/Posted/Reversed stock documents are introduced.
+- Financial-opening CSV/Excel import is deferred. PKG-06 must explicitly decide
+  whether it shares the product/opening-stock import platform, moves to production
+  v1 or remains post-v1.
+- The current identity foundation has no user provisioning/deactivation surface,
+  business permission UI or final segregation-of-duties matrix.
+- There is no dedicated append-only audit trail for all sensitive financial and
+  stock operations.
+- Account transfers, checks/promissory notes, documents and typed application
+  settings are not implemented. Current dashboard/reporting is limited to existing
+  Finance summaries.
+- CI runs backend and frontend unit/component suites, but not a Playwright smoke
+  suite. Some README/testing documentation still describes bootstrap-era state.
+- Root Docker is local Development infrastructure only. Production still lacks an
+  explicit migration job, HTTPS/reverse-proxy deployment, secret rotation, persistent
+  Data Protection keys, backup/restore drills, structured correlation/error tracking,
+  staging promotion and rollback proof.
 
-Two supported local startup modes, both from the repository-root `compose.yaml`
-(INF-01; see `infrastructure/README.md` for the full command reference). Every
-command runs from the repository root — no `-f` flag, no directory change:
+## Verification model
 
-- **Database-only** (pre-existing): `docker compose up postgres -d` starts
-  PostgreSQL only. The API (`dotnet run`) and frontend (`npm run dev`) still run
-  on the host, unchanged from before INF-01.
-- **Full-stack** (new): `docker compose up --build` additionally containerises
-  the API and the frontend. The frontend
-  container's Nginx serves the built SPA and proxies `/api`, `/openapi`, `/health`
-  and `/scalar` to the API container, so the browser stays same-origin exactly as
-  it does with the Vite dev-server proxy — no CORS configuration exists anywhere in
-  the repository. The containerised API runs in the Development ASP.NET Core
-  environment, which is what applies pending migrations and seeds the
-  Administrator role at startup; this is the same Development-only behaviour host
-  development already relies on, not a new migration mechanism.
+- Backend: xUnit unit tests plus Testcontainers/Respawn integration tests against
+  real PostgreSQL; never EF InMemory.
+- Frontend: lint, TypeScript/Vite build and Vitest component tests.
+- End to end: Playwright for completed business journeys; the pilot package adds a
+  stable CI smoke subset.
+- Package boundaries require complete affected suites, migration review when
+  applicable and `git diff --check`; test counts are intentionally not copied here.
 
-## Test Levels
+## Planning authority
 
-Per `docs/testing/test-strategy.md`: backend unit (xUnit), backend integration
-(xUnit + Testcontainers against real PostgreSQL), frontend component (Vitest),
-end-to-end (Playwright). All four layers have coverage for the finance modules
-listed above; see that document for the full per-layer breakdown rather than a
-count duplicated here, since counts go stale immediately.
-
-## Known Limitations and Risks
-
-- `docs/testing/test-strategy.md`'s "Current state" and "Target scenario" sections
-  still describe the bootstrap-era harness and understate what is now covered.
-  Refreshing it is tracked in `docs/ROADMAP.md`.
-- CSV/Excel import of opening balances is not yet built; opening positions must be
-  entered one at a time today.
-- Batch settlement (one payment or collection covering several opening positions)
-  is explicitly not supported (ADR-010 follow-up) and is not currently planned.
-- Audit history is a CLAUDE.md and MVP-scope requirement; no dedicated Audit module
-  exists yet — whether/where security-sensitive actions are currently recorded
-  should be confirmed before assuming coverage.
-- CashAndBank, ChecksAndNotes, Documents, Reporting and Settings have no dedicated
-  module code yet, so those MVP-scope items are unimplemented.
-- Beyond the INV-01/INV-02 foundation and management UI, Inventory has no
-  code yet: no stock quantities or movements, no purchasing, no sales, no
-  project issues, no pricing. Negative-stock policy and project-issue
-  cost-valuation method are explicit unresolved decisions flagged in ADR-011
-  that must be settled before purchase/sale/issue posting is implemented
-  (INV-05/06/07).
-
-## Currently Active Work
-
-INV-01 (backend foundation) and INV-02 (management UI) for
-Product/UnitOfMeasure/Warehouse are complete; the next task is the
-append-only stock movement ledger and stock summaries (INV-03). See
-`docs/ACTIVE_TASK.md`.
-
-Financial Opening Entries import (CSV/Excel bulk import) remains planned but is
-deferred: its contract design (previously active) is paused until the import
-boundary can be reconsidered alongside product and opening-stock import in the
-Inventory package.
-
-## Next Three Planned Tasks
-
-1. INV-03: Append-only stock movement ledger and stock summaries (active task).
-2. INV-04: Opening stock and stock adjustment workflow.
-3. INV-05: Purchasing and goods receipt.
-
-Full breakdown and dependencies: `docs/ROADMAP.md`.
+- `docs/ROADMAP.md`: single master sequence, release boundaries, gates and branches.
+- `docs/ACTIVE_TASK.md`: exactly one next task.
+- `docs/AI_WORKFLOW.md`: how an approved package can be executed autonomously within
+  its boundaries.

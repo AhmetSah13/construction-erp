@@ -676,6 +676,86 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.ToTable("Products", (string)null);
                 });
 
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("DocumentDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("PostedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReversalOfStockMovementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("SignedQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<Guid>("SourceDocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceLeg")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("SourceLineId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid>("UnitOfMeasureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReversalOfStockMovementId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockMovements_ReversalOfStockMovementId")
+                        .HasFilter("\"ReversalOfStockMovementId\" IS NOT NULL");
+
+                    b.HasIndex("UnitOfMeasureId")
+                        .HasDatabaseName("IX_StockMovements_UnitOfMeasureId");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("ProductId", "WarehouseId", "PostedAtUtc")
+                        .HasDatabaseName("IX_StockMovements_Product_Warehouse_PostedAtUtc");
+
+                    b.HasIndex("SourceType", "SourceDocumentId", "SourceLineId", "SourceLeg")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockMovements_Source");
+
+                    b.ToTable("StockMovements", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StockMovements_NonZeroQuantity", "\"SignedQuantity\" <> 0 AND abs(\"SignedQuantity\") <= 999999999999.999999");
+
+                            t.HasCheckConstraint("CK_StockMovements_NotSelfReversal", "\"ReversalOfStockMovementId\" IS NULL OR \"ReversalOfStockMovementId\" <> \"Id\"");
+
+                            t.HasCheckConstraint("CK_StockMovements_ReversalShape", "((\"Kind\" = 'Reversal' AND \"ReversalOfStockMovementId\" IS NOT NULL) OR (\"Kind\" <> 'Reversal' AND \"ReversalOfStockMovementId\" IS NULL))");
+                        });
+                });
+
             modelBuilder.Entity("ConstructionERP.Domain.Inventory.UnitOfMeasure", b =>
                 {
                     b.Property<Guid>("Id")
@@ -702,6 +782,9 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<int>("QuantityScale")
+                        .HasColumnType("integer");
+
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -714,7 +797,10 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_UnitsOfMeasure_NormalizedCode");
 
-                    b.ToTable("UnitsOfMeasure", (string)null);
+                    b.ToTable("UnitsOfMeasure", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_UnitsOfMeasure_QuantityScale", "\"QuantityScale\" BETWEEN 0 AND 6");
+                        });
                 });
 
             modelBuilder.Entity("ConstructionERP.Domain.Inventory.Warehouse", b =>
@@ -1273,6 +1359,32 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.HasOne("ConstructionERP.Domain.Inventory.UnitOfMeasure", null)
                         .WithMany()
                         .HasForeignKey("BaseUnitOfMeasureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockMovement", b =>
+                {
+                    b.HasOne("ConstructionERP.Domain.Inventory.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.StockMovement", null)
+                        .WithMany()
+                        .HasForeignKey("ReversalOfStockMovementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.UnitOfMeasure", null)
+                        .WithMany()
+                        .HasForeignKey("UnitOfMeasureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

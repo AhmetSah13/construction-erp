@@ -106,6 +106,10 @@ export default function UnitOfMeasureDetailPage() {
               <dt className="text-xs font-medium text-neutral-500">Birim Adı</dt>
               <dd className="mt-1 text-sm text-neutral-900">{data.name}</dd>
             </div>
+            <div>
+              <dt className="text-xs font-medium text-neutral-500">Miktar Hassasiyeti</dt>
+              <dd className="mt-1 text-sm text-neutral-900">{data.quantityScale} ondalık basamak</dd>
+            </div>
           </dl>
         </CardBody>
       </Card>

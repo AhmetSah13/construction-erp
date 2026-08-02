@@ -76,6 +76,40 @@ internal sealed class WarehouseRepository(ConstructionErpDbContext dbContext) : 
 
     public void Add(WarehouseEntity warehouse) => dbContext.Warehouses.Add(warehouse);
 
+    public async Task SaveArchiveAsync(
+        WarehouseEntity warehouse,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT 1 FROM "Warehouses" WHERE "Id" = {warehouse.Id} FOR UPDATE""",
+            cancellationToken);
+
+        var activeCount = await dbContext.Warehouses.AsNoTracking()
+            .CountAsync(candidate => !candidate.IsArchived, cancellationToken);
+        if (activeCount <= 1)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.LastActiveWarehouse,
+                "Son aktif depo arşivlenemez.");
+        }
+
+        var onHand = await dbContext.StockMovements.AsNoTracking()
+            .Where(movement => movement.WarehouseId == warehouse.Id)
+            .SumAsync(movement => movement.SignedQuantity, cancellationToken);
+        if (onHand != 0m)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.NonZeroStock,
+                "Stok miktarı sıfır olmayan depo arşivlenemez.");
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         dbContext.SaveChangesAsync(cancellationToken);
 

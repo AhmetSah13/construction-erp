@@ -28,6 +28,7 @@ const kg: UnitOfMeasure = {
   id: '0198f2d0-0000-7000-8000-000000000201',
   code: 'KG',
   name: 'Kilogram',
+  quantityScale: 3,
   isArchived: false,
   createdAtUtc: '2026-08-02T09:00:00Z',
   updatedAtUtc: '2026-08-02T09:00:00Z',

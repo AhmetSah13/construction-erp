@@ -5,6 +5,7 @@ export interface UnitOfMeasure {
   readonly id: string;
   readonly code: string;
   readonly name: string;
+  readonly quantityScale: number;
   readonly isArchived: boolean;
   readonly createdAtUtc: string;
   readonly updatedAtUtc: string;
@@ -14,6 +15,7 @@ export interface UnitOfMeasure {
 export interface UnitOfMeasureWriteRequest {
   readonly code: string;
   readonly name: string;
+  readonly quantityScale: number;
 }
 
 export interface UnitOfMeasureListParams {

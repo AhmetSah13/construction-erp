@@ -79,6 +79,53 @@ internal sealed class UnitOfMeasureRepository(ConstructionErpDbContext dbContext
 
     public void Add(UnitOfMeasureEntity unitOfMeasure) => dbContext.UnitsOfMeasure.Add(unitOfMeasure);
 
+    public async Task SaveUpdateAsync(
+        UnitOfMeasureEntity unitOfMeasure,
+        int previousQuantityScale,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT 1 FROM "UnitsOfMeasure" WHERE "Id" = {unitOfMeasure.Id} FOR UPDATE""",
+            cancellationToken);
+
+        if (unitOfMeasure.QuantityScale != previousQuantityScale
+            && await dbContext.StockMovements.AsNoTracking().AnyAsync(
+                movement => movement.UnitOfMeasureId == unitOfMeasure.Id,
+                cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.QuantityScaleLocked,
+                "Bu ölçü birimi stok hareketlerinde kullanıldığı için miktar hassasiyeti değiştirilemez.");
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task SaveArchiveAsync(
+        UnitOfMeasureEntity unitOfMeasure,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT 1 FROM "UnitsOfMeasure" WHERE "Id" = {unitOfMeasure.Id} FOR UPDATE""",
+            cancellationToken);
+        if (await dbContext.Products.AsNoTracking().AnyAsync(
+                product => product.BaseUnitOfMeasureId == unitOfMeasure.Id && !product.IsArchived,
+                cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.UnitInUse,
+                "Aktif bir ürünün temel birimi olan ölçü birimi arşivlenemez.");
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         dbContext.SaveChangesAsync(cancellationToken);
 
@@ -87,6 +134,7 @@ internal sealed class UnitOfMeasureRepository(ConstructionErpDbContext dbContext
             unitOfMeasure.Id,
             unitOfMeasure.Code,
             unitOfMeasure.Name,
+            unitOfMeasure.QuantityScale,
             unitOfMeasure.IsArchived,
             unitOfMeasure.CreatedAtUtc,
             unitOfMeasure.UpdatedAtUtc));

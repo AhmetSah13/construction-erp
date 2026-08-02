@@ -94,4 +94,5 @@ internal sealed record ProblemDocument(
     string? Title,
     string? Detail,
     int? Status,
-    Dictionary<string, string[]>? Errors);
+    Dictionary<string, string[]>? Errors,
+    string? Code);

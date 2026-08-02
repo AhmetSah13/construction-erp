@@ -84,7 +84,8 @@ public sealed class WarehouseEndpointTests(PostgresDatabaseFixture database) : I
 
         var problem = await response.ReadProblemAsync();
 
-        Assert.Equal("Duplicate warehouse code.", problem.Title);
+        Assert.Equal("Depo kodu kullanılıyor.", problem.Title);
+        Assert.Equal(InventoryErrorCodes.DuplicateCode, problem.Code);
     }
 
     [Fact]

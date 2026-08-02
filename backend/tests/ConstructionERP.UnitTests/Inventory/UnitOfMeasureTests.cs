@@ -7,7 +7,7 @@ public sealed class UnitOfMeasureTests
 {
     private static readonly DateTime Now = new(2026, 8, 2, 9, 0, 0, DateTimeKind.Utc);
 
-    private static UnitOfMeasureDetails ValidDetails() => new("KG", "Kilogram");
+    private static UnitOfMeasureDetails ValidDetails() => new("KG", "Kilogram", 3);
 
     [Fact]
     public void Create_StoresTheTrimmedValues()
@@ -18,6 +18,7 @@ public sealed class UnitOfMeasureTests
 
         Assert.Equal("kg", unitOfMeasure.Code);
         Assert.Equal("Kilogram", unitOfMeasure.Name);
+        Assert.Equal(3, unitOfMeasure.QuantityScale);
         Assert.Equal(Now, unitOfMeasure.CreatedAtUtc);
         Assert.Equal(Now, unitOfMeasure.UpdatedAtUtc);
         Assert.False(unitOfMeasure.IsArchived);
@@ -71,13 +72,23 @@ public sealed class UnitOfMeasureTests
         var unitOfMeasure = UnitOfMeasure.Create(ValidDetails(), Now);
         var later = Now.AddHours(3);
 
-        unitOfMeasure.Update(new UnitOfMeasureDetails("AD", "Adet"), later);
+        unitOfMeasure.Update(new UnitOfMeasureDetails("AD", "Adet", 0), later);
 
         Assert.Equal("AD", unitOfMeasure.Code);
         Assert.Equal("AD", unitOfMeasure.NormalizedCode);
         Assert.Equal("Adet", unitOfMeasure.Name);
+        Assert.Equal(0, unitOfMeasure.QuantityScale);
         Assert.Equal(Now, unitOfMeasure.CreatedAtUtc);
         Assert.Equal(later, unitOfMeasure.UpdatedAtUtc);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(7)]
+    public void Create_RejectsQuantityScaleOutsideTheApprovedRange(int quantityScale)
+    {
+        Assert.Throws<DomainRuleViolationException>(() =>
+            UnitOfMeasure.Create(ValidDetails() with { QuantityScale = quantityScale }, Now));
     }
 
     [Fact]

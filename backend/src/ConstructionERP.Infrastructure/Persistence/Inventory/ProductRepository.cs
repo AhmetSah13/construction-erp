@@ -83,8 +83,87 @@ internal sealed class ProductRepository(ConstructionErpDbContext dbContext) : IP
 
     public void Add(ProductEntity product) => dbContext.Products.Add(product);
 
+    public async Task SaveCreateAsync(
+        ProductEntity product,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await LockUnitAsync(product.BaseUnitOfMeasureId, cancellationToken);
+        await EnsureUnitIsActiveAsync(product.BaseUnitOfMeasureId, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task SaveUpdateAsync(
+        ProductEntity product,
+        Guid previousBaseUnitOfMeasureId,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT 1 FROM "Products" WHERE "Id" = {product.Id} FOR UPDATE""",
+            cancellationToken);
+        await LockUnitAsync(product.BaseUnitOfMeasureId, cancellationToken);
+        await EnsureUnitIsActiveAsync(product.BaseUnitOfMeasureId, cancellationToken);
+
+        if (product.BaseUnitOfMeasureId != previousBaseUnitOfMeasureId
+            && await dbContext.StockMovements.AsNoTracking().AnyAsync(
+                movement => movement.ProductId == product.Id,
+                cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.BaseUnitLocked,
+                "İlk stok hareketinden sonra ürünün temel ölçü birimi değiştirilemez.");
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    public async Task SaveArchiveAsync(
+        ProductEntity product,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT 1 FROM "Products" WHERE "Id" = {product.Id} FOR UPDATE""",
+            cancellationToken);
+        var onHand = await dbContext.StockMovements.AsNoTracking()
+            .Where(movement => movement.ProductId == product.Id)
+            .SumAsync(movement => movement.SignedQuantity, cancellationToken);
+        if (onHand != 0m)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.NonZeroStock,
+                "Stok miktarı sıfır olmayan ürün arşivlenemez.");
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         dbContext.SaveChangesAsync(cancellationToken);
+
+    private Task<int> LockUnitAsync(Guid unitId, CancellationToken cancellationToken) =>
+        dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT 1 FROM "UnitsOfMeasure" WHERE "Id" = {unitId} FOR SHARE""",
+            cancellationToken);
+
+    private async Task EnsureUnitIsActiveAsync(Guid unitId, CancellationToken cancellationToken)
+    {
+        var active = await dbContext.UnitsOfMeasure.AsNoTracking()
+            .AnyAsync(unit => unit.Id == unitId && !unit.IsArchived, cancellationToken);
+        if (!active)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Validation,
+                InventoryErrorCodes.ArchivedUnit,
+                "Arşivlenmiş ölçü birimi ürüne atanamaz.");
+        }
+    }
 
     /// <summary>
     /// Projects to the response shape and resolves the base unit's code with a correlated

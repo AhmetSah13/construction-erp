@@ -76,8 +76,9 @@ public sealed class UnitOfMeasureService(IUnitOfMeasureRepository unitsOfMeasure
         if (unitOfMeasure.IsArchived)
         {
             return OperationResult.Failure<UnitOfMeasureResponse>(OperationError.Conflict(
-                "Unit of measure is archived.",
-                "An archived unit of measure cannot be modified."));
+                "Ölçü birimi arşivlenmiş.",
+                "Arşivlenmiş ölçü birimi değiştirilemez.",
+                InventoryErrorCodes.ArchivedUnit));
         }
 
         if (await unitsOfMeasure.CodeExistsAsync(request.Code!, id, cancellationToken))
@@ -85,9 +86,17 @@ public sealed class UnitOfMeasureService(IUnitOfMeasureRepository unitsOfMeasure
             return OperationResult.Failure<UnitOfMeasureResponse>(DuplicateCode(request.Code!));
         }
 
+        var previousQuantityScale = unitOfMeasure.QuantityScale;
         unitOfMeasure.Update(DetailsOf(request), timeProvider.GetUtcNow().UtcDateTime);
 
-        await unitsOfMeasure.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitsOfMeasure.SaveUpdateAsync(unitOfMeasure, previousQuantityScale, cancellationToken);
+        }
+        catch (InventoryOperationException exception)
+        {
+            return OperationResult.Failure<UnitOfMeasureResponse>(exception.ToOperationError());
+        }
 
         return OperationResult.Success(ToResponse(unitOfMeasure));
     }
@@ -106,13 +115,21 @@ public sealed class UnitOfMeasureService(IUnitOfMeasureRepository unitsOfMeasure
         if (unitOfMeasure.IsArchived)
         {
             return OperationResult.Failure<UnitOfMeasureResponse>(OperationError.Conflict(
-                "Already archived.",
-                "This unit of measure is already archived."));
+                "Ölçü birimi zaten arşivlenmiş.",
+                "Bu ölçü birimi zaten arşivlenmiş.",
+                InventoryErrorCodes.InvalidLifecycle));
         }
 
         unitOfMeasure.Archive(timeProvider.GetUtcNow().UtcDateTime);
 
-        await unitsOfMeasure.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitsOfMeasure.SaveArchiveAsync(unitOfMeasure, cancellationToken);
+        }
+        catch (InventoryOperationException exception)
+        {
+            return OperationResult.Failure<UnitOfMeasureResponse>(exception.ToOperationError());
+        }
 
         return OperationResult.Success(ToResponse(unitOfMeasure));
     }
@@ -131,8 +148,9 @@ public sealed class UnitOfMeasureService(IUnitOfMeasureRepository unitsOfMeasure
         if (!unitOfMeasure.IsArchived)
         {
             return OperationResult.Failure<UnitOfMeasureResponse>(OperationError.Conflict(
-                "Not archived.",
-                "This unit of measure is not archived."));
+                "Ölçü birimi arşivlenmemiş.",
+                "Bu ölçü birimi arşivlenmemiş.",
+                InventoryErrorCodes.InvalidLifecycle));
         }
 
         unitOfMeasure.Restore(timeProvider.GetUtcNow().UtcDateTime);
@@ -143,22 +161,24 @@ public sealed class UnitOfMeasureService(IUnitOfMeasureRepository unitsOfMeasure
     }
 
     private static UnitOfMeasureDetails DetailsOf(UnitOfMeasureWriteRequest request) =>
-        new(request.Code, request.Name);
+        new(request.Code, request.Name, request.QuantityScale);
 
     private static UnitOfMeasureResponse ToResponse(UnitOfMeasure unitOfMeasure) =>
         new(
             unitOfMeasure.Id,
             unitOfMeasure.Code,
             unitOfMeasure.Name,
+            unitOfMeasure.QuantityScale,
             unitOfMeasure.IsArchived,
             unitOfMeasure.CreatedAtUtc,
             unitOfMeasure.UpdatedAtUtc);
 
     private static OperationError NotFound(Guid id) =>
-        OperationError.NotFound($"No unit of measure exists with identifier {id}.");
+        OperationError.NotFound($"{id} kimlikli ölçü birimi bulunamadı.");
 
     private static OperationError DuplicateCode(string code) =>
         OperationError.Conflict(
-            "Duplicate unit of measure code.",
-            $"Another unit of measure already uses the code '{code.Trim()}'.");
+            "Ölçü birimi kodu kullanılıyor.",
+            $"'{code.Trim()}' kodu başka bir ölçü birimi tarafından kullanılıyor.",
+            InventoryErrorCodes.DuplicateCode);
 }
