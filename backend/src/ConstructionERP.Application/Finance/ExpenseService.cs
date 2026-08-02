@@ -192,6 +192,9 @@ public sealed class ExpenseService(
 
         // Posted payments have already reduced liability. Reverse those first so the expense
         // reversal restores the original unpaid liability without inventing a net credit.
+        //
+        // This is the fast path against an unlocked snapshot; SaveReversalAsync runs the same
+        // rule again under FOR UPDATE, which is what actually decides (ADR-008).
         var postedPaymentAmount = await payments.SumPostedPaymentAmountAsync(
             id,
             excludingPaymentId: null,
@@ -222,7 +225,18 @@ public sealed class ExpenseService(
         var reversal = Expense.CreateReversal(reversalId, expense, reversalNumber, utcNow);
         var movement = FinancialMovement.ForReversedExpense(expense, reversal, utcNow);
 
-        await expenses.SaveReversalAsync(expense, reversal, movement, cancellationToken);
+        try
+        {
+            await expenses.SaveReversalAsync(expense, reversal, movement, cancellationToken);
+        }
+        catch (InvalidOperationException exception)
+        {
+            // The repository re-checked the lifecycle and the active payments under a row lock
+            // and refused. A loser of that race gets the same 409 the fast path returns.
+            return OperationResult.Failure<ExpenseResponse>(OperationError.Conflict(
+                "Expense cannot be reversed.",
+                exception.Message));
+        }
 
         return OperationResult.Success(await MustLoadResponseAsync(id, cancellationToken));
     }

@@ -74,6 +74,14 @@ internal sealed class SupplierPaymentConfiguration : IEntityTypeConfiguration<Su
             .HasFilter(@"""SupplierOpeningEntryId"" IS NOT NULL")
             .HasDatabaseName("IX_SupplierPayments_SupplierOpeningEntryId_Settlement");
 
+        // A payment may be reversed once: at most one counter-record may point at it. Two
+        // concurrent reversals would otherwise each restore the payable position and the
+        // account balance, so this index is the final barrier behind the row locks (ADR-008).
+        builder.HasIndex(payment => payment.ReversalOfPaymentId)
+            .IsUnique()
+            .HasFilter(@"""ReversalOfPaymentId"" IS NOT NULL")
+            .HasDatabaseName("IX_SupplierPayments_ReversalOfPaymentId");
+
         builder.HasIndex(payment => payment.SupplierPartyId)
             .HasDatabaseName("IX_SupplierPayments_SupplierPartyId");
 

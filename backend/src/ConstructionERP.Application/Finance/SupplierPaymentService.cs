@@ -286,7 +286,18 @@ public sealed class SupplierPaymentService(
             : FinancialMovement.ForReversedPaymentAgainstOpening(
                 payment, reversal, openingEntry, utcNow);
 
-        await payments.SaveReversalAsync(payment, reversal, movement, cancellationToken);
+        try
+        {
+            await payments.SaveReversalAsync(payment, reversal, movement, cancellationToken);
+        }
+        catch (InvalidOperationException exception)
+        {
+            // The repository re-checked the lifecycle and the target under row locks and
+            // refused. A loser of that race gets the same 409 the checks above return.
+            return OperationResult.Failure<SupplierPaymentResponse>(OperationError.Conflict(
+                "Payment cannot be reversed.",
+                exception.Message));
+        }
 
         return OperationResult.Success((await payments.FindResponseAsync(id, cancellationToken))!);
     }

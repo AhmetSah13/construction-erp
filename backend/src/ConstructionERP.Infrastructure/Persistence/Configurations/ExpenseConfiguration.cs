@@ -62,7 +62,12 @@ internal sealed class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
         builder.HasIndex(expense => expense.ProjectId)
             .HasDatabaseName("IX_Expenses_ProjectId");
 
+        // An expense may be reversed once: at most one counter-record may point at it. The
+        // service and the repository both check this, but only the index survives a race
+        // between two concurrent reversals (ADR-007, ADR-008).
         builder.HasIndex(expense => expense.ReversalOfExpenseId)
+            .IsUnique()
+            .HasFilter(@"""ReversalOfExpenseId"" IS NOT NULL")
             .HasDatabaseName("IX_Expenses_ReversalOfExpenseId");
 
         builder.HasOne<Party>()

@@ -489,9 +489,153 @@ public sealed class DatabaseConstraintTests(PostgresDatabaseFixture database) : 
             "CK_CustomerCollections_ExactlyOneTarget", exception.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Expense_CannotHaveTwoReversalCounterRecords()
+    {
+        await using var dbContext = CreateDbContext();
+        var supplier = CreateSupplier();
+        var original = Expense.CreateDraft(
+            Guid.CreateVersion7(), ExpenseDetails(supplier.Id), "EXP-REVDUP-0", Now);
+        original.Post(Now);
+        original.MarkReversed(Now);
+
+        var first = Expense.CreateReversal(
+            Guid.CreateVersion7(), original, "EXP-REVDUP-1", Now);
+        var second = Expense.CreateReversal(
+            Guid.CreateVersion7(), original, "EXP-REVDUP-2", Now);
+
+        dbContext.AddRange(supplier, original, first);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // The second counter-record points at an expense that already has one. Only the
+        // filtered unique index stands between this and a doubly reversed liability.
+        dbContext.Expenses.Add(second);
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(
+            () => dbContext.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            PostgresErrorCodes.UniqueViolation,
+            Assert.IsType<PostgresException>(exception.InnerException).SqlState);
+    }
+
+    [Fact]
+    public async Task SupplierPayment_CannotHaveTwoReversalCounterRecords()
+    {
+        await using var dbContext = CreateDbContext();
+        var supplier = CreateSupplier();
+        var account = FinancialAccount.Create(
+            new FinancialAccountDetails("CASH-REVDUP", "Reversal cash", FinancialAccountType.Cash),
+            Now);
+        var expense = Expense.CreateDraft(
+            Guid.CreateVersion7(), ExpenseDetails(supplier.Id), "EXP-PAYDUP-0", Now);
+        expense.Post(Now);
+
+        var original = SupplierPayment.CreateDraft(
+            Guid.CreateVersion7(),
+            PaymentDetails(expense.Id, supplier.Id, account.Id),
+            "PAY-REVDUP-0",
+            Now);
+        original.Post(Now);
+        original.MarkReversed(Now);
+
+        var first = SupplierPayment.CreateReversal(
+            Guid.CreateVersion7(), original, "PAY-REVDUP-1", Now);
+        var second = SupplierPayment.CreateReversal(
+            Guid.CreateVersion7(), original, "PAY-REVDUP-2", Now);
+
+        dbContext.AddRange(supplier, account, expense, original, first);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        // Two counter-records would each restore the payable and the account balance.
+        dbContext.SupplierPayments.Add(second);
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(
+            () => dbContext.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            PostgresErrorCodes.UniqueViolation,
+            Assert.IsType<PostgresException>(exception.InnerException).SqlState);
+    }
+
+    [Fact]
+    public async Task CustomerReceivable_CannotHaveTwoReversalCounterRecords()
+    {
+        await using var dbContext = CreateDbContext();
+        var customer = CreateCustomer();
+        var original = CustomerReceivable.CreateDraft(
+            Guid.CreateVersion7(), ReceivableDetails(customer.Id), "REC-REVDUP-0", Now);
+        original.Post(Now);
+        original.MarkReversed(Now);
+
+        var first = CustomerReceivable.CreateReversal(
+            Guid.CreateVersion7(), original, "REC-REVDUP-1", Now);
+        var second = CustomerReceivable.CreateReversal(
+            Guid.CreateVersion7(), original, "REC-REVDUP-2", Now);
+
+        dbContext.AddRange(customer, original, first);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        dbContext.CustomerReceivables.Add(second);
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(
+            () => dbContext.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            PostgresErrorCodes.UniqueViolation,
+            Assert.IsType<PostgresException>(exception.InnerException).SqlState);
+    }
+
+    [Fact]
+    public async Task CustomerCollection_CannotHaveTwoReversalCounterRecords()
+    {
+        await using var dbContext = CreateDbContext();
+        var customer = CreateCustomer();
+        var account = FinancialAccount.Create(
+            new FinancialAccountDetails("CASH-COLREVDUP", "Collection reversal cash", FinancialAccountType.Cash),
+            Now);
+        var receivable = CustomerReceivable.CreateDraft(
+            Guid.CreateVersion7(), ReceivableDetails(customer.Id), "REC-COLREVDUP-0", Now);
+        receivable.Post(Now);
+        var original = CustomerCollection.CreateDraft(
+            Guid.CreateVersion7(),
+            new CustomerCollectionDetails(
+                receivable.Id, null, customer.Id, account.Id,
+                new DateOnly(2026, 7, 30), "Constraint collection", 40m),
+            "COL-REVDUP-0",
+            Now);
+        original.Post(Now);
+        original.MarkReversed(Now);
+
+        var first = CustomerCollection.CreateReversal(
+            Guid.CreateVersion7(), original, "COL-REVDUP-1", Now);
+        var second = CustomerCollection.CreateReversal(
+            Guid.CreateVersion7(), original, "COL-REVDUP-2", Now);
+
+        dbContext.AddRange(customer, account, receivable, original, first);
+        await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        dbContext.CustomerCollections.Add(second);
+
+        var exception = await Assert.ThrowsAsync<DbUpdateException>(
+            () => dbContext.SaveChangesAsync(TestContext.Current.CancellationToken));
+
+        Assert.Equal(
+            PostgresErrorCodes.UniqueViolation,
+            Assert.IsType<PostgresException>(exception.InnerException).SqlState);
+    }
+
     private static Party CreateSupplier() => Party.Create(
         "Constraint Supplier", PartyKind.Organization, [PartyRole.Supplier],
         PartyContactDetails.None, Now);
+
+    private static ExpenseDetails ExpenseDetails(Guid supplierId) => new(
+        supplierId, null, new DateOnly(2026, 7, 30), "Constraint expense", 100_000m);
+
+    private static SupplierPaymentDetails PaymentDetails(
+        Guid expenseId, Guid supplierId, Guid accountId) => new(
+        expenseId, null, supplierId, accountId, new DateOnly(2026, 7, 30), "Constraint payment",
+        40_000m);
 
     private static FinancialOpeningEntryDetails SupplierOpeningDetails(Guid partyId) => new(
         FinancialOpeningEntryType.SupplierPayable, partyId, null, null, new DateOnly(2026, 1, 1),

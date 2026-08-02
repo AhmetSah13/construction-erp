@@ -91,7 +91,10 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("FinancialAccountId");
 
-                    b.HasIndex("ReversalOfCollectionId");
+                    b.HasIndex("ReversalOfCollectionId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CustomerCollections_ReversalOfCollectionId")
+                        .HasFilter("\"ReversalOfCollectionId\" IS NOT NULL");
 
                     b.HasIndex("Status", "CollectionDate");
 
@@ -174,7 +177,10 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.HasIndex("ReceivableNumber")
                         .IsUnique();
 
-                    b.HasIndex("ReversalOfReceivableId");
+                    b.HasIndex("ReversalOfReceivableId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_CustomerReceivables_ReversalOfReceivableId")
+                        .HasFilter("\"ReversalOfReceivableId\" IS NOT NULL");
 
                     b.HasIndex("Status", "ReceivableDate");
 
@@ -247,7 +253,9 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_Expenses_ProjectId");
 
                     b.HasIndex("ReversalOfExpenseId")
-                        .HasDatabaseName("IX_Expenses_ReversalOfExpenseId");
+                        .IsUnique()
+                        .HasDatabaseName("IX_Expenses_ReversalOfExpenseId")
+                        .HasFilter("\"ReversalOfExpenseId\" IS NOT NULL");
 
                     b.HasIndex("SupplierPartyId")
                         .HasDatabaseName("IX_Expenses_SupplierPartyId");
@@ -594,7 +602,10 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_SupplierPayments_PaymentNumber");
 
-                    b.HasIndex("ReversalOfPaymentId");
+                    b.HasIndex("ReversalOfPaymentId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_SupplierPayments_ReversalOfPaymentId")
+                        .HasFilter("\"ReversalOfPaymentId\" IS NOT NULL");
 
                     b.HasIndex("SupplierPartyId")
                         .HasDatabaseName("IX_SupplierPayments_SupplierPartyId");

@@ -19,7 +19,11 @@ internal sealed class CustomerReceivableConfiguration : IEntityTypeConfiguration
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
         b.HasIndex(x => x.ReceivableNumber).IsUnique();
         b.HasIndex(x => new { x.Status, x.ReceivableDate }); b.HasIndex(x => x.DueDate);
-        b.HasIndex(x => x.CustomerPartyId); b.HasIndex(x => x.ProjectId); b.HasIndex(x => x.ReversalOfReceivableId);
+        b.HasIndex(x => x.CustomerPartyId); b.HasIndex(x => x.ProjectId);
+        b.HasIndex(x => x.ReversalOfReceivableId)
+            .IsUnique()
+            .HasFilter(@"""ReversalOfReceivableId"" IS NOT NULL")
+            .HasDatabaseName("IX_CustomerReceivables_ReversalOfReceivableId");
         b.HasOne<Party>().WithMany().HasForeignKey(x => x.CustomerPartyId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne<CustomerReceivable>().WithMany().HasForeignKey(x => x.ReversalOfReceivableId).OnDelete(DeleteBehavior.Restrict);

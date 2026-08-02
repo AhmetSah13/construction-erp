@@ -2,12 +2,31 @@ using ConstructionERP.Application.Common;
 using ConstructionERP.Application.Finance;
 using ConstructionERP.Domain.Finance;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ConstructionERP.Infrastructure.Persistence.Finance;
 
 /// <summary>
 /// Entity Framework Core persistence for expenses and their financial movements.
 /// </summary>
+/// <remarks>
+/// <para>
+/// Concurrency strategy for reversal: inside one transaction the expense row is locked with
+/// PostgreSQL <c>SELECT … FOR UPDATE</c>, reloaded, and both its lifecycle and its active
+/// posted payments are re-checked under that lock before the counter-record and the opposite
+/// movement are written. The service's pre-checks run against an unlocked snapshot and are a
+/// fast path only; this is what actually decides (ADR-008).
+/// </para>
+/// <para>
+/// The same <c>Expenses</c> row is the lock supplier-payment posting takes, so an expense
+/// cannot be reversed while a payment against it is posting, and vice versa. Lock order across
+/// the supplier-finance module is always target-then-settlement, so these paths cannot deadlock.
+/// </para>
+/// <para>
+/// <c>IX_Expenses_ReversalOfExpenseId</c> is the final barrier: even if two reversals somehow
+/// got past the checks, only one counter-record can exist per original.
+/// </para>
+/// </remarks>
 internal sealed class ExpenseRepository(ConstructionErpDbContext dbContext) : IExpenseRepository
 {
     public async Task<PagedResult<ExpenseResponse>> SearchAsync(
@@ -124,12 +143,66 @@ internal sealed class ExpenseRepository(ConstructionErpDbContext dbContext) : IE
         await using var transaction =
             await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
+        // The row a concurrent payment post also locks, so the payment re-check below cannot
+        // race a settlement that commits between the service's check and this transaction.
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT 1 FROM "Expenses" WHERE "Id" = {original.Id} FOR UPDATE""",
+            cancellationToken);
+
+        // The in-memory status change made by the service is discarded and re-decided from the
+        // locked row, so two concurrent reversals cannot both create a counter-record.
+        await dbContext.Entry(original).ReloadAsync(cancellationToken);
+
+        if (original.Status != ExpenseStatus.Posted || original.ReversalOfExpenseId is not null)
+        {
+            throw new InvalidOperationException(
+                "Only a posted, non-reversed expense can be reversed.");
+        }
+
+        if (await HasActivePostedPaymentsAsync(original.Id, cancellationToken))
+        {
+            throw new InvalidOperationException(
+                "This expense has posted supplier payments. Reverse those payments before "
+                + "reversing the expense. Draft payments do not block reversal.");
+        }
+
+        original.MarkReversed(reversal.CreatedAtUtc);
+
         dbContext.Expenses.Add(reversal);
         dbContext.FinancialMovements.Add(movement);
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+            })
+        {
+            // IX_Expenses_ReversalOfExpenseId caught a race the checks above could not see. The
+            // caller gets a business explanation, never the constraint name.
+            throw new InvalidOperationException(
+                "This expense has already been reversed. Reload and try again.",
+                exception);
+        }
+
         await transaction.CommitAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// Whether any posted, non-reversal supplier payment still settles this expense. Mirrors
+    /// <c>SumPostedPaymentAmountAsync</c>'s filter; drafts and reversal counter-records never count.
+    /// </summary>
+    private Task<bool> HasActivePostedPaymentsAsync(
+        Guid expenseId,
+        CancellationToken cancellationToken) =>
+        dbContext.SupplierPayments.AsNoTracking().AnyAsync(
+            payment => payment.ExpenseId == expenseId
+                && payment.Status == PaymentStatus.Posted
+                && payment.ReversalOfPaymentId == null,
+            cancellationToken);
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         dbContext.SaveChangesAsync(cancellationToken);
