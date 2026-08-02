@@ -25,6 +25,10 @@ dated history here — Git and the ADRs in `docs/decisions/` are the historical 
   (INV-01): entities, validation, archive/restore, unique codes, API contracts,
   the initial migration and its default "Ana Depo" warehouse seed (ADR-011).
   Backend only; no frontend yet.
+- Infrastructure — Local Full-Stack Docker (INF-01): `docker compose up --build`
+  containerises PostgreSQL, the API and the frontend for local development, in
+  addition to the pre-existing `docker compose up postgres` database-only mode.
+  See "Local Development" below.
 
 Not yet started: CashAndBank as a module boundary distinct from Finance,
 ChecksAndNotes, Documents, a dedicated Audit module, Reporting, Settings, and
@@ -49,6 +53,25 @@ its management UI (INV-02), then the stock movement ledger (INV-03). See
 opening balances) remains planned but is deferred until it can be
 reconsidered alongside product and opening-stock import (see
 `docs/ROADMAP.md`).
+
+## Local Development
+
+Two supported local startup modes, both from the repository-root `compose.yaml`
+(INF-01; see `infrastructure/README.md` for the full command reference). Every
+command runs from the repository root — no `-f` flag, no directory change:
+
+- **Database-only** (pre-existing): `docker compose up postgres -d` starts
+  PostgreSQL only. The API (`dotnet run`) and frontend (`npm run dev`) still run
+  on the host, unchanged from before INF-01.
+- **Full-stack** (new): `docker compose up --build` additionally containerises
+  the API and the frontend. The frontend
+  container's Nginx serves the built SPA and proxies `/api`, `/openapi`, `/health`
+  and `/scalar` to the API container, so the browser stays same-origin exactly as
+  it does with the Vite dev-server proxy — no CORS configuration exists anywhere in
+  the repository. The containerised API runs in the Development ASP.NET Core
+  environment, which is what applies pending migrations and seeds the
+  Administrator role at startup; this is the same Development-only behaviour host
+  development already relies on, not a new migration mechanism.
 
 ## Test Levels
 

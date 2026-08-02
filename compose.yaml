@@ -1,0 +1,100 @@
+# Local development infrastructure for Construction ERP (INF-01).
+#
+# The single authoritative Compose file, at the repository root so every command runs
+# from there with no `-f` flag and no directory change. Two supported modes:
+#
+#   docker compose up postgres -d
+#     Starts PostgreSQL only. The API and frontend still run on the host (`dotnet run`,
+#     `npm run dev`) exactly as before this file grew api/web services.
+#
+#   docker compose up --build
+#     Starts PostgreSQL, the ASP.NET Core API and the React frontend, all containerised.
+#
+# Config (.env / .env.example) lives alongside this file at the repository root, per
+# Docker Compose's own convention of loading .env from the project directory. See
+# README.md and infrastructure/README.md for the full command reference and for the
+# Dockerfiles' and Nginx config's own documentation. Production compose services
+# (Nginx-fronted deployment, TLS, secrets) are introduced in a separate deployment task —
+# api/web here run in the Development ASP.NET Core environment and are local-only images.
+
+name: construction-erp
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: construction-erp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_INITDB_ARGS: "--data-checksums --encoding=UTF8"
+    ports:
+      - "${POSTGRES_HOST_PORT}:5432"
+    volumes:
+      # PostgreSQL 18+ Docker images store data under a major-version subdirectory
+      # (/var/lib/postgresql/18/docker) so that pg_upgrade --link works. The mount must
+      # therefore be at /var/lib/postgresql, not at /var/lib/postgresql/data.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: src/ConstructionERP.Api/Dockerfile
+    container_name: construction-erp-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Development, not Production: this is what makes the API apply pending migrations at
+      # startup (IdentityStartupService), seed the Administrator role, run plain HTTP with
+      # non-Secure cookies, and expose /openapi + /scalar. See README.md "Local Development"
+      # and "Database migrations" — this does not change what any other environment does.
+      ASPNETCORE_ENVIRONMENT: Development
+      # Container-network hostname and the Postgres protocol port, not the host-mapped
+      # POSTGRES_HOST_PORT — api reaches postgres over the compose network, not localhost.
+      ConnectionStrings__ConstructionErpDb: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+      # Empty by default, same convention as appsettings.Development.json: no admin account
+      # is created until you set these in the repository-root .env (never committed).
+      Identity__BootstrapAdministrator__Email: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      Identity__BootstrapAdministrator__Password: ${BOOTSTRAP_ADMIN_PASSWORD:-}
+      Identity__BootstrapAdministrator__DisplayName: ${BOOTSTRAP_ADMIN_DISPLAY_NAME:-}
+    ports:
+      - "${API_HOST_PORT}:8080"
+    healthcheck:
+      # Defined again here (matching the Dockerfile) only for readability in `compose config`;
+      # the Dockerfile HEALTHCHECK already applies to the built image on its own.
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: construction-erp-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_HOST_PORT}:80"
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://localhost/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  pgdata:
+    name: construction-erp-pgdata

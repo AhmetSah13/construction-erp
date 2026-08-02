@@ -35,8 +35,11 @@ The application is developed as a modular monolith.
 ```
 backend/          ASP.NET Core solution (Domain, Application, Infrastructure, Api + tests)
 frontend/         React + TypeScript + Vite application, component tests and Playwright E2E
-infrastructure/   Docker Compose definitions for local development
+infrastructure/   Docker-related supporting docs (see the root compose.yaml for the actual
+                   Compose definition)
 docs/             Product, architecture, decision and testing documentation
+compose.yaml      The single Docker Compose file, at the repository root so every command
+                   below runs with no `-f` flag and no directory change
 ```
 
 See:
@@ -58,11 +61,21 @@ See:
 
 ## Local Development
 
+Two supported modes, both from the repository-root `compose.yaml` — every command below
+runs from the repository root, no `-f` flag needed. See `infrastructure/README.md` for
+the full command reference and troubleshooting.
+
+- **Host development (recommended for day-to-day work):** only PostgreSQL runs in
+  Docker; the API and frontend run on the host with hot reload. Steps 1-4 below.
+- **Full-stack Docker (INF-01):** PostgreSQL, the API and the frontend all run in
+  containers, for a quick end-to-end check without installing the .NET SDK or Node
+  locally. See "Full-stack Docker" below instead of steps 2-4.
+
 ### 1. Start the database
 
 ```bash
-cp infrastructure/.env.example infrastructure/.env
-docker compose -f infrastructure/docker-compose.yml up -d
+cp .env.example .env
+docker compose up postgres -d
 ```
 
 PostgreSQL listens on **localhost:5433**. Port 5433 is the default because 5432 is
@@ -133,6 +146,57 @@ certificate is needed.
 
 In Development the API applies pending migrations at startup. Other environments are migrated
 by the deployment pipeline.
+
+### Full-stack Docker (INF-01)
+
+Runs PostgreSQL, the API and the frontend as containers, so you can see the whole app
+without installing the .NET SDK or Node. Not a replacement for host development: there is
+no hot reload inside the containers, so rebuild after every code change (see below).
+
+```bash
+cp .env.example .env
+docker compose up --build
+```
+
+| Endpoint | URL |
+|---|---|
+| Frontend | http://localhost:8080 |
+| API (direct) | http://localhost:8081 |
+| API health (via frontend proxy) | http://localhost:8080/health/ready |
+
+The frontend container's Nginx serves the built React app and proxies `/api`,
+`/openapi`, `/health` and `/scalar` to the API container, exactly like the Vite proxy
+above and like production's Nginx — the browser only ever talks to one origin
+(`http://localhost:8080`) and no CORS configuration exists anywhere in this repository.
+
+The API container runs with `ASPNETCORE_ENVIRONMENT=Development`, so it applies pending
+migrations and seeds the Administrator role at startup, same as host development. No
+account is created until you set `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` and
+`BOOTSTRAP_ADMIN_DISPLAY_NAME` in the repository-root `.env` (never committed; same
+password rules as "Configure the Development administrator" above).
+
+Common commands (all from the repository root):
+
+```bash
+# Rebuild after changing backend or frontend source
+docker compose up --build
+
+# Stop, keeping the database volume
+docker compose stop
+
+# Check container health
+docker compose ps
+
+# Tail logs for one service
+docker compose logs -f api
+
+# Reset local Docker data (destructive: drops the database volume)
+docker compose down -v
+```
+
+`docker compose up postgres -d` (no `--build`, no `api`/`web`) still starts only the
+database, unchanged from before INF-01, for when you want to run the API and frontend
+on the host instead.
 
 ## Authentication
 
