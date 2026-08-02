@@ -22,14 +22,26 @@ dated history here — Git and the ADRs in `docs/decisions/` are the historical 
   Supplier Payments and Customer Finance all built or redesigned on it.
 
 Not yet started: CashAndBank as a module boundary distinct from Finance,
-ChecksAndNotes, Documents, a dedicated Audit module, Reporting, Settings.
+ChecksAndNotes, Documents, a dedicated Audit module, Reporting, Settings,
+Inventory and material sales.
+
+## Newly Confirmed Product Requirement
+
+The business is now understood to be a hybrid company: it also purchases and
+stores construction materials, sells them to external customers, and may
+consume warehouse materials in its own projects. This is a newly confirmed
+product requirement, not yet implemented. Scope and architecture are recorded
+in ADR-011; no inventory backend, frontend or database code exists yet.
 
 ## Current Product Stage
 
 MVP build-out. The core party/project/finance operational loop — expenses,
-payments, receivables, collections, summaries, and now opening balances — is
-implemented, tested and merged. Financial Onboarding's follow-up (bulk CSV/Excel
-import of opening balances) is the active line of work; see `docs/ACTIVE_TASK.md`.
+payments, receivables, collections, summaries, and opening balances — is
+implemented, tested and merged. Inventory and material-sales scope design
+(ADR-011) is the active line of work; see `docs/ACTIVE_TASK.md`. Financial
+Opening Import (bulk CSV/Excel import of opening balances) remains planned but
+is deferred until it can be reconsidered alongside product and opening-stock
+import (see `docs/ROADMAP.md`).
 
 ## Test Levels
 
@@ -53,18 +65,26 @@ count duplicated here, since counts go stale immediately.
   should be confirmed before assuming coverage.
 - CashAndBank, ChecksAndNotes, Documents, Reporting and Settings have no dedicated
   module code yet, so those MVP-scope items are unimplemented.
+- Inventory and material sales have no code at all yet — only the ADR-011 scope
+  decision. Negative-stock policy and project-issue cost-valuation method are
+  explicit unresolved decisions flagged in ADR-011 that must be settled before
+  purchase/sale/issue posting is implemented.
 
 ## Currently Active Work
 
-Designing the contract and data model for the Financial Opening Entries import
-package (CSV/Excel bulk import), before any upload, persistence or UI work begins.
-See `docs/ACTIVE_TASK.md`.
+Inventory and material-sales scope and architecture design (ADR-011) is
+complete; the next task is the Product/UnitOfMeasure/Warehouse domain and
+backend foundation. See `docs/ACTIVE_TASK.md`.
+
+Financial Opening Entries import (CSV/Excel bulk import) remains planned but is
+deferred: its contract design (previously active) is paused until the import
+boundary can be reconsidered alongside product and opening-stock import in the
+new Inventory package.
 
 ## Next Three Planned Tasks
 
-1. Design the import package's contracts (active task).
-2. Implement CSV/Excel parsing and validation against those contracts.
-3. Implement the preview and commit (all-or-nothing vs. partial-success) import
-   endpoints.
+1. INV-01: Product, Unit and Warehouse domain/backend foundation (active task).
+2. INV-02: Product and warehouse management UI.
+3. INV-03: Append-only stock movement ledger and stock summaries.
 
 Full breakdown and dependencies: `docs/ROADMAP.md`.
