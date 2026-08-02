@@ -21,9 +21,9 @@ Testcontainers** (`Testcontainers.PostgreSql`, image `postgres:18-alpine`).
 - One container is started per test run and shared through an xUnit collection fixture
   (`PostgresDatabaseFixture` + `ApiCollectionDefinition`). Container startup is a few
   seconds and must not be paid per test class.
-- The container is separate from the local development database in
-  `infrastructure/docker-compose.yml` and listens on a random port. Running the test suite
-  never touches development data.
+- The container is separate from the local development database in the root
+  `compose.yaml` and listens on a random port. Running the test suite never touches
+  development data.
 - `ApiFactory` hosts the real API through `WebApplicationFactory<Program>` and overrides
   **only** the connection string. The dependency-injection graph, middleware pipeline and
   EF Core provider under test are the production ones.

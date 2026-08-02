@@ -100,6 +100,81 @@ below (see INV-10); do not resume RM-02 without revisiting that boundary first.
 
 ---
 
+## Package: Infrastructure
+
+Cross-cutting local-development and deployment infrastructure. Not part of the product
+roadmap above; tasks here can be inserted ahead of a planned product task without
+renumbering it.
+
+### INF-01: Local Full-Stack Docker — `Completed`
+
+- **Goal:** Support two valid local-development modes from one Compose file:
+  `docker compose up postgres` (existing lightweight workflow: only the database
+  container, API and frontend still run on the host) and
+  `docker compose up --build` (full stack: PostgreSQL, the ASP.NET Core API and the
+  React frontend, all containerised).
+- **Scope:** `backend/src/ConstructionERP.Api/Dockerfile` (multi-stage SDK build ->
+  ASP.NET Core runtime, `/health/ready` `HEALTHCHECK`), `frontend/Dockerfile`
+  (multi-stage Node build -> Nginx runtime, `/healthz` `HEALTHCHECK`),
+  `frontend/nginx.conf` (serves the built SPA and reverse-proxies `/api`, `/openapi`,
+  `/health`, `/scalar` to the api container so the browser stays same-origin — no CORS
+  configuration was added or needed), `backend/.dockerignore`,
+  `frontend/.dockerignore`, `infrastructure/docker-compose.yml` (adds `api` and `web`
+  services with `depends_on: condition: service_healthy` chaining
+  postgres -> api -> web), `infrastructure/.env.example` (new `API_HOST_PORT`,
+  `WEB_HOST_PORT`, `BOOTSTRAP_ADMIN_*` variables, empty by default), README.md and
+  infrastructure/README.md (both modes documented, plus rebuild/stop/reset and
+  troubleshooting commands).
+- **Local migration strategy:** the containerised API runs with
+  `ASPNETCORE_ENVIRONMENT=Development`, which is the existing (unmodified)
+  `IdentityStartupService` gate that applies pending EF Core migrations and seeds the
+  Administrator role at startup — the same thing that already happens for a host-run
+  `dotnet run` in Development. No new migration mechanism was introduced, and no
+  Production/CI code path was touched.
+- **Out of scope:** Production deployment images, domain/HTTPS, cloud hosting, CI/CD,
+  production secrets management, hot reload inside the containers, any application
+  business behaviour change.
+- **Dependencies:** None.
+- **Acceptance criteria:** Met. `docker compose config` validates; `docker compose up
+  postgres` starts only PostgreSQL (unchanged from before this task); `docker compose
+  up --build` builds and starts all three containers, all reaching `healthy`; the
+  frontend serves the built SPA at `/`; `/health/ready` is reachable directly on the
+  api container and through the web container's proxy; a full sign-in ->
+  `/api/auth/csrf` -> `/api/auth/sign-in` -> `/api/auth/me` cookie+CSRF round trip
+  succeeds through the web container's origin; container logs show no startup errors;
+  `docker compose stop` leaves the `construction-erp-pgdata` volume intact.
+
+### INF-02: Root-level compose.yaml — `Completed`
+
+- **Goal:** Let every `docker compose` command in this repository run from the
+  repository root with no `-f` flag and no directory change.
+- **Scope:** Moved (not duplicated) `infrastructure/docker-compose.yml` to
+  `compose.yaml` at the repository root; updated its `build.context` paths
+  (`../backend` -> `./backend`, `../frontend` -> `./frontend`) and its comments.
+  Moved `infrastructure/.env.example` to `.env.example` at the repository root
+  (Docker Compose's own convention: it loads `.env` from the project directory,
+  i.e. wherever `compose.yaml` lives) and moved the local, gitignored
+  `infrastructure/.env` alongside it. Updated README.md, infrastructure/README.md,
+  `backend/src/ConstructionERP.Api/Dockerfile`'s comment and
+  `docs/decisions/ADR-004-integration-test-database-strategy.md`'s reference to
+  point at the new path. `infrastructure/README.md` remains as supporting
+  documentation (service table, ports, troubleshooting); it no longer holds the
+  Compose file itself.
+- **Out of scope:** Any change to service definitions, healthchecks, dependency
+  ordering, ports, volumes or application code — this task only relocates
+  configuration.
+- **Dependencies:** INF-01.
+- **Acceptance criteria:** Met. `docker compose config` (run from the repository
+  root, no `-f`) validates; `docker compose build`, `docker compose up -d`,
+  `docker compose ps` and `docker compose down` all work from the root with no
+  flag; `docker compose up postgres -d` still starts only PostgreSQL;
+  `docker compose up --build` still starts and health-checks all three
+  containers; the cookie+CSRF sign-in round trip through `http://localhost:8080`
+  still succeeds; `construction-erp-pgdata` still persists across `stop`/`down`;
+  no second Compose file remains anywhere in the repository.
+
+---
+
 ## Package: Inventory and Material Trade
 
 The business is a hybrid company: it also purchases and stores construction
