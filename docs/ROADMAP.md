@@ -212,16 +212,26 @@ depend on earlier ones in this package unless noted.
   validator rules, integration tests (real PostgreSQL) for archive/restore,
   uniqueness and base-unit-of-measure reference validation.
 
-### INV-02: Product and warehouse management UI — `Active`
+### INV-02: Product and warehouse management UI — `Completed`
 
-- **Goal:** Let an administrator create, edit, archive and restore products
-  and warehouses through the UI, consuming INV-01's API.
-- **Scope:** Frontend list/detail/form pages for Product and Warehouse.
-- **Out of scope:** Stock quantities/movements, pricing, barcode scanning.
+- **Goal:** Let an administrator create, edit, archive and restore products,
+  units of measure and warehouses through the UI, consuming INV-01's API.
+- **Scope:** Frontend list/detail/form pages for Product, UnitOfMeasure and
+  Warehouse (`frontend/src/inventory/*`); a new "Envanter" sidebar group
+  (`app/navigation.ts`) with three entries; routes wired in `App.tsx`.
+- **Out of scope:** Stock quantities/movements, pricing, barcode scanning,
+  CSV/Excel import, any backend change, Playwright coverage.
 - **Dependencies:** INV-01.
-- **Acceptance criteria:** To be defined at scoping time.
+- **Acceptance criteria:** Met — see `docs/ACTIVE_TASK.md`'s criteria for
+  this task (list/detail/form for all three resources; search, archived
+  filter and pagination; archive/restore with confirmation; the product
+  base-unit selector sourced from active units of measure, with the
+  currently assigned unit still shown and selectable when it is archived;
+  loading/empty/error states; Vitest coverage for list rendering,
+  create/edit validation, archive/restore, API error handling and the
+  base-unit selection edge case — 46 new tests, full suite 341/341 passing).
 
-### INV-03: Append-only stock movement ledger and stock summaries
+### INV-03: Append-only stock movement ledger and stock summaries — `Active`
 
 - **Goal:** Introduce the `StockMovement` ledger and derived stock-on-hand
   summaries per product/warehouse, mirroring the ADR-007 append-only pattern.

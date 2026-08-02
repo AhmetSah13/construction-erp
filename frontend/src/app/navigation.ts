@@ -4,10 +4,13 @@ import {
   Building2,
   HandCoins,
   LayoutDashboard,
+  Package,
   PiggyBank,
   ReceiptText,
+  Ruler,
   Users,
   Wallet,
+  Warehouse,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -57,6 +60,14 @@ export const NAVIGATION: readonly NavigationGroup[] = [
       { to: '/opening-entries', label: 'Açılış Kayıtları', icon: BookOpen, end: false },
     ],
   },
+  {
+    title: 'Envanter',
+    items: [
+      { to: '/inventory/products', label: 'Ürünler', icon: Package, end: false },
+      { to: '/inventory/units-of-measure', label: 'Ölçü Birimleri', icon: Ruler, end: false },
+      { to: '/inventory/warehouses', label: 'Depolar', icon: Warehouse, end: false },
+    ],
+  },
 ];
 
 /** The page title shown in the header, keyed by the route the reader is on. */
@@ -69,6 +80,9 @@ const PAGE_TITLES: readonly (readonly [string, string])[] = [
   ['/customer-receivables', 'Müşteri Alacakları'],
   ['/customer-collections', 'Müşteri Tahsilatları'],
   ['/opening-entries', 'Açılış Kayıtları'],
+  ['/inventory/products', 'Ürünler'],
+  ['/inventory/units-of-measure', 'Ölçü Birimleri'],
+  ['/inventory/warehouses', 'Depolar'],
 ];
 
 /**

@@ -26,6 +26,15 @@ import OpeningEntryFormPage from './finance/OpeningEntryFormPage';
 import SupplierPaymentDetailPage from './finance/SupplierPaymentDetailPage';
 import SupplierPaymentFormPage from './finance/SupplierPaymentFormPage';
 import SupplierPaymentsListPage from './finance/SupplierPaymentsListPage';
+import ProductDetailPage from './inventory/ProductDetailPage';
+import ProductFormPage from './inventory/ProductFormPage';
+import ProductsListPage from './inventory/ProductsListPage';
+import UnitOfMeasureDetailPage from './inventory/UnitOfMeasureDetailPage';
+import UnitOfMeasureFormPage from './inventory/UnitOfMeasureFormPage';
+import UnitsOfMeasureListPage from './inventory/UnitsOfMeasureListPage';
+import WarehouseDetailPage from './inventory/WarehouseDetailPage';
+import WarehouseFormPage from './inventory/WarehouseFormPage';
+import WarehousesListPage from './inventory/WarehousesListPage';
 import PartiesListPage from './parties/PartiesListPage';
 import PartyDetailPage from './parties/PartyDetailPage';
 import PartyFormPage from './parties/PartyFormPage';
@@ -136,6 +145,21 @@ export default function App() {
         <Route path="opening-entries/new" element={<OpeningEntryFormPage />} />
         <Route path="opening-entries/:id" element={<OpeningEntryDetailPage />} />
         <Route path="opening-entries/:id/edit" element={<OpeningEntryFormPage />} />
+
+        <Route path="inventory/products" element={<ProductsListPage />} />
+        <Route path="inventory/products/new" element={<ProductFormPage />} />
+        <Route path="inventory/products/:id" element={<ProductDetailPage />} />
+        <Route path="inventory/products/:id/edit" element={<ProductFormPage />} />
+
+        <Route path="inventory/units-of-measure" element={<UnitsOfMeasureListPage />} />
+        <Route path="inventory/units-of-measure/new" element={<UnitOfMeasureFormPage />} />
+        <Route path="inventory/units-of-measure/:id" element={<UnitOfMeasureDetailPage />} />
+        <Route path="inventory/units-of-measure/:id/edit" element={<UnitOfMeasureFormPage />} />
+
+        <Route path="inventory/warehouses" element={<WarehousesListPage />} />
+        <Route path="inventory/warehouses/new" element={<WarehouseFormPage />} />
+        <Route path="inventory/warehouses/:id" element={<WarehouseDetailPage />} />
+        <Route path="inventory/warehouses/:id/edit" element={<WarehouseFormPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>
