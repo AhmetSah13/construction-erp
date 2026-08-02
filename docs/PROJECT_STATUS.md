@@ -21,27 +21,34 @@ dated history here — Git and the ADRs in `docs/decisions/` are the historical 
 - Shared UI design system, with Projects, Parties, Financial Accounts, Expenses,
   Supplier Payments and Customer Finance all built or redesigned on it.
 
+- Inventory — Product, UnitOfMeasure and Warehouse domain/backend foundation
+  (INV-01): entities, validation, archive/restore, unique codes, API contracts,
+  the initial migration and its default "Ana Depo" warehouse seed (ADR-011).
+  Backend only; no frontend yet.
+
 Not yet started: CashAndBank as a module boundary distinct from Finance,
-ChecksAndNotes, Documents, a dedicated Audit module, Reporting, Settings,
-Inventory and material sales.
+ChecksAndNotes, Documents, a dedicated Audit module, Reporting, Settings, and
+every inventory/material-sales capability beyond the INV-01 foundation (stock
+movements, purchasing, sales, project issues, pricing, imports, UI).
 
 ## Newly Confirmed Product Requirement
 
 The business is now understood to be a hybrid company: it also purchases and
 stores construction materials, sells them to external customers, and may
-consume warehouse materials in its own projects. This is a newly confirmed
-product requirement, not yet implemented. Scope and architecture are recorded
-in ADR-011; no inventory backend, frontend or database code exists yet.
+consume warehouse materials in its own projects. Scope and architecture are
+recorded in ADR-011.
 
 ## Current Product Stage
 
 MVP build-out. The core party/project/finance operational loop — expenses,
 payments, receivables, collections, summaries, and opening balances — is
-implemented, tested and merged. Inventory and material-sales scope design
-(ADR-011) is the active line of work; see `docs/ACTIVE_TASK.md`. Financial
-Opening Import (bulk CSV/Excel import of opening balances) remains planned but
-is deferred until it can be reconsidered alongside product and opening-stock
-import (see `docs/ROADMAP.md`).
+implemented, tested and merged. The Inventory module has its
+Product/UnitOfMeasure/Warehouse backend foundation (INV-01); the next step is
+its management UI (INV-02), then the stock movement ledger (INV-03). See
+`docs/ACTIVE_TASK.md`. Financial Opening Import (bulk CSV/Excel import of
+opening balances) remains planned but is deferred until it can be
+reconsidered alongside product and opening-stock import (see
+`docs/ROADMAP.md`).
 
 ## Test Levels
 
@@ -65,26 +72,27 @@ count duplicated here, since counts go stale immediately.
   should be confirmed before assuming coverage.
 - CashAndBank, ChecksAndNotes, Documents, Reporting and Settings have no dedicated
   module code yet, so those MVP-scope items are unimplemented.
-- Inventory and material sales have no code at all yet — only the ADR-011 scope
-  decision. Negative-stock policy and project-issue cost-valuation method are
-  explicit unresolved decisions flagged in ADR-011 that must be settled before
-  purchase/sale/issue posting is implemented.
+- Beyond the INV-01 foundation, Inventory has no code yet: no stock quantities
+  or movements, no purchasing, no sales, no project issues, no pricing, no UI.
+  Negative-stock policy and project-issue cost-valuation method are explicit
+  unresolved decisions flagged in ADR-011 that must be settled before
+  purchase/sale/issue posting is implemented (INV-05/06/07).
 
 ## Currently Active Work
 
-Inventory and material-sales scope and architecture design (ADR-011) is
-complete; the next task is the Product/UnitOfMeasure/Warehouse domain and
-backend foundation. See `docs/ACTIVE_TASK.md`.
+INV-01 (Product/UnitOfMeasure/Warehouse domain/backend foundation) is
+complete; the next task is the Product and Warehouse management UI (INV-02).
+See `docs/ACTIVE_TASK.md`.
 
 Financial Opening Entries import (CSV/Excel bulk import) remains planned but is
 deferred: its contract design (previously active) is paused until the import
 boundary can be reconsidered alongside product and opening-stock import in the
-new Inventory package.
+Inventory package.
 
 ## Next Three Planned Tasks
 
-1. INV-01: Product, Unit and Warehouse domain/backend foundation (active task).
-2. INV-02: Product and warehouse management UI.
-3. INV-03: Append-only stock movement ledger and stock summaries.
+1. INV-02: Product and warehouse management UI (active task).
+2. INV-03: Append-only stock movement ledger and stock summaries.
+3. INV-04: Opening stock and stock adjustment workflow.
 
 Full breakdown and dependencies: `docs/ROADMAP.md`.

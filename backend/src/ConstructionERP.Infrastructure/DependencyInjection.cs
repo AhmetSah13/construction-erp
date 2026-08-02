@@ -1,9 +1,11 @@
 using ConstructionERP.Application.Finance;
+using ConstructionERP.Application.Inventory;
 using ConstructionERP.Application.Parties;
 using ConstructionERP.Application.Projects;
 using ConstructionERP.Infrastructure.Identity;
 using ConstructionERP.Infrastructure.Persistence;
 using ConstructionERP.Infrastructure.Persistence.Finance;
+using ConstructionERP.Infrastructure.Persistence.Inventory;
 using ConstructionERP.Infrastructure.Persistence.Parties;
 using ConstructionERP.Infrastructure.Persistence.Projects;
 using Microsoft.AspNetCore.Identity;
@@ -58,6 +60,9 @@ public static class DependencyInjection
         services.AddScoped<ICustomerReceivableRepository, CustomerReceivableRepository>();
         services.AddScoped<ICustomerCollectionRepository, CustomerCollectionRepository>();
         services.AddScoped<IFinancialOpeningEntryRepository, FinancialOpeningEntryRepository>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IUnitOfMeasureRepository, UnitOfMeasureRepository>();
+        services.AddScoped<IWarehouseRepository, WarehouseRepository>();
 
         return services;
     }

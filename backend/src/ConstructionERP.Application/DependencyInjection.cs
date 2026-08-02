@@ -1,4 +1,5 @@
 using ConstructionERP.Application.Finance;
+using ConstructionERP.Application.Inventory;
 using ConstructionERP.Application.Parties;
 using ConstructionERP.Application.Projects;
 using FluentValidation;
@@ -35,6 +36,9 @@ public static class DependencyInjection
         services.AddScoped<CustomerReceivableService>();
         services.AddScoped<CustomerCollectionService>();
         services.AddScoped<FinancialOpeningEntryService>();
+        services.AddScoped<ProductService>();
+        services.AddScoped<UnitOfMeasureService>();
+        services.AddScoped<WarehouseService>();
 
         return services;
     }

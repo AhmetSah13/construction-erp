@@ -1,0 +1,93 @@
+using ConstructionERP.Application.Common;
+using ConstructionERP.Application.Inventory;
+using Microsoft.EntityFrameworkCore;
+using UnitOfMeasureEntity = ConstructionERP.Domain.Inventory.UnitOfMeasure;
+
+namespace ConstructionERP.Infrastructure.Persistence.Inventory;
+
+/// <summary>
+/// The Entity Framework Core implementation of <see cref="IUnitOfMeasureRepository"/>.
+/// </summary>
+internal sealed class UnitOfMeasureRepository(ConstructionErpDbContext dbContext) : IUnitOfMeasureRepository
+{
+    public async Task<PagedResult<UnitOfMeasureResponse>> SearchAsync(
+        UnitOfMeasureSearchCriteria criteria,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(criteria);
+
+        var query = dbContext.UnitsOfMeasure.AsNoTracking();
+
+        if (!criteria.IncludeArchived)
+        {
+            query = query.Where(unitOfMeasure => !unitOfMeasure.IsArchived);
+        }
+
+        if (!string.IsNullOrWhiteSpace(criteria.Search))
+        {
+            // ILIKE is PostgreSQL's case-insensitive LIKE. Escaping keeps a literal '%' or '_'
+            // in the search term from turning into a wildcard.
+            var pattern = $"%{Like.Escape(criteria.Search.Trim())}%";
+
+            query = query.Where(unitOfMeasure =>
+                EF.Functions.ILike(unitOfMeasure.Code, pattern, Like.EscapeCharacter)
+                || EF.Functions.ILike(unitOfMeasure.Name, pattern, Like.EscapeCharacter));
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var items = await ToResponses(query.OrderBy(unitOfMeasure => unitOfMeasure.NormalizedCode))
+            .Skip(criteria.Pagination.Skip)
+            .Take(criteria.Pagination.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<UnitOfMeasureResponse>(
+            items,
+            criteria.Pagination.Page,
+            criteria.Pagination.PageSize,
+            totalCount);
+    }
+
+    public async Task<UnitOfMeasureResponse?> FindResponseAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        await ToResponses(dbContext.UnitsOfMeasure.AsNoTracking().Where(unitOfMeasure => unitOfMeasure.Id == id))
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<UnitOfMeasureEntity?> FindAsync(
+        Guid id,
+        CancellationToken cancellationToken = default) =>
+        await dbContext.UnitsOfMeasure.FirstOrDefaultAsync(
+            unitOfMeasure => unitOfMeasure.Id == id,
+            cancellationToken);
+
+    public async Task<bool> CodeExistsAsync(
+        string code,
+        Guid? excludedUnitOfMeasureId = null,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedCode = UnitOfMeasureEntity.NormalizeCode(code);
+
+        // Matches the unique index on NormalizedCode, so the check is an index seek and asks
+        // exactly the question the database will answer again when the row is written.
+        return await dbContext.UnitsOfMeasure.AnyAsync(
+            unitOfMeasure => unitOfMeasure.NormalizedCode == normalizedCode
+                              && (excludedUnitOfMeasureId == null
+                                  || unitOfMeasure.Id != excludedUnitOfMeasureId),
+            cancellationToken);
+    }
+
+    public void Add(UnitOfMeasureEntity unitOfMeasure) => dbContext.UnitsOfMeasure.Add(unitOfMeasure);
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
+        dbContext.SaveChangesAsync(cancellationToken);
+
+    private static IQueryable<UnitOfMeasureResponse> ToResponses(IQueryable<UnitOfMeasureEntity> query) =>
+        query.Select(unitOfMeasure => new UnitOfMeasureResponse(
+            unitOfMeasure.Id,
+            unitOfMeasure.Code,
+            unitOfMeasure.Name,
+            unitOfMeasure.IsArchived,
+            unitOfMeasure.CreatedAtUtc,
+            unitOfMeasure.UpdatedAtUtc));
+}

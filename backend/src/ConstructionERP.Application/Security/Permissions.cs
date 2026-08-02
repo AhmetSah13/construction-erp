@@ -87,6 +87,36 @@ public static class Permissions
         }
     }
 
+    public static class Inventory
+    {
+        public static class Products
+        {
+            public const string Read = "Inventory.Products.Read";
+            public const string Create = "Inventory.Products.Create";
+            public const string Update = "Inventory.Products.Update";
+            public const string Archive = "Inventory.Products.Archive";
+            public const string Restore = "Inventory.Products.Restore";
+        }
+
+        public static class UnitsOfMeasure
+        {
+            public const string Read = "Inventory.UnitsOfMeasure.Read";
+            public const string Create = "Inventory.UnitsOfMeasure.Create";
+            public const string Update = "Inventory.UnitsOfMeasure.Update";
+            public const string Archive = "Inventory.UnitsOfMeasure.Archive";
+            public const string Restore = "Inventory.UnitsOfMeasure.Restore";
+        }
+
+        public static class Warehouses
+        {
+            public const string Read = "Inventory.Warehouses.Read";
+            public const string Create = "Inventory.Warehouses.Create";
+            public const string Update = "Inventory.Warehouses.Update";
+            public const string Archive = "Inventory.Warehouses.Archive";
+            public const string Restore = "Inventory.Warehouses.Restore";
+        }
+    }
+
     /// <summary>Every permission that must have a registered policy.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -129,5 +159,20 @@ public static class Permissions
         Finance.OpeningEntries.Update,
         Finance.OpeningEntries.Post,
         Finance.OpeningEntries.Reverse,
+        Inventory.Products.Read,
+        Inventory.Products.Create,
+        Inventory.Products.Update,
+        Inventory.Products.Archive,
+        Inventory.Products.Restore,
+        Inventory.UnitsOfMeasure.Read,
+        Inventory.UnitsOfMeasure.Create,
+        Inventory.UnitsOfMeasure.Update,
+        Inventory.UnitsOfMeasure.Archive,
+        Inventory.UnitsOfMeasure.Restore,
+        Inventory.Warehouses.Read,
+        Inventory.Warehouses.Create,
+        Inventory.Warehouses.Update,
+        Inventory.Warehouses.Archive,
+        Inventory.Warehouses.Restore,
     ];
 }

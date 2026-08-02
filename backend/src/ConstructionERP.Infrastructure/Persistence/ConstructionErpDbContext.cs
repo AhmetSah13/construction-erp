@@ -1,4 +1,5 @@
 using ConstructionERP.Domain.Finance;
+using ConstructionERP.Domain.Inventory;
 using ConstructionERP.Domain.Parties;
 using ConstructionERP.Domain.Projects;
 using ConstructionERP.Infrastructure.Identity;
@@ -35,6 +36,12 @@ public sealed class ConstructionErpDbContext(DbContextOptions<ConstructionErpDbC
     public DbSet<CustomerCollection> CustomerCollections => Set<CustomerCollection>();
 
     public DbSet<FinancialOpeningEntry> FinancialOpeningEntries => Set<FinancialOpeningEntry>();
+
+    public DbSet<Product> Products => Set<Product>();
+
+    public DbSet<UnitOfMeasure> UnitsOfMeasure => Set<UnitOfMeasure>();
+
+    public DbSet<Warehouse> Warehouses => Set<Warehouse>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
