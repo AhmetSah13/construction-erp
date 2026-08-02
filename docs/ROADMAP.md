@@ -118,7 +118,7 @@ depend on earlier ones in this package unless noted.
 - **Dependencies:** None.
 - **Acceptance criteria:** Met — see ADR-011.
 
-### INV-01: Product, unit and warehouse domain/backend foundation — `Active`
+### INV-01: Product, unit and warehouse domain/backend foundation — `Completed`
 
 - **Goal:** Define the backend/domain foundation for `Product`,
   `UnitOfMeasure` and `Warehouse`: unique codes, validation, archive/restore,
@@ -129,10 +129,15 @@ depend on earlier ones in this package unless noted.
   project issues, pricing, barcode scanning, frontend screens, CSV/Excel
   import.
 - **Dependencies:** INV-00 (ADR-011).
-- **Acceptance criteria:** See `docs/ACTIVE_TASK.md` for the full, current
-  acceptance criteria of this task.
+- **Acceptance criteria:** Met. `Product`, `UnitOfMeasure` and `Warehouse`
+  entities with required unique codes, validation and archive/restore;
+  migration `AddInventoryFoundation` adds their tables and seeds the default
+  "Ana Depo" warehouse; CRUD + archive/restore API contracts under
+  `/api/inventory/*`, authorization-protected; unit tests for entity and
+  validator rules, integration tests (real PostgreSQL) for archive/restore,
+  uniqueness and base-unit-of-measure reference validation.
 
-### INV-02: Product and warehouse management UI
+### INV-02: Product and warehouse management UI — `Active`
 
 - **Goal:** Let an administrator create, edit, archive and restore products
   and warehouses through the UI, consuming INV-01's API.

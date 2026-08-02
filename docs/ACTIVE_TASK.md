@@ -3,85 +3,76 @@
 _Defines only the next task. Do not add a backlog here — that lives in
 `docs/ROADMAP.md`._
 
-## INV-01: Product, Unit and Warehouse Domain/Backend Foundation
+## INV-02: Product and Warehouse Management UI
 
 ### Goal
 
-Define the backend/domain foundation for the Inventory module's three master
-data entities — `Product`, `UnitOfMeasure`, `Warehouse` — per ADR-011:
-required unique codes, validation, archive/restore behavior, API contracts,
-an EF Core migration and focused tests. This task's deliverable is the domain
-and backend foundation only, not any inventory workflow.
+Let an administrator create, edit, archive and restore products, units of
+measure and warehouses through the UI, consuming the INV-01 backend
+(`/api/inventory/products`, `/api/inventory/units-of-measure`,
+`/api/inventory/warehouses`). This task's deliverable is frontend screens
+only; the backend it consumes already exists and is not part of this task.
 
 ### Must cover
 
-1. **Product entity.** Required unique product code, name, one base
-   `UnitOfMeasure` reference, optional barcode field, archived flag (soft
-   archive/restore, not delete). Follow the existing entity conventions used
-   by comparable master-data entities in this codebase (e.g. Party/Project),
-   including how uniqueness and archiving are already implemented there.
-2. **UnitOfMeasure entity.** Minimal master data (code/name) that a Product
-   references as its base unit. No per-product conversion factors in this
-   task (deferred per ADR-011 assumption 7).
-3. **Warehouse entity.** Required unique code, name, archived flag. Migration
-   seeds exactly one default warehouse ("Ana Depo") so the system has a
-   valid warehouse from first run, without hardcoding "single warehouse"
-   anywhere in the domain model.
-4. **Validation.** Mirror the validation-layer pattern already established
-   for existing entities (e.g. how Party/Project or FinancialOpeningEntry
-   request validators are structured) rather than inventing a new validation
-   approach.
-5. **API contracts.** CRUD-shaped endpoints for Product, UnitOfMeasure and
-   Warehouse (create, update, archive, restore, list, get), authorization-
-   protected per `CLAUDE.md`'s security rules, following the existing
-   controller/contract conventions in the codebase.
-6. **Migration.** A new EF Core migration adding these entities and seeding
-   the default warehouse. Do not edit any previously applied migration.
-7. **Tests.** Unit tests for validation rules (uniqueness, required fields)
-   and integration tests (Testcontainers/PostgreSQL, per ADR-004) for
-   archive/restore and uniqueness-at-the-database-level behavior.
+1. **Product list/detail/form.** List with search and archived-filter, a
+   create/edit form (code, name, base unit of measure, optional barcode),
+   and archive/restore actions. Follow the existing list/detail/form pattern
+   already established for Projects and Parties.
+2. **Warehouse list/detail/form.** Same shape as Product, without the base
+   unit reference.
+3. **Unit of measure list/detail/form.** Same shape as Warehouse. Needed so a
+   Product form has units of measure to select from.
+4. **Server-side authorization is still authoritative.** The UI hides
+   actions a user's role cannot perform, but this is a convenience only —
+   the backend policies (`Inventory.Products.*`, `Inventory.UnitsOfMeasure.*`,
+   `Inventory.Warehouses.*`) already enforce it (CLAUDE.md "Security").
+5. **Frontend tests.** Vitest component coverage for the list/form
+   interactions, consistent with existing frontend test coverage depth for
+   Projects/Parties.
 
 ### Explicitly out of scope for this task
 
-- Stock quantities or any stock-on-hand concept.
-- Stock movements (`StockMovement`, `StockDocument`) — INV-03 onward.
-- Purchasing / goods receipt — INV-05.
-- Sales — INV-07.
-- Project material issue — INV-06.
-- Pricing / list price / overrides — INV-07.
-- Barcode scanning workflow (the `Barcode` field itself is in scope as
-  optional data; scanning UI/behavior is not).
-- Any frontend screens.
-- CSV/Excel import of products (INV-10).
+- Any backend change (INV-01's contracts, validation and migration are
+  already complete and merged).
+- Stock quantities or stock movements (INV-03).
+- Purchasing, sales, project issues, pricing (INV-05/06/07).
+- Barcode scanning workflow (the barcode field is a plain text input here).
+- CSV/Excel import (INV-10).
+- End-to-end (Playwright) coverage — add only if a task later requires it;
+  not required for this UI-only task unless existing convention says
+  otherwise for a new module's first screens.
 
 ### Relevant context
 
-- `docs/decisions/ADR-011-inventory-and-material-sales.md` — the scope and
-  entity decisions this task implements (Product, UnitOfMeasure, Warehouse
-  sections).
-- `CLAUDE.md` — nullable reference types, async APIs, authorization,
-  migration safety rules apply as they do to every other module.
-- Follow existing repository conventions for entity/validator/controller/
-  migration structure — inspect the equivalent existing files (e.g. for
-  Party, Project, or FinancialOpeningEntry) when implementing, rather than
+- `docs/decisions/ADR-011-inventory-and-material-sales.md` — the entity and
+  scope decisions this UI surfaces.
+- The INV-01 backend contracts: `ProductResponse`/`ProductWriteRequest`,
+  `UnitOfMeasureResponse`/`UnitOfMeasureWriteRequest`,
+  `WarehouseResponse`/`WarehouseWriteRequest` in
+  `backend/src/ConstructionERP.Application/Inventory/*Contracts.cs`, and the
+  endpoints in `backend/src/ConstructionERP.Api/Inventory/*Endpoints.cs`.
+- Follow existing frontend conventions for Projects/Parties (list, detail,
+  form, archive/restore actions, shared UI design system) — inspect the
+  equivalent existing frontend module before writing new screens, rather than
   designing a new pattern from scratch.
 
 ### Out of scope (process)
 
-- Do not read backend/frontend implementation files as part of scoping this
-  task (this task description was written from ADR-011 and existing
-  documented conventions only); the implementing session should inspect the
-  actual code before writing it.
+- Do not read backend implementation beyond the contracts/endpoints listed
+  above; the backend is already built and this task does not change it.
 
 ### Acceptance criteria
 
-- Product, UnitOfMeasure and Warehouse exist as backend entities with
-  required unique codes, validation and archive/restore behavior.
-- A migration adds these tables and seeds one default warehouse ("Ana
-  Depo").
-- API contracts exist for basic CRUD + archive/restore on all three
-  entities, authorization-protected.
-- Unit tests cover validation rules; integration tests cover archive/restore
-  and uniqueness against real PostgreSQL.
-- No stock quantity, movement, purchasing, sales, pricing or import code is
-  added by this task.
+- An administrator can create, edit, archive and restore a product, a unit
+  of measure and a warehouse through the UI.
+- A product's base-unit selector is populated from the units-of-measure
+  endpoint and shows a clear error when the backend rejects an archived or
+  unknown unit.
+- Archived records are hidden from the default list and can be revealed via
+  an "include archived" toggle, matching the backend's `includeArchived`
+  query parameter.
+- Frontend component tests cover the list/form interactions for all three
+  screens.
+- No backend code, stock movement, purchasing, sales, pricing or import code
+  is added by this task.

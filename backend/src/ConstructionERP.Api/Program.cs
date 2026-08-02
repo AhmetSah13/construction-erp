@@ -3,6 +3,7 @@ using ConstructionERP.Api.Authentication;
 using ConstructionERP.Api.Authorization;
 using ConstructionERP.Api.Finance;
 using ConstructionERP.Api.HealthChecks;
+using ConstructionERP.Api.Inventory;
 using ConstructionERP.Api.Parties;
 using ConstructionERP.Api.Projects;
 using ConstructionERP.Api.Validation;
@@ -82,6 +83,9 @@ app.MapCustomerReceivableEndpoints();
 app.MapCustomerCollectionEndpoints();
 app.MapCustomerFinanceSummaryEndpoints();
 app.MapFinancialOpeningEntryEndpoints();
+app.MapProductEndpoints();
+app.MapUnitOfMeasureEndpoints();
+app.MapWarehouseEndpoints();
 
 // Liveness: the process is running and can serve requests. It deliberately runs no
 // dependency checks so that a database outage never triggers a restart loop.
