@@ -125,7 +125,7 @@ public sealed class PurchasingDocumentTests
         var receipt = PostedReceipt();
         var supplierReturn = CreateReturn(
             receipt, ReturnDetails(Assert.Single(receipt.Lines).Id));
-        supplierReturn.Post(UtcNow.AddMinutes(2));
+        PostReturn(supplierReturn, UtcNow.AddMinutes(2));
 
         Assert.Throws<DomainRuleViolationException>(() =>
             supplierReturn.Update(
@@ -139,6 +139,62 @@ public sealed class PurchasingDocumentTests
         Assert.Throws<DomainRuleViolationException>(() =>
             supplierReturn.MarkReversed(UtcNow.AddMinutes(4)));
     }
+
+    [Fact]
+    public void SupplierReturn_InheritsReceiptPriceAndUsesTheSameLineRounding()
+    {
+        var receipt = CreateReceipt(ReceiptDetails() with
+        {
+            Lines = [ReceiptLine() with { Quantity = 5m, UnitPrice = 0.335m }],
+        });
+        receipt.Post(Guid.CreateVersion7(), UtcNow.AddMinutes(1));
+        var sourceLine = Assert.Single(receipt.Lines);
+
+        var supplierReturn = CreateReturn(receipt, ReturnDetails(sourceLine.Id, 3m));
+        var line = Assert.Single(supplierReturn.Lines);
+
+        Assert.Equal(sourceLine.UnitPrice, line.UnitPrice);
+        Assert.Equal(1.01m, line.LineTotal);
+        Assert.Equal(1.01m, supplierReturn.TotalAmount);
+    }
+
+    [Fact]
+    public void SupplierReturn_RequiresAPositiveQuantityWithinTheLedgerScale()
+    {
+        var receipt = PostedReceipt();
+        var sourceLine = Assert.Single(receipt.Lines);
+
+        Assert.Throws<DomainRuleViolationException>(() =>
+            CreateReturn(receipt, ReturnDetails(sourceLine.Id, 0m)));
+        Assert.Throws<DomainRuleViolationException>(() =>
+            CreateReturn(receipt, ReturnDetails(sourceLine.Id, -1m)));
+        Assert.Throws<DomainRuleViolationException>(() =>
+            CreateReturn(receipt, ReturnDetails(sourceLine.Id, 1.0000001m)));
+    }
+
+    [Fact]
+    public void ReversedSupplierReturn_CannotBeUpdatedOrPostedAgain()
+    {
+        var receipt = PostedReceipt();
+        var supplierReturn = CreateReturn(receipt, ReturnDetails(Assert.Single(receipt.Lines).Id));
+        PostReturn(supplierReturn, UtcNow.AddMinutes(2));
+        supplierReturn.MarkReversed(UtcNow.AddMinutes(3));
+
+        Assert.Throws<DomainRuleViolationException>(() =>
+            supplierReturn.Update(
+                receipt, ReturnDetails(Assert.Single(receipt.Lines).Id), UtcNow.AddMinutes(4)));
+        Assert.Throws<DomainRuleViolationException>(() =>
+            PostReturn(supplierReturn, UtcNow.AddMinutes(4)));
+    }
+
+    /// <summary>
+    /// Posts a return crediting each line its own rounding. The residual allocation that decides
+    /// these amounts for real is a persistence concern, taken under the receipt-line locks.
+    /// </summary>
+    private static void PostReturn(SupplierReturn supplierReturn, DateTime utcNow) =>
+        supplierReturn.Post(
+            supplierReturn.Lines.ToDictionary(line => line.Id, line => line.IndicativeLineTotal),
+            utcNow);
 
     private static GoodsReceipt PostedReceipt()
     {

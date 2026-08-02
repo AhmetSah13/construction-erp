@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ConstructionERP.IntegrationTests.Infrastructure;
 
@@ -20,8 +21,15 @@ namespace ConstructionERP.IntegrationTests.Infrastructure;
 /// Compose but not in CI, so readiness checks fail unless the DbContext is re-registered
 /// here with the Testcontainers connection string.
 /// </para>
+/// <para>
+/// <paramref name="testLogProvider"/> is optional and off by default: a test that needs to see
+/// what the server actually logged for a bare 500 (the Problem Details body never carries
+/// exception details) passes a <see cref="TestLogCapture"/> here rather than the API gaining any
+/// new always-on diagnostic behavior.
+/// </para>
 /// </remarks>
-public sealed class ApiFactory(string connectionString) : WebApplicationFactory<Program>
+public sealed class ApiFactory(string connectionString, ILoggerProvider? testLogProvider = null)
+    : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -34,6 +42,11 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
             services.AddDbContext<ConstructionErpDbContext>(options =>
                 options.UseNpgsql(connectionString));
         });
+
+        if (testLogProvider is not null)
+        {
+            builder.ConfigureLogging(logging => logging.AddProvider(testLogProvider));
+        }
     }
 
     private static void RemoveDbContextRegistrations<TContext>(IServiceCollection services)

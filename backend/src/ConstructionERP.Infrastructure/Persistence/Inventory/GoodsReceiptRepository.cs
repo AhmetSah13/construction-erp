@@ -61,32 +61,56 @@ internal sealed class GoodsReceiptRepository(
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         dbContext.SaveChangesAsync(cancellationToken);
 
+    public async Task SaveUpdateAsync(
+        GoodsReceipt receipt,
+        GoodsReceiptDetails details,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(receipt);
+
+        // Same lock as posting and reversal, taken before the entity is mutated: the service's
+        // earlier status read was unlocked, so a post that committed in between must be seen
+        // here rather than silently overwritten.
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var locked = await LockAndReloadReceiptAsync(receipt.Id, cancellationToken);
+        if (locked.Status != PurchasingDocumentStatus.Draft)
+        {
+            throw Conflict("Yalnızca taslak mal kabulü değiştirilebilir.");
+        }
+
+        locked.Update(details, utcNow);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task SavePostAsync(
         GoodsReceipt receipt,
         DateTime postedAtUtc,
         CancellationToken cancellationToken = default)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        await LockAndReloadReceiptAsync(receipt, cancellationToken);
-        if (receipt.Status != PurchasingDocumentStatus.Draft)
+        var locked = await LockAndReloadReceiptAsync(receipt.Id, cancellationToken);
+        if (locked.Status != PurchasingDocumentStatus.Draft)
         {
             throw Conflict("Yalnızca taslak mal kabulü post edilebilir.");
         }
 
-        await ValidateLockedSupplierAsync(receipt.SupplierPartyId, cancellationToken);
-        var movements = await BuildPostMovementsAsync(receipt, postedAtUtc, cancellationToken);
+        await ValidateLockedSupplierAsync(locked.SupplierPartyId, cancellationToken);
+        var movements = await BuildPostMovementsAsync(locked, postedAtUtc, cancellationToken);
         await stockMovements.PostAsync(movements, cancellationToken);
 
         var expenseId = Guid.CreateVersion7();
         var expense = Expense.CreatePostedPurchaseReceipt(
             expenseId,
-            receipt.Id,
-            receipt.SupplierPartyId,
-            receipt.ReceiptDate,
-            receipt.TotalAmount,
-            receipt.ReceiptNumber,
+            locked.Id,
+            locked.SupplierPartyId,
+            locked.ReceiptDate,
+            locked.TotalAmount,
+            locked.ReceiptNumber,
             postedAtUtc);
-        receipt.Post(expenseId, postedAtUtc);
+        locked.Post(expenseId, postedAtUtc);
         dbContext.Expenses.Add(expense);
         dbContext.FinancialMovements.Add(FinancialMovement.ForPostedExpense(expense, postedAtUtc));
 
@@ -107,14 +131,14 @@ internal sealed class GoodsReceiptRepository(
         CancellationToken cancellationToken = default)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-        await LockAndReloadReceiptAsync(receipt, cancellationToken);
-        if (receipt.Status != PurchasingDocumentStatus.Posted)
+        var locked = await LockAndReloadReceiptAsync(receipt.Id, cancellationToken);
+        if (locked.Status != PurchasingDocumentStatus.Posted)
         {
             throw Conflict("Bu mal kabulü daha önce ters çevrilmiş veya henüz post edilmemiş.");
         }
 
         if (await dbContext.SupplierReturns.AsNoTracking().AnyAsync(item =>
-                item.GoodsReceiptId == receipt.Id && item.Status == PurchasingDocumentStatus.Posted,
+                item.GoodsReceiptId == locked.Id && item.Status == PurchasingDocumentStatus.Posted,
                 cancellationToken))
         {
             throw new InventoryOperationException(
@@ -123,7 +147,7 @@ internal sealed class GoodsReceiptRepository(
                 "Post edilmiş tedarikçi iadeleri ters çevrilmeden mal kabulü ters çevrilemez.");
         }
 
-        if (receipt.ExpenseId is not { } expenseId)
+        if (locked.ExpenseId is not { } expenseId)
         {
             throw Conflict("Mal kabulüne bağlı gider bulunamadı.");
         }
@@ -135,7 +159,7 @@ internal sealed class GoodsReceiptRepository(
         await dbContext.Entry(expense).ReloadAsync(cancellationToken);
         if (expense.Status != ExpenseStatus.Posted
             || expense.SourceType != ExpenseSourceType.PurchaseReceipt
-            || expense.SourceDocumentId != receipt.Id)
+            || expense.SourceDocumentId != locked.Id)
         {
             throw Conflict("Mal kabulüne bağlı gider geçerli durumda değil.");
         }
@@ -152,7 +176,7 @@ internal sealed class GoodsReceiptRepository(
 
         var originals = await dbContext.StockMovements.AsNoTracking()
             .Where(movement => movement.SourceType == StockMovementSourceType.PurchaseReceipt
-                && movement.SourceDocumentId == receipt.Id
+                && movement.SourceDocumentId == locked.Id
                 && movement.ReversalOfStockMovementId == null)
             .OrderBy(movement => movement.SourceLineId)
             .ToListAsync(cancellationToken);
@@ -165,10 +189,10 @@ internal sealed class GoodsReceiptRepository(
             Guid.CreateVersion7(),
             original,
             StockMovementSourceType.PurchaseReceipt,
-            receipt.Id,
+            locked.Id,
             original.Id,
             StockMovementSourceLeg.Primary,
-            receipt.ReceiptDate,
+            locked.ReceiptDate,
             reversedAtUtc)).ToArray();
         await stockMovements.PostAsync(reversals, cancellationToken);
 
@@ -179,7 +203,7 @@ internal sealed class GoodsReceiptRepository(
             expense,
             Expense.GenerateExpenseNumber(reversedAtUtc, reversalId),
             reversedAtUtc);
-        receipt.MarkReversed(reversedAtUtc);
+        locked.MarkReversed(reversedAtUtc);
         dbContext.Expenses.Add(reversalExpense);
         dbContext.FinancialMovements.Add(
             FinancialMovement.ForReversedExpense(expense, reversalExpense, reversedAtUtc));
@@ -195,13 +219,38 @@ internal sealed class GoodsReceiptRepository(
         }
     }
 
-    private async Task LockAndReloadReceiptAsync(GoodsReceipt receipt, CancellationToken cancellationToken)
+    /// <summary>
+    /// Takes the receipt's row lock and returns the aggregate as it exists under that lock.
+    /// </summary>
+    /// <remarks>
+    /// Everything the caller read before the lock is a guess. Reloading the tracked graph in
+    /// place is not enough: a concurrent draft update replaces line rows outright, and
+    /// <c>Collection(...).Load()</c> merges query results into the existing navigation without
+    /// evicting lines that have since been deleted. The pre-lock snapshot is therefore detached
+    /// and the aggregate re-read, so posting and reversal always act on the committed lines.
+    /// </remarks>
+    private async Task<GoodsReceipt> LockAndReloadReceiptAsync(
+        Guid receiptId,
+        CancellationToken cancellationToken)
     {
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
-            $"""SELECT 1 FROM "GoodsReceipts" WHERE "Id" = {receipt.Id} FOR UPDATE""",
+            $"""SELECT 1 FROM "GoodsReceipts" WHERE "Id" = {receiptId} FOR UPDATE""",
             cancellationToken);
-        await dbContext.Entry(receipt).ReloadAsync(cancellationToken);
-        await dbContext.Entry(receipt).Collection(item => item.Lines).LoadAsync(cancellationToken);
+
+        foreach (var entry in dbContext.ChangeTracker.Entries<GoodsReceiptLine>()
+                     .Where(entry => entry.Entity.GoodsReceiptId == receiptId).ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+
+        foreach (var entry in dbContext.ChangeTracker.Entries<GoodsReceipt>()
+                     .Where(entry => entry.Entity.Id == receiptId).ToList())
+        {
+            entry.State = EntityState.Detached;
+        }
+
+        return await dbContext.GoodsReceipts.Include(item => item.Lines)
+            .FirstAsync(item => item.Id == receiptId, cancellationToken);
     }
 
     private async Task ValidateLockedSupplierAsync(Guid supplierId, CancellationToken cancellationToken)
@@ -274,8 +323,14 @@ internal sealed class GoodsReceiptRepository(
         return query;
     }
 
+    // Split query: the correlated SupplierReturns-join-SupplierReturnLines Sum() inside the
+    // Lines projection cannot be inlined alongside the other per-line scalar subqueries, so EF
+    // Core issues it as a separate command per row while the outer reader is still open. On
+    // Npgsql, without MARS, that raises NpgsqlOperationInProgressException ("a command is
+    // already in progress"). AsSplitQuery makes EF Core run each correlated subquery as its own
+    // sequential round trip instead of trying to interleave them on one open reader.
     private IQueryable<GoodsReceiptResponse> ToResponses(IQueryable<GoodsReceipt> query) =>
-        query.Select(receipt => new GoodsReceiptResponse(
+        query.AsSplitQuery().Select(receipt => new GoodsReceiptResponse(
             receipt.Id, receipt.ReceiptNumber, receipt.SupplierPartyId,
             dbContext.Parties.Where(party => party.Id == receipt.SupplierPartyId)
                 .Select(party => party.DisplayName).First(),
@@ -298,7 +353,32 @@ internal sealed class GoodsReceiptRepository(
                 dbContext.UnitsOfMeasure.Where(unit => unit.Id == line.UnitOfMeasureId).Select(unit => unit.Code).First(),
                 dbContext.UnitsOfMeasure.Where(unit => unit.Id == line.UnitOfMeasureId).Select(unit => unit.QuantityScale).First(),
                 line.Quantity, line.UnitPrice,
-                decimal.Round(line.Quantity * line.UnitPrice, 2, MidpointRounding.AwayFromZero))).ToList()));
+                decimal.Round(line.Quantity * line.UnitPrice, 2, MidpointRounding.AwayFromZero),
+                PostedReturnQuantity(dbContext, line.Id),
+                line.Quantity - PostedReturnQuantity(dbContext, line.Id) < 0m
+                    ? 0m
+                    : line.Quantity - PostedReturnQuantity(dbContext, line.Id))).ToList()));
+
+    /// <summary>
+    /// Cumulative quantity posted, non-reversed <c>SupplierReturn</c> lines have returned against
+    /// one receipt line. Mirrors <see cref="SupplierReturnRepository.SumPostedQuantityForReceiptLineAsync"/>
+    /// so the two response projections agree.
+    /// </summary>
+    /// <remarks>
+    /// Static and takes <paramref name="dbContext"/> as a parameter rather than closing over the
+    /// repository instance: an instance method referenced from inside a client-evaluated
+    /// projection makes EF Core treat <c>this</c> as a captured constant, which it refuses to
+    /// translate (see the "client projection contains a reference to a constant expression"
+    /// diagnostic this fixes).
+    /// </remarks>
+    private static decimal PostedReturnQuantity(
+        ConstructionErpDbContext dbContext,
+        Guid goodsReceiptLineId) =>
+        dbContext.SupplierReturns
+            .Where(supplierReturn => supplierReturn.Status == PurchasingDocumentStatus.Posted)
+            .SelectMany(supplierReturn => supplierReturn.Lines)
+            .Where(returnLine => returnLine.GoodsReceiptLineId == goodsReceiptLineId)
+            .Sum(returnLine => (decimal?)returnLine.Quantity) ?? 0m;
 
     private static bool IsUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation };

@@ -391,6 +391,9 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<Guid?>("SupplierReturnId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateOnly>("ValueDate")
                         .HasColumnType("date");
 
@@ -437,6 +440,11 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.HasIndex("ProjectId", "ValueDate")
                         .HasDatabaseName("IX_FinancialMovements_ProjectId_ValueDate");
 
+                    b.HasIndex("SupplierReturnId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FinancialMovements_SupplierReturnId_Kind")
+                        .HasFilter("\"SupplierReturnId\" IS NOT NULL");
+
                     b.ToTable("FinancialMovements", null, t =>
                         {
                             t.HasCheckConstraint("CK_FinancialMovements_AccountPosition_RequiresAccount", "\"PositionType\" <> 'Account' OR \"FinancialAccountId\" IS NOT NULL");
@@ -450,6 +458,8 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_FinancialMovements_Settlement_HasOneSource", "(\"Kind\" NOT IN ('SupplierPaymentSettlement',\n                'SupplierPaymentSettlementReversal')\n    OR ((\"ExpenseId\" IS NOT NULL) <> (\"FinancialOpeningEntryId\" IS NOT NULL)))\nAND (\"Kind\" NOT IN ('CustomerCollectionSettlement',\n                    'CustomerCollectionSettlementReversal')\n    OR ((\"CustomerReceivableId\" IS NOT NULL)\n        <> (\"FinancialOpeningEntryId\" IS NOT NULL)))");
 
                             t.HasCheckConstraint("CK_FinancialMovements_SignedAmount_NotZero", "\"SignedAmount\" <> 0");
+
+                            t.HasCheckConstraint("CK_FinancialMovements_SupplierReturn_MatchesKind", "(\"Kind\" IN ('SupplierReturnCredit', 'SupplierReturnCreditReversal'))\n    = (\"SupplierReturnId\" IS NOT NULL)\nAND (\"Kind\" NOT IN ('SupplierReturnCredit', 'SupplierReturnCreditReversal')\n    OR \"ExpenseId\" IS NOT NULL)");
                         });
                 });
 
@@ -1043,6 +1053,10 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<decimal?>("CreditedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
                     b.Property<Guid>("GoodsReceiptLineId")
                         .HasColumnType("uuid");
 
@@ -1080,6 +1094,8 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
 
                     b.ToTable("SupplierReturnLines", null, t =>
                         {
+                            t.HasCheckConstraint("CK_SupplierReturnLines_CreditedAmount", "\"CreditedAmount\" IS NULL OR \"CreditedAmount\" >= 0");
+
                             t.HasCheckConstraint("CK_SupplierReturnLines_PositiveQuantity", "\"Quantity\" > 0");
 
                             t.HasCheckConstraint("CK_SupplierReturnLines_PositiveUnitPrice", "\"UnitPrice\" > 0");
@@ -1628,6 +1644,11 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.HasOne("ConstructionERP.Domain.Projects.Project", null)
                         .WithMany()
                         .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.SupplierReturn", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierReturnId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

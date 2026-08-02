@@ -26,6 +26,12 @@ public sealed record GoodsReceiptResponse(
     DateTime? ReversedAtUtc,
     IReadOnlyList<GoodsReceiptLineResponse> Lines);
 
+/// <summary>
+/// <paramref name="AlreadyReturnedQuantity"/> and <paramref name="RemainingReturnableQuantity"/>
+/// are derived from posted, non-reversed <c>SupplierReturn</c> lines against this receipt line.
+/// They are advisory for client display; the authoritative check re-derives them under lock when
+/// a return actually posts (ADR-011 INV-05C).
+/// </summary>
 public sealed record GoodsReceiptLineResponse(
     Guid Id,
     Guid ProductId,
@@ -36,7 +42,9 @@ public sealed record GoodsReceiptLineResponse(
     int QuantityScale,
     decimal Quantity,
     decimal UnitPrice,
-    decimal LineTotal);
+    decimal LineTotal,
+    decimal AlreadyReturnedQuantity,
+    decimal RemainingReturnableQuantity);
 
 public sealed record GoodsReceiptWriteRequest(
     Guid? SupplierPartyId,

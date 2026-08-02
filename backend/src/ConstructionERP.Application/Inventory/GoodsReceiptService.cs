@@ -67,8 +67,25 @@ public sealed class GoodsReceiptService(
 
         var details = await ResolveDetailsAsync(request, cancellationToken);
         if (details.Error is { } error) return OperationResult.Failure<GoodsReceiptResponse>(error);
-        receipt.Update(details.Value!, timeProvider.GetUtcNow().UtcDateTime);
-        await receipts.SaveChangesAsync(cancellationToken);
+
+        // The status check above is an unlocked fast path. SaveUpdateAsync locks the receipt row
+        // and re-decides the lifecycle under that lock, so a post that wins the race is answered
+        // with the same stable conflict instead of having its lines overwritten.
+        try
+        {
+            await receipts.SaveUpdateAsync(
+                receipt, details.Value!, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+        }
+        catch (InventoryOperationException exception)
+        {
+            return OperationResult.Failure<GoodsReceiptResponse>(exception.ToOperationError());
+        }
+        catch (DomainRuleViolationException exception)
+        {
+            return OperationResult.Failure<GoodsReceiptResponse>(OperationError.Invalid(
+                "lines", exception.Message, InventoryErrorCodes.InvalidQuantity));
+        }
+
         return OperationResult.Success(await MustLoadAsync(id, cancellationToken));
     }
 

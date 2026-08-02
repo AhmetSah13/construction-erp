@@ -24,6 +24,10 @@ public static class InventoryErrorCodes
     public const string OpenGoodsReceipt = "inventory.open_goods_receipt";
     public const string ActiveSupplierReturn = "inventory.active_supplier_return";
     public const string ActiveSupplierPayment = "inventory.active_supplier_payment";
+    public const string OpenSupplierReturn = "inventory.open_supplier_return";
+    public const string SourceReceiptNotPosted = "inventory.source_receipt_not_posted";
+    public const string ReturnQuantityExceeded = "inventory.return_quantity_exceeded";
+    public const string InsufficientPayable = "inventory.insufficient_payable";
 }
 
 public sealed class InventoryOperationException(

@@ -135,6 +135,17 @@ internal sealed class UnitOfMeasureRepository(ConstructionErpDbContext dbContext
                 "Açık taslak mal kabulünde kullanılan ölçü birimi arşivlenemez.");
         }
 
+        if (await dbContext.SupplierReturns.AsNoTracking()
+                .Where(supplierReturn => supplierReturn.Status == PurchasingDocumentStatus.Draft)
+                .SelectMany(supplierReturn => supplierReturn.Lines)
+                .AnyAsync(line => line.UnitOfMeasureId == unitOfMeasure.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenSupplierReturn,
+                "Açık taslak tedarikçi iadesinde kullanılan ölçü birimi arşivlenemez.");
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

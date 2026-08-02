@@ -154,12 +154,14 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
         }
 
         var postedPaymentAmount = await SumPostedPaymentAmountAsync(expenseId, null, cancellationToken);
-        var remaining = expense.Amount - postedPaymentAmount;
+        var supplierReturnCreditAmount = await SumSupplierReturnCreditAsync(expenseId, cancellationToken);
+        var remaining = expense.Amount - postedPaymentAmount - supplierReturnCreditAmount;
 
         return new ExpenseSettlementSummary(
             expense.Id,
             expense.Amount,
             postedPaymentAmount,
+            supplierReturnCreditAmount,
             remaining < 0m ? 0m : remaining,
             remaining <= 0m && expense.Status == ExpenseStatus.Posted,
             expense.Currency);
@@ -218,7 +220,11 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
             excludingPaymentId: payment.Id,
             cancellationToken);
 
-        var remaining = expense.Amount - alreadyPosted;
+        // A posted supplier return credits part of this payable. Ignoring it here would let a
+        // payment drive the derived position below zero, which no reversal could explain.
+        var remaining = expense.Amount
+                        - alreadyPosted
+                        - await SumSupplierReturnCreditAsync(expenseId, cancellationToken);
 
         if (payment.Amount > remaining)
         {
@@ -226,6 +232,20 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
                 $"Payment would overpay the expense. Remaining amount is {remaining} {expense.Currency}.");
         }
     }
+
+    /// <summary>
+    /// Net supplier-return credit against the expense: posted credits less any that a return
+    /// reversal has restored.
+    /// </summary>
+    private async Task<decimal> SumSupplierReturnCreditAsync(
+        Guid expenseId,
+        CancellationToken cancellationToken) =>
+        -await dbContext.FinancialMovements.AsNoTracking()
+            .Where(movement => movement.ExpenseId == expenseId
+                               && (movement.Kind == FinancialMovementKind.SupplierReturnCredit
+                                   || movement.Kind
+                                   == FinancialMovementKind.SupplierReturnCreditReversal))
+            .SumAsync(movement => movement.SignedAmount, cancellationToken);
 
     private async Task LockOpeningEntryAndCheckRemainingAsync(
         SupplierPayment payment,

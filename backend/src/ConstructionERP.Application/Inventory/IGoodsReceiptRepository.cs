@@ -39,6 +39,19 @@ public interface IGoodsReceiptRepository
 
     void Add(GoodsReceipt receipt);
 
+    /// <summary>
+    /// Replaces a draft receipt's header and lines in one transaction, having first locked the
+    /// receipt row and re-decided its lifecycle under that lock.
+    /// </summary>
+    /// <exception cref="InventoryOperationException">
+    /// The receipt stopped being a draft before the lock was granted — a concurrent post won.
+    /// </exception>
+    Task SaveUpdateAsync(
+        GoodsReceipt receipt,
+        GoodsReceiptDetails details,
+        DateTime utcNow,
+        CancellationToken cancellationToken = default);
+
     Task SavePostAsync(
         GoodsReceipt receipt,
         DateTime postedAtUtc,

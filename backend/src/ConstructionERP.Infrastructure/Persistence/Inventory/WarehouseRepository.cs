@@ -130,6 +130,16 @@ internal sealed class WarehouseRepository(ConstructionErpDbContext dbContext) : 
                 "Açık taslak mal kabulü olan depo arşivlenemez.");
         }
 
+        if (await dbContext.SupplierReturns.AsNoTracking().AnyAsync(supplierReturn =>
+                supplierReturn.Status == PurchasingDocumentStatus.Draft
+                && supplierReturn.WarehouseId == warehouse.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenSupplierReturn,
+                "Açık taslak tedarikçi iadesi olan depo arşivlenemez.");
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

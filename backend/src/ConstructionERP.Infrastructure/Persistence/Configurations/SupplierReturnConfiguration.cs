@@ -1,3 +1,4 @@
+using ConstructionERP.Domain.Finance;
 using ConstructionERP.Domain.Inventory;
 using ConstructionERP.Domain.Parties;
 using Microsoft.EntityFrameworkCore;
@@ -94,6 +95,13 @@ internal sealed class SupplierReturnLineConfiguration : IEntityTypeConfiguration
             table.HasCheckConstraint(
                 "CK_SupplierReturnLines_PositiveUnitPrice",
                 "\"UnitPrice\" > 0");
+
+            // Null until the return posts; never negative. A credit above the source receipt
+            // line's rounded total is prevented by the allocation taken under the receipt-line
+            // lock, which the database cannot express as a row-local constraint.
+            table.HasCheckConstraint(
+                "CK_SupplierReturnLines_CreditedAmount",
+                "\"CreditedAmount\" IS NULL OR \"CreditedAmount\" >= 0");
         });
 
         builder.HasKey(line => line.Id);
@@ -104,6 +112,8 @@ internal sealed class SupplierReturnLineConfiguration : IEntityTypeConfiguration
         builder.Property(line => line.UnitPrice)
             .HasPrecision(GoodsReceipt.UnitPricePrecision, GoodsReceipt.UnitPriceScale)
             .IsRequired();
+        builder.Property(line => line.CreditedAmount)
+            .HasPrecision(Money.AmountPrecision, Money.AmountScale);
 
         builder.HasOne<GoodsReceiptLine>()
             .WithMany()

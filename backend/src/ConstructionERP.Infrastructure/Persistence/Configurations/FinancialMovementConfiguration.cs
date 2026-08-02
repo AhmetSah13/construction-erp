@@ -1,4 +1,5 @@
 using ConstructionERP.Domain.Finance;
+using ConstructionERP.Domain.Inventory;
 using ConstructionERP.Domain.Parties;
 using ConstructionERP.Domain.Projects;
 using Microsoft.EntityFrameworkCore;
@@ -82,6 +83,18 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
                         OR (("CustomerReceivableId" IS NOT NULL)
                             <> ("FinancialOpeningEntryId" IS NOT NULL)))
                     """);
+
+                // A supplier-return credit names the return that caused it, and only a return
+                // credit may name one. The credit always belongs to a receipt-owned expense, so
+                // the expense reference is required with it.
+                table.HasCheckConstraint(
+                    "CK_FinancialMovements_SupplierReturn_MatchesKind",
+                    """
+                    ("Kind" IN ('SupplierReturnCredit', 'SupplierReturnCreditReversal'))
+                        = ("SupplierReturnId" IS NOT NULL)
+                    AND ("Kind" NOT IN ('SupplierReturnCredit', 'SupplierReturnCreditReversal')
+                        OR "ExpenseId" IS NOT NULL)
+                    """);
             });
 
         builder.HasKey(movement => movement.Id);
@@ -157,6 +170,14 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
             .HasFilter(@"""FinancialOpeningEntryId"" IS NOT NULL")
             .HasDatabaseName("IX_FinancialMovements_FinancialOpeningEntryId_Kind");
 
+        // Exactly one credit and at most one credit reversal per supplier return. This is the
+        // final barrier behind the lifecycle checks: a duplicate or concurrent post/reversal
+        // cannot append a second payable effect for the same return.
+        builder.HasIndex(movement => new { movement.SupplierReturnId, movement.Kind })
+            .IsUnique()
+            .HasFilter(@"""SupplierReturnId"" IS NOT NULL")
+            .HasDatabaseName("IX_FinancialMovements_SupplierReturnId_Kind");
+
         builder.HasIndex(movement => new { movement.PartyId, movement.ValueDate })
             .HasDatabaseName("IX_FinancialMovements_PartyId_ValueDate");
 
@@ -207,6 +228,10 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
 
         builder.HasOne<FinancialOpeningEntry>()
             .WithMany().HasForeignKey(movement => movement.FinancialOpeningEntryId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<SupplierReturn>()
+            .WithMany().HasForeignKey(movement => movement.SupplierReturnId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -164,6 +164,17 @@ internal sealed class ProductRepository(ConstructionErpDbContext dbContext) : IP
                 "Açık taslak mal kabulü olan ürün arşivlenemez.");
         }
 
+        if (await dbContext.SupplierReturns.AsNoTracking()
+                .Where(supplierReturn => supplierReturn.Status == PurchasingDocumentStatus.Draft)
+                .SelectMany(supplierReturn => supplierReturn.Lines)
+                .AnyAsync(line => line.ProductId == product.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenSupplierReturn,
+                "Açık taslak tedarikçi iadesi olan ürün arşivlenemez.");
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

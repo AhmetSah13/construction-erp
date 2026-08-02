@@ -63,10 +63,16 @@ public sealed record SupplierPaymentListQuery(
 /// <summary>
 /// Derived settlement view for a posted expense. Nothing here is stored on the expense row.
 /// </summary>
+/// <remarks>
+/// <c>ExpenseAmount - PostedPaymentAmount - SupplierReturnCreditAmount = RemainingAmount</c>
+/// (before the zero clamp). <see cref="SupplierReturnCreditAmount"/> is the net posted supplier
+/// return credit against this expense — zero for an expense no return has ever touched.
+/// </remarks>
 public sealed record ExpenseSettlementSummary(
     Guid ExpenseId,
     decimal ExpenseAmount,
     decimal PostedPaymentAmount,
+    decimal SupplierReturnCreditAmount,
     decimal RemainingAmount,
     bool IsFullySettled,
     string Currency);

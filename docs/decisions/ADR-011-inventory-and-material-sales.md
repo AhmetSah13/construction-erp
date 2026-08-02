@@ -282,6 +282,155 @@ orchestration, which belongs to INV-05B.
 - Draft receipts block archiving their supplier, warehouse, products and base units.
   Posted records remain immutable and visible after their masters are archived.
 
+## INV-05C supplier-return workflow amendment
+
+This section was approved for the INV-05C supplier-return posting and reversal
+workflow. It builds on the INV-05A domain shape and the INV-05B goods-receipt
+posting pattern without changing either.
+
+### 1. Lifecycle
+
+- `SupplierReturn` owns `Draft -> Posted -> Reversed`, mirroring `GoodsReceipt`.
+  Draft returns may be replaced; posted and reversed returns are immutable.
+- A return references exactly one posted goods receipt for its lifetime; the
+  reference cannot change on update. Each return line references one authoritative
+  `GoodsReceiptLine`; product, warehouse, base unit and unit price are inherited
+  from that line and are not accepted as request input. The operator enters only a
+  positive return quantity per line.
+- Multiple partial returns against the same receipt are allowed. The cumulative
+  posted return quantity for a receipt line must never exceed that line's received
+  quantity; this is enforced both at draft time (advisory) and again under lock at
+  post time (authoritative).
+- A posted return may be reversed exactly once. A reversal counter-record cannot
+  itself be reversed; a later correction requires a new ordinary return document.
+
+### 2. Payable-credit ownership and typed source identity
+
+- Posting a supplier return credits the payable that its source receipt's Finance
+  `Expense` raised. The credit is a `FinancialMovement` of kind
+  `SupplierReturnCredit`, carrying the typed, non-inferred `SupplierReturnId` and
+  the receipt-owned `ExpenseId` together; a reversal appends the equal and
+  opposite `SupplierReturnCreditReversal`. Neither kind may exist without the
+  other's paired identifier — enforced by
+  `CK_FinancialMovements_SupplierReturn_MatchesKind`.
+- A supplier return is a payable adjustment, not a cash event. It never creates,
+  reduces or references a cash/bank `FinancialAccount` movement. Supplier refunds
+  and vendor-credit balances remain out of scope (see Out of scope).
+- `IX_FinancialMovements_SupplierReturnId_Kind` is a unique filtered index over
+  `(SupplierReturnId, Kind)`. It is the final barrier behind the lifecycle checks:
+  a duplicate or concurrent post/reversal cannot append a second payable effect
+  for the same return.
+
+### 3. Liability floor and interaction with supplier payments
+
+- The receipt liability still outstanding is derived, never stored: the sum of
+  every `FinancialMovement.SignedAmount` for the receipt's `Expense`
+  (`SupplierExpenseLiability`, posted payments, and any earlier return credits).
+  A return's credit amount may never exceed that outstanding sum; posting is
+  refused with `inventory.insufficient_payable` when it would.
+- Supplier-payment posting (`SupplierPaymentRepository.LockExpenseAndCheckRemainingAsync`
+  and `GetSettlementSummaryAsync`) subtracts the net posted supplier-return credit
+  for the expense from the remaining payable, alongside posted payments. A payment
+  that would overpay the reduced liability is refused with the same ADR-008
+  overpay rule; reversing the return restores the original headroom.
+- `ExpenseSettlementSummary` exposes `SupplierReturnCreditAmount` alongside
+  `PostedPaymentAmount`, so that
+  `ExpenseAmount - PostedPaymentAmount - SupplierReturnCreditAmount = RemainingAmount`
+  (before the zero clamp) always reconciles for a caller of
+  `GET /api/expenses/{id}/settlement-summary`.
+- Supplier statements (`GetPartyStatementAsync`) sum every `Payable` movement for
+  the party regardless of kind, so `SupplierReturnCredit` and
+  `SupplierReturnCreditReversal` rows appear in the statement and its running and
+  closing balances without special-casing.
+- Project-cost reporting (`GetProjectCostSummaryAsync`) restricts every total to
+  `Manual`-sourced expenses. Receipt-owned expenses, their payments and their
+  return credits are inventory-owned and are excluded from
+  `PostedExpenseAmount`, `NetProjectCost`, `SupplierPaymentAmount` and the monthly
+  breakdown, exactly as INV-05B already excluded the receipt liability itself.
+  Return credits are never added to the ordinary operational-expense list.
+
+### 4. Inherited price and rounding
+
+- Product, base unit and unit price are copied from the source `GoodsReceiptLine`
+  and are immutable on the return line; only quantity varies.
+- Each return line's indicative total uses the same commercial rounding rule as
+  `GoodsReceiptLine`: `Quantity * UnitPrice` rounded to two decimals with midpoint
+  values away from zero.
+- **Residual allocation.** The receipt line's liability was rounded once, from
+  received quantity times unit price, so independently rounded partial returns do
+  not add back up to it. The credit a return line receives is therefore decided
+  per source `GoodsReceiptLine`, under the receipt-line lock, as follows:
+  1. `receiptLineTotal = round(ReceivedQuantity * UnitPrice, 2, away from zero)`.
+  2. `uncredited = max(receiptLineTotal - Σ CreditedAmount of active Posted return
+     lines for that receipt line, 0)`. Reversed returns are excluded, so reversing
+     a return returns its credit to the residual.
+  3. A return that brings the cumulative returned quantity up to the received
+     quantity is credited the whole remaining `uncredited` — a cent more or less
+     than its own rounding, whichever settles the line exactly.
+  4. Any other return is credited `min(indicative line total, uncredited)`.
+  Net credits for a receipt line therefore never exceed its rounded total, a full
+  physical return always leaves exactly zero liability for that line, and a
+  legitimate final return is never rejected merely because earlier partial
+  rounding consumed an extra cent — it is credited what is actually left.
+- Multi-line returns evaluate the residual independently per source receipt line;
+  a document never pools or redistributes residuals across its lines.
+- The allocated amount is persisted on `SupplierReturnLine.CreditedAmount`
+  (`numeric(18,2)`, null while Draft). It is not derivable from the line's own
+  quantity and price once other returns post or reverse, and inferring it from the
+  document-level `FinancialMovement` would be ambiguous for a multi-line return.
+  Reversal restores the persisted `CreditedAmount`, never a recomputed figure.
+
+### 5. Lock order
+
+Posting and reversal take locks in one fixed order, so purchasing paths cannot
+deadlock against each other:
+
+1. `SupplierReturns` row (`FOR UPDATE`), reloaded to reject a stale Draft.
+2. Source `GoodsReceipts` row (`FOR UPDATE`); must still be Posted.
+3. Referenced `GoodsReceiptLines`, locked by ascending line ID (`FOR UPDATE`);
+   remaining returnable quantity is recomputed from posted, non-reversed returns
+   only after this lock is held.
+4. The receipt-owned `Expenses` row (`FOR UPDATE`); revalidated Posted,
+   `PurchaseReceipt`-sourced and linked to this receipt.
+5. The existing ADR-011 stock locks: active-master `FOR SHARE` locks in
+   Product-then-UnitOfMeasure-then-Warehouse order, then the transaction-scoped
+   `(ProductId, WarehouseId)` advisory locks, with availability re-summed only
+   after those locks are held.
+
+Stock is appended before the payable credit is checked and written, so a
+negative-stock refusal leaves no partial payable effect. Goods-receipt posting,
+reversal and supplier-payment posting/reversal take the same receipt-before-
+expense-before-stock relative order, so no two purchasing paths can deadlock.
+
+### 6. Stable conflict codes
+
+Turkish, machine-readable codes added for this workflow:
+
+- `inventory.source_receipt_not_posted`: the return's goods receipt is not (or
+  no longer) posted.
+- `inventory.return_quantity_exceeded`: the return would exceed the receipt
+  line's remaining returnable quantity.
+- `inventory.insufficient_payable`: the return credit would exceed the receipt's
+  outstanding liability.
+- `inventory.open_supplier_return`: an open draft return blocks archiving its
+  supplier, product, unit or warehouse.
+
+These follow the existing Turkish Inventory error contract (see the INV-03
+integrity amendment, section 8) and are returned as stable 409 Problem Details,
+never as raw SQL or exception text.
+
+### 7. Authoritative remaining-returnable quantities
+
+- `GoodsReceiptLineResponse` and `SupplierReturnLineResponse` both expose
+  `AlreadyReturnedQuantity` and `RemainingReturnableQuantity`, computed
+  server-side from posted, non-reversed `SupplierReturn` lines against the same
+  receipt line (a return excludes its own posted line from that sum, so it never
+  counts itself against its own remainder).
+- These fields are advisory display values only. The authoritative decision is
+  always the one taken under the section 5 locks at post time; a client must not
+  compute or trust its own derived remainder to decide whether a post will
+  succeed.
+
 ## Context
 
 The business has been discovered to operate as a hybrid company, not a pure
@@ -491,6 +640,12 @@ the ADR-007 rule against independent mutable balance fields.
   either duplicate financial state in Inventory (violating ADR-007) or create
   a circular dependency between modules; the integration contract must be
   reviewed carefully at INV-07.
+- **Supplier-return rounding drift — resolved.** Independently rounded partial
+  returns used to drift by a cent against the receipt line's own rounded total,
+  which could over-credit the receipt or make a legitimate final return fail. The
+  residual-allocation rule in INV-05C section 4 settles each source receipt line
+  exactly; the allocated amount is persisted per return line so reversal restores
+  what was actually credited.
 
 ## Out of scope (first release)
 
@@ -505,6 +660,9 @@ the ADR-007 rule against independent mutable balance fields.
   not defaulted).
 - Cost-valuation method (FIFO/weighted-average/last-cost) — must be decided
   before project-issue costing is implemented.
+- Supplier refunds and vendor-credit balances (INV-05C): a supplier return only
+  credits the receipt-owned payable it references; it never produces cash
+  movement or a standing vendor-credit balance a supplier could apply elsewhere.
 
 ## Revisit triggers
 

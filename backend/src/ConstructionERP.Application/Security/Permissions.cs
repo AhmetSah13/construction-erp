@@ -133,6 +133,19 @@ public static class Permissions
             public const string Post = "Inventory.Purchasing.Post";
             public const string Reverse = "Inventory.Purchasing.Reverse";
         }
+
+        /// <summary>
+        /// Returning received material is authorized separately from receiving it: it removes
+        /// stock and credits a supplier payable, so it is not implied by receipt permissions.
+        /// </summary>
+        public static class SupplierReturns
+        {
+            public const string Read = "Inventory.SupplierReturns.Read";
+            public const string Create = "Inventory.SupplierReturns.Create";
+            public const string Update = "Inventory.SupplierReturns.Update";
+            public const string Post = "Inventory.SupplierReturns.Post";
+            public const string Reverse = "Inventory.SupplierReturns.Reverse";
+        }
     }
 
     /// <summary>Every permission that must have a registered policy.</summary>
@@ -202,5 +215,10 @@ public static class Permissions
         Inventory.Purchasing.Update,
         Inventory.Purchasing.Post,
         Inventory.Purchasing.Reverse,
+        Inventory.SupplierReturns.Read,
+        Inventory.SupplierReturns.Create,
+        Inventory.SupplierReturns.Update,
+        Inventory.SupplierReturns.Post,
+        Inventory.SupplierReturns.Reverse,
     ];
 }

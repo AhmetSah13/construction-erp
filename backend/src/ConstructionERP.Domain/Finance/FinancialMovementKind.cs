@@ -56,4 +56,13 @@ public enum FinancialMovementKind
 
     /// <summary>An opening reversal cancelled that pre-existing account position.</summary>
     FinancialAccountOpeningBalanceReversal = 14,
+
+    /// <summary>
+    /// A posted supplier return reduced the payable raised by the goods receipt it returns
+    /// against. The credit belongs to that receipt's expense; it is not a refund.
+    /// </summary>
+    SupplierReturnCredit = 15,
+
+    /// <summary>A supplier-return reversal restored the previously credited payable.</summary>
+    SupplierReturnCreditReversal = 16,
 }

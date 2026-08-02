@@ -16,6 +16,7 @@ namespace ConstructionERP.Application.Parties;
 public sealed class PartyService(
     IPartyRepository parties,
     IGoodsReceiptRepository goodsReceipts,
+    ISupplierReturnRepository supplierReturns,
     TimeProvider timeProvider)
 {
     public Task<PagedResult<PartyResponse>> SearchAsync(
@@ -124,6 +125,14 @@ public sealed class PartyService(
                 "Tedarikçi arşivlenemez.",
                 "Açık taslak mal kabulü olan tedarikçi arşivlenemez.",
                 InventoryErrorCodes.OpenGoodsReceipt));
+        }
+
+        if (await supplierReturns.HasOpenDraftForSupplierAsync(id, cancellationToken))
+        {
+            return OperationResult.Failure<PartyResponse>(OperationError.Conflict(
+                "Tedarikçi arşivlenemez.",
+                "Açık taslak tedarikçi iadesi olan tedarikçi arşivlenemez.",
+                InventoryErrorCodes.OpenSupplierReturn));
         }
 
         party.Archive(timeProvider.GetUtcNow().UtcDateTime);

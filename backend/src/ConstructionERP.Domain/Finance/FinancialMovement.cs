@@ -46,7 +46,8 @@ public sealed class FinancialMovement
         string description,
         DateOnly valueDate,
         DateTime recordedAtUtc,
-        Guid? financialOpeningEntryId = null)
+        Guid? financialOpeningEntryId = null,
+        Guid? supplierReturnId = null)
     {
         if (signedAmount == 0m)
         {
@@ -101,6 +102,7 @@ public sealed class FinancialMovement
         ValueDate = valueDate;
         RecordedAtUtc = recordedAtUtc;
         FinancialOpeningEntryId = financialOpeningEntryId;
+        SupplierReturnId = supplierReturnId;
     }
 
     public Guid Id { get; private set; }
@@ -131,6 +133,12 @@ public sealed class FinancialMovement
     /// be inferred from the opening number's prefix.
     /// </summary>
     public Guid? FinancialOpeningEntryId { get; private set; }
+
+    /// <summary>
+    /// The supplier return that caused this movement. It is the authoritative, typed source
+    /// identity of a return credit and its reversal; nothing is inferred from the return number.
+    /// </summary>
+    public Guid? SupplierReturnId { get; private set; }
 
     public FinancialPositionType PositionType { get; private set; }
 
@@ -217,6 +225,95 @@ public sealed class FinancialMovement
             reversal.ExpenseDate,
             recordedAtUtc);
     }
+
+    /// <summary>
+    /// The single credit a posted supplier return appends against the payable its goods receipt
+    /// raised. The company owes the supplier less, but no money moves: a refund would be a
+    /// separate cash event and is out of scope.
+    /// </summary>
+    public static FinancialMovement ForSupplierReturnCredit(
+        Guid supplierReturnId,
+        string returnNumber,
+        Expense expense,
+        decimal amount,
+        DateOnly valueDate,
+        DateTime recordedAtUtc) =>
+        ForSupplierReturn(
+            supplierReturnId,
+            $"Tedarikçi iadesi {returnNumber}",
+            expense,
+            FinancialMovementKind.SupplierReturnCredit,
+            -EnsurePositive(amount),
+            valueDate,
+            recordedAtUtc);
+
+    /// <summary>
+    /// The equal and opposite movement a supplier-return reversal appends, restoring the
+    /// receipt liability the credit reduced.
+    /// </summary>
+    public static FinancialMovement ForReversedSupplierReturnCredit(
+        Guid supplierReturnId,
+        string returnNumber,
+        Expense expense,
+        decimal amount,
+        DateOnly valueDate,
+        DateTime recordedAtUtc) =>
+        ForSupplierReturn(
+            supplierReturnId,
+            $"Tedarikçi iade iptali {returnNumber}",
+            expense,
+            FinancialMovementKind.SupplierReturnCreditReversal,
+            EnsurePositive(amount),
+            valueDate,
+            recordedAtUtc);
+
+    private static FinancialMovement ForSupplierReturn(
+        Guid supplierReturnId,
+        string description,
+        Expense expense,
+        FinancialMovementKind kind,
+        decimal signedAmount,
+        DateOnly valueDate,
+        DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(expense);
+
+        if (supplierReturnId == Guid.Empty)
+        {
+            throw new DomainRuleViolationException("Supplier return identifier is required.");
+        }
+
+        if (expense.Status != ExpenseStatus.Posted
+            || expense.SourceType != ExpenseSourceType.PurchaseReceipt)
+        {
+            throw new DomainRuleViolationException(
+                "Only a posted goods-receipt expense can carry a supplier return credit.");
+        }
+
+        return new FinancialMovement(
+            Guid.CreateVersion7(),
+            expense.SupplierPartyId,
+            expense.ProjectId,
+            financialAccountId: null,
+            paymentId: null,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            FinancialPositionType.Payable,
+            kind,
+            signedAmount,
+            expense.Currency,
+            expense.Id,
+            description,
+            valueDate,
+            recordedAtUtc,
+            financialOpeningEntryId: null,
+            supplierReturnId);
+    }
+
+    private static decimal EnsurePositive(decimal amount) => amount > 0m
+        ? amount
+        : throw new DomainRuleViolationException(
+            "A supplier return credit amount must be greater than zero.");
 
     public static FinancialMovement ForPostedPayment(
         SupplierPayment payment,
