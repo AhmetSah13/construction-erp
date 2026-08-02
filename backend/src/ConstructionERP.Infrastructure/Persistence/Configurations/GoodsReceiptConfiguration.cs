@@ -56,6 +56,10 @@ internal sealed class GoodsReceiptConfiguration : IEntityTypeConfiguration<Goods
             .HasDatabaseName("IX_GoodsReceipts_SupplierPartyId");
         builder.HasIndex(receipt => receipt.WarehouseId)
             .HasDatabaseName("IX_GoodsReceipts_WarehouseId");
+        builder.HasIndex(receipt => receipt.ExpenseId)
+            .IsUnique()
+            .HasFilter(@"""ExpenseId"" IS NOT NULL")
+            .HasDatabaseName("UX_GoodsReceipts_ExpenseId");
 
         builder.HasOne<Party>()
             .WithMany()
@@ -67,6 +71,10 @@ internal sealed class GoodsReceiptConfiguration : IEntityTypeConfiguration<Goods
             .HasForeignKey(receipt => receipt.WarehouseId)
             .OnDelete(DeleteBehavior.Restrict)
             .IsRequired();
+        builder.HasOne<ConstructionERP.Domain.Finance.Expense>()
+            .WithMany()
+            .HasForeignKey(receipt => receipt.ExpenseId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(receipt => receipt.Lines)
             .WithOne()

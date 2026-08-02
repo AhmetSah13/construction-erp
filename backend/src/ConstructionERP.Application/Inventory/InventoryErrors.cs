@@ -20,6 +20,10 @@ public static class InventoryErrorCodes
     public const string NonZeroStock = "inventory.non_zero_stock";
     public const string LastActiveWarehouse = "inventory.last_active_warehouse";
     public const string OpenStockDocument = "inventory.open_stock_document";
+    public const string ArchivedSupplier = "inventory.archived_supplier";
+    public const string OpenGoodsReceipt = "inventory.open_goods_receipt";
+    public const string ActiveSupplierReturn = "inventory.active_supplier_return";
+    public const string ActiveSupplierPayment = "inventory.active_supplier_payment";
 }
 
 public sealed class InventoryOperationException(

@@ -1,5 +1,6 @@
 using ConstructionERP.Application.Common;
 using ConstructionERP.Application.Inventory;
+using ConstructionERP.Domain.Inventory;
 using Microsoft.EntityFrameworkCore;
 using UnitOfMeasureEntity = ConstructionERP.Domain.Inventory.UnitOfMeasure;
 
@@ -120,6 +121,18 @@ internal sealed class UnitOfMeasureRepository(ConstructionErpDbContext dbContext
                 OperationErrorKind.Conflict,
                 InventoryErrorCodes.UnitInUse,
                 "Aktif bir ürünün temel birimi olan ölçü birimi arşivlenemez.");
+        }
+
+
+        if (await dbContext.GoodsReceipts.AsNoTracking()
+                .Where(receipt => receipt.Status == PurchasingDocumentStatus.Draft)
+                .SelectMany(receipt => receipt.Lines)
+                .AnyAsync(line => line.UnitOfMeasureId == unitOfMeasure.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenGoodsReceipt,
+                "Açık taslak mal kabulünde kullanılan ölçü birimi arşivlenemez.");
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

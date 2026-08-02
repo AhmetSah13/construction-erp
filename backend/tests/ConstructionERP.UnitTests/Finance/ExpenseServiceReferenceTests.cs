@@ -181,6 +181,8 @@ public sealed class ExpenseServiceReferenceTests
                 expense.Amount,
                 expense.Currency,
                 expense.Status,
+                expense.SourceType,
+                expense.SourceDocumentId,
                 expense.ReversalOfExpenseId,
                 expense.CreatedAtUtc,
                 expense.UpdatedAtUtc,

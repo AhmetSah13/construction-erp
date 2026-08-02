@@ -57,6 +57,7 @@ public sealed class GoodsReceipt
     public DateTime UpdatedAtUtc { get; private set; }
     public DateTime? PostedAtUtc { get; private set; }
     public DateTime? ReversedAtUtc { get; private set; }
+    public Guid? ExpenseId { get; private set; }
     public IReadOnlyCollection<GoodsReceiptLine> Lines => _lines;
     public decimal TotalAmount => _lines.Sum(line => line.LineTotal);
 
@@ -74,9 +75,15 @@ public sealed class GoodsReceipt
         UpdatedAtUtc = utcNow;
     }
 
-    public void Post(DateTime utcNow)
+    public void Post(Guid expenseId, DateTime utcNow)
     {
         EnsureDraft();
+        if (expenseId == Guid.Empty)
+        {
+            throw new DomainRuleViolationException("Posted goods receipt expense is required.");
+        }
+
+        ExpenseId = expenseId;
         Status = PurchasingDocumentStatus.Posted;
         PostedAtUtc = utcNow;
         UpdatedAtUtc = utcNow;
@@ -217,7 +224,7 @@ public sealed class GoodsReceiptLine
             details.UnitPrice);
     }
 
-    internal static void ValidateUnitPrice(decimal unitPrice)
+    public static void ValidateUnitPrice(decimal unitPrice)
     {
         if (unitPrice <= 0m || unitPrice > GoodsReceipt.MaximumUnitPrice)
         {

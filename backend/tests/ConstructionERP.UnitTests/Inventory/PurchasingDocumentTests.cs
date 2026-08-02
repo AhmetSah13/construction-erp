@@ -55,7 +55,10 @@ public sealed class PurchasingDocumentTests
     public void PostedGoodsReceipt_IsImmutableAndCanBeReversedOnce()
     {
         var receipt = CreateReceipt();
-        receipt.Post(UtcNow.AddMinutes(1));
+        var expenseId = Guid.CreateVersion7();
+        receipt.Post(expenseId, UtcNow.AddMinutes(1));
+
+        Assert.Equal(expenseId, receipt.ExpenseId);
 
         Assert.Throws<DomainRuleViolationException>(() =>
             receipt.Update(ReceiptDetails(), UtcNow.AddMinutes(2)));
@@ -140,7 +143,7 @@ public sealed class PurchasingDocumentTests
     private static GoodsReceipt PostedReceipt()
     {
         var receipt = CreateReceipt();
-        receipt.Post(UtcNow.AddMinutes(1));
+        receipt.Post(Guid.CreateVersion7(), UtcNow.AddMinutes(1));
         return receipt;
     }
 

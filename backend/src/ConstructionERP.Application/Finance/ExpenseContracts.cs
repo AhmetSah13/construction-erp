@@ -16,6 +16,8 @@ public sealed record ExpenseResponse(
     decimal Amount,
     string Currency,
     ExpenseStatus Status,
+    ExpenseSourceType SourceType,
+    Guid? SourceDocumentId,
     Guid? ReversalOfExpenseId,
     DateTime CreatedAtUtc,
     DateTime UpdatedAtUtc,

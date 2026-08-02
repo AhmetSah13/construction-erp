@@ -35,7 +35,8 @@ internal sealed class ExpenseRepository(ConstructionErpDbContext dbContext) : IE
     {
         ArgumentNullException.ThrowIfNull(criteria);
 
-        var query = dbContext.Expenses.AsNoTracking();
+        var query = dbContext.Expenses.AsNoTracking()
+            .Where(expense => expense.SourceType == ExpenseSourceType.Manual);
 
         if (criteria.SupplierPartyId is { } supplierPartyId)
         {
@@ -234,6 +235,8 @@ internal sealed class ExpenseRepository(ConstructionErpDbContext dbContext) : IE
             expense.Amount,
             expense.Currency,
             expense.Status,
+            expense.SourceType,
+            expense.SourceDocumentId,
             expense.ReversalOfExpenseId,
             expense.CreatedAtUtc,
             expense.UpdatedAtUtc,

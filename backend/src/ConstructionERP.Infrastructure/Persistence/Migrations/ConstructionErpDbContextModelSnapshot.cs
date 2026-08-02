@@ -232,6 +232,14 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("ReversedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("SourceDocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -260,12 +268,19 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.HasIndex("SupplierPartyId")
                         .HasDatabaseName("IX_Expenses_SupplierPartyId");
 
+                    b.HasIndex("SourceType", "SourceDocumentId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Expenses_SourceType_SourceDocumentId")
+                        .HasFilter("\"SourceDocumentId\" IS NOT NULL");
+
                     b.HasIndex("Status", "ExpenseDate")
                         .HasDatabaseName("IX_Expenses_Status_ExpenseDate");
 
                     b.ToTable("Expenses", null, t =>
                         {
                             t.HasCheckConstraint("CK_Expenses_Amount_Positive", "\"Amount\" > 0");
+
+                            t.HasCheckConstraint("CK_Expenses_SourceIdentity", "((\"SourceType\" = 'Manual' AND \"SourceDocumentId\" IS NULL) OR (\"SourceType\" <> 'Manual' AND \"SourceDocumentId\" IS NOT NULL))");
                         });
                 });
 
@@ -638,6 +653,9 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasMaxLength(3)
                         .HasColumnType("character varying(3)");
 
+                    b.Property<Guid?>("ExpenseId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ExternalDispatchNumber")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -683,6 +701,11 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ExpenseId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_GoodsReceipts_ExpenseId")
+                        .HasFilter("\"ExpenseId\" IS NOT NULL");
 
                     b.HasIndex("ReceiptNumber")
                         .IsUnique()
@@ -1663,6 +1686,11 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("ConstructionERP.Domain.Inventory.GoodsReceipt", b =>
                 {
+                    b.HasOne("ConstructionERP.Domain.Finance.Expense", null)
+                        .WithMany()
+                        .HasForeignKey("ExpenseId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConstructionERP.Domain.Parties.Party", null)
                         .WithMany()
                         .HasForeignKey("SupplierPartyId")

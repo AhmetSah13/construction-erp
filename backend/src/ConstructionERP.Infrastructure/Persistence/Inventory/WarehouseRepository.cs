@@ -1,5 +1,6 @@
 using ConstructionERP.Application.Common;
 using ConstructionERP.Application.Inventory;
+using ConstructionERP.Domain.Inventory;
 using Microsoft.EntityFrameworkCore;
 using WarehouseEntity = ConstructionERP.Domain.Inventory.Warehouse;
 
@@ -116,6 +117,17 @@ internal sealed class WarehouseRepository(ConstructionErpDbContext dbContext) : 
                 OperationErrorKind.Conflict,
                 InventoryErrorCodes.OpenStockDocument,
                 "Açık taslak stok belgesi olan depo arşivlenemez.");
+        }
+
+
+        if (await dbContext.GoodsReceipts.AsNoTracking().AnyAsync(receipt =>
+                receipt.Status == PurchasingDocumentStatus.Draft
+                && receipt.WarehouseId == warehouse.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenGoodsReceipt,
+                "Açık taslak mal kabulü olan depo arşivlenemez.");
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

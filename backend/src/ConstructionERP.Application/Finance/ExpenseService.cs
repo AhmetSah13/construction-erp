@@ -93,6 +93,14 @@ public sealed class ExpenseService(
             return OperationResult.Failure<ExpenseResponse>(NotFound(id));
         }
 
+        if (expense.IsInventoryOwned)
+        {
+            return OperationResult.Failure<ExpenseResponse>(OperationError.Conflict(
+                "Satın alma gideri değiştirilemez.",
+                "Mal kabulünden üretilen gider yalnızca mal kabulü üzerinden yönetilebilir.",
+                "purchase_receipt_owned_expense"));
+        }
+
         if (expense.Status != ExpenseStatus.Draft)
         {
             return OperationResult.Failure<ExpenseResponse>(OperationError.Conflict(
@@ -160,6 +168,14 @@ public sealed class ExpenseService(
         if (expense is null)
         {
             return OperationResult.Failure<ExpenseResponse>(NotFound(id));
+        }
+
+        if (expense.IsInventoryOwned)
+        {
+            return OperationResult.Failure<ExpenseResponse>(OperationError.Conflict(
+                "Satın alma gideri ters çevrilemez.",
+                "Mal kabulünden üretilen gider yalnızca mal kabulü üzerinden ters çevrilebilir.",
+                "purchase_receipt_owned_expense"));
         }
 
         if (expense.Status == ExpenseStatus.Draft)

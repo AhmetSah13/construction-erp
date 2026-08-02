@@ -1,9 +1,18 @@
+using ConstructionERP.Application.Common;
 using ConstructionERP.Domain.Inventory;
 
 namespace ConstructionERP.Application.Inventory;
 
 public interface IGoodsReceiptRepository
 {
+    Task<PagedResult<GoodsReceiptResponse>> SearchAsync(
+        GoodsReceiptSearchCriteria criteria,
+        CancellationToken cancellationToken = default);
+
+    Task<GoodsReceiptResponse?> FindResponseAsync(
+        Guid id,
+        CancellationToken cancellationToken = default);
+
     Task<GoodsReceipt?> FindAsync(
         Guid id,
         CancellationToken cancellationToken = default);
@@ -29,6 +38,16 @@ public interface IGoodsReceiptRepository
         CancellationToken cancellationToken = default);
 
     void Add(GoodsReceipt receipt);
+
+    Task SavePostAsync(
+        GoodsReceipt receipt,
+        DateTime postedAtUtc,
+        CancellationToken cancellationToken = default);
+
+    Task SaveReversalAsync(
+        GoodsReceipt receipt,
+        DateTime reversedAtUtc,
+        CancellationToken cancellationToken = default);
 
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }

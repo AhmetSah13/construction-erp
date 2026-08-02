@@ -259,6 +259,29 @@ orchestration, which belongs to INV-05B.
   UnitOfMeasure and Warehouse archive checks can be completed without coupling
   master-data services to purchasing persistence details.
 
+## INV-05B goods-receipt workflow amendment
+
+- Goods-receipt posting is one PostgreSQL transaction. It locks the draft receipt,
+  revalidates and locks its supplier and stock masters in deterministic order,
+  acquires the stock-ledger advisory locks, appends inbound `Purchase` movements,
+  creates one already-posted Finance `Expense` and its supplier-liability movement,
+  links that Expense to the receipt, and finally marks the receipt posted.
+- Quantity and final unit price are `numeric(18,6)`. Each line total is rounded to
+  two decimals with midpoint values away from zero; the payable document total is
+  the sum of those rounded line totals. Currency remains TRY only.
+- Generated Expenses have the typed, unique source identity
+  `PurchaseReceipt + GoodsReceiptId`. They are inventory-owned: ordinary Expense
+  edit and reversal workflows reject them, while Finance-owned supplier payments
+  may settle them normally. They have no project and are excluded from ordinary
+  operational-expense lists and project-cost totals.
+- Receipt reversal uses the same receipt lock and transaction, is allowed once,
+  rejects any active posted supplier return or any non-reversed supplier payment,
+  and appends stock and Finance counter-records. The global negative-stock rule is
+  evaluated under the existing stock locks. Stable uniqueness constraints and
+  lifecycle checks make duplicate and concurrent post/reversal requests retry-safe.
+- Draft receipts block archiving their supplier, warehouse, products and base units.
+  Posted records remain immutable and visible after their masters are archived.
+
 ## Context
 
 The business has been discovered to operate as a hybrid company, not a pure

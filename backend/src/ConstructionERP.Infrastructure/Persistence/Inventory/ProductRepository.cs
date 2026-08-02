@@ -153,6 +153,17 @@ internal sealed class ProductRepository(ConstructionErpDbContext dbContext) : IP
                 "Açık taslak stok belgesi olan ürün arşivlenemez.");
         }
 
+        if (await dbContext.GoodsReceipts.AsNoTracking()
+                .Where(receipt => receipt.Status == PurchasingDocumentStatus.Draft)
+                .SelectMany(receipt => receipt.Lines)
+                .AnyAsync(line => line.ProductId == product.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenGoodsReceipt,
+                "Açık taslak mal kabulü olan ürün arşivlenemez.");
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
