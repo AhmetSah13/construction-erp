@@ -124,6 +124,15 @@ public static class Permissions
             public const string Post = "Inventory.Stock.Post";
             public const string Reverse = "Inventory.Stock.Reverse";
         }
+
+        public static class Purchasing
+        {
+            public const string Read = "Inventory.Purchasing.Read";
+            public const string Create = "Inventory.Purchasing.Create";
+            public const string Update = "Inventory.Purchasing.Update";
+            public const string Post = "Inventory.Purchasing.Post";
+            public const string Reverse = "Inventory.Purchasing.Reverse";
+        }
     }
 
     /// <summary>Every permission that must have a registered policy.</summary>
@@ -188,5 +197,10 @@ public static class Permissions
         Inventory.Stock.Update,
         Inventory.Stock.Post,
         Inventory.Stock.Reverse,
+        Inventory.Purchasing.Read,
+        Inventory.Purchasing.Create,
+        Inventory.Purchasing.Update,
+        Inventory.Purchasing.Post,
+        Inventory.Purchasing.Reverse,
     ];
 }

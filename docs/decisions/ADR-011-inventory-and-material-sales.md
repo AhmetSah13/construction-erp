@@ -205,6 +205,60 @@ introducing transfers, count sessions or valuation.
   documents. Posting revalidates active Product, Warehouse and base UnitOfMeasure
   under the existing stock-ledger locks.
 
+## INV-05A purchasing foundation amendment
+
+This section was approved for the INV-05A domain and persistence foundation. It
+defines purchasing documents without implementing their stock or Finance posting
+orchestration, which belongs to INV-05B.
+
+### 1. Direct receipt scope
+
+- The first purchasing release starts with direct `GoodsReceipt` documents. It does
+  not introduce purchase orders, ordered-versus-received state, approval workflows
+  or three-way matching.
+- A receipt has exactly one supplier and one warehouse. Its lines identify a
+  product, that product's base unit, a positive base-unit quantity and a positive
+  final unit price.
+- TRY is the only supported currency. Unit price is the final payable price; tax,
+  discount, freight and landed-cost breakdowns are deferred.
+- Optional external invoice, dispatch and order references are evidence only. They
+  are never authoritative identities or idempotency keys.
+
+### 2. Lifecycle and immutability
+
+- `GoodsReceipt` and `SupplierReturn` each own the lifecycle `Draft -> Posted ->
+  Reversed`.
+- Draft documents may be replaced. Posted and reversed documents are immutable.
+- Posting and reversal timestamps are server-assigned UTC values. The document date
+  may be historical, but later stock and Finance effects are ordered by their
+  server-assigned posting timestamps.
+- INV-05A implements lifecycle invariants and persistence only. It creates no stock
+  movement, Finance movement or generated Expense.
+
+### 3. Supplier returns and source identity
+
+- A supplier return references one posted goods receipt. Each return line references
+  one authoritative goods-receipt line; product, base unit and unit price are copied
+  from that source and cannot be changed independently.
+- One return document cannot reference the same receipt line twice or return more
+  than that source line received. Cross-document cumulative-return enforcement is a
+  posting concern for INV-05B.
+- Goods-receipt and supplier-return lines expose typed source identities consisting
+  of document type, document ID and line ID. Later ledger posting uses these values;
+  source type is never inferred from document-number prefixes or external references.
+
+### 4. Persistence guarantees
+
+- PostgreSQL stores quantities and unit prices as `numeric(18,6)`, enforces positive
+  values, TRY currency and lifecycle/timestamp consistency, and keeps document
+  numbers unique.
+- Foreign keys use restrict semantics for supplier, warehouse, product, unit and
+  source receipt identities. Deleting purchasing history is not an application
+  operation.
+- Open-draft queries are part of the repository boundary so Party, Product,
+  UnitOfMeasure and Warehouse archive checks can be completed without coupling
+  master-data services to purchasing persistence details.
+
 ## Context
 
 The business has been discovered to operate as a hybrid company, not a pure
