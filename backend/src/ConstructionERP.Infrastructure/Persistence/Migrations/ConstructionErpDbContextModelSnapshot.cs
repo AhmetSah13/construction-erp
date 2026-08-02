@@ -676,6 +676,66 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.ToTable("Products", (string)null);
                 });
 
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("DocumentDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("PostedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockDocuments_DocumentNumber");
+
+                    b.HasIndex("Type", "Status", "DocumentDate")
+                        .HasDatabaseName("IX_StockDocuments_Type_Status_DocumentDate");
+
+                    b.ToTable("StockDocuments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StockDocuments_StatusTimestamps", "((\"Status\" = 'Draft' AND \"PostedAtUtc\" IS NULL AND \"ReversedAtUtc\" IS NULL) OR (\"Status\" = 'Posted' AND \"PostedAtUtc\" IS NOT NULL AND \"ReversedAtUtc\" IS NULL) OR (\"Status\" = 'Reversed' AND \"PostedAtUtc\" IS NOT NULL AND \"ReversedAtUtc\" IS NOT NULL))");
+                        });
+                });
+
             modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockMovement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1361,6 +1421,66 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasForeignKey("BaseUnitOfMeasureId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockDocument", b =>
+                {
+                    b.OwnsMany("ConstructionERP.Domain.Inventory.StockDocumentLine", "Lines", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid");
+
+                            b1.Property<string>("Direction")
+                                .IsRequired()
+                                .HasMaxLength(16)
+                                .HasColumnType("character varying(16)");
+
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<decimal>("Quantity")
+                                .HasPrecision(18, 6)
+                                .HasColumnType("numeric(18,6)");
+
+                            b1.Property<Guid>("StockDocumentId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<Guid>("WarehouseId")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("ProductId")
+                                .HasDatabaseName("IX_StockDocumentLines_ProductId");
+
+                            b1.HasIndex("WarehouseId")
+                                .HasDatabaseName("IX_StockDocumentLines_WarehouseId");
+
+                            b1.HasIndex("StockDocumentId", "ProductId", "WarehouseId")
+                                .HasDatabaseName("IX_StockDocumentLines_Document_Product_Warehouse");
+
+                            b1.ToTable("StockDocumentLines", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_StockDocumentLines_PositiveQuantity", "\"Quantity\" > 0");
+                                });
+
+                            b1.HasOne("ConstructionERP.Domain.Inventory.Product", null)
+                                .WithMany()
+                                .HasForeignKey("ProductId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired();
+
+                            b1.WithOwner()
+                                .HasForeignKey("StockDocumentId");
+
+                            b1.HasOne("ConstructionERP.Domain.Inventory.Warehouse", null)
+                                .WithMany()
+                                .HasForeignKey("WarehouseId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired();
+                        });
+
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockMovement", b =>

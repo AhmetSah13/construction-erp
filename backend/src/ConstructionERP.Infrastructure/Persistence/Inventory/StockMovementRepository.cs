@@ -141,7 +141,10 @@ internal sealed class StockMovementRepository(ConstructionErpDbContext dbContext
                 "Aynı stok hareketi bir işlemde birden fazla kez kullanılamaz.");
         }
 
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var ownsTransaction = dbContext.Database.CurrentTransaction is null;
+        var transaction = ownsTransaction
+            ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
+            : null;
 
         var productIds = movements.Select(movement => movement.ProductId).Distinct().Order().ToArray();
         var unitIds = movements.Select(movement => movement.UnitOfMeasureId).Distinct().Order().ToArray();
@@ -224,7 +227,10 @@ internal sealed class StockMovementRepository(ConstructionErpDbContext dbContext
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException postgres)
         {
@@ -243,6 +249,13 @@ internal sealed class StockMovementRepository(ConstructionErpDbContext dbContext
             }
 
             throw;
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
         }
     }
 

@@ -106,6 +106,18 @@ internal sealed class WarehouseRepository(ConstructionErpDbContext dbContext) : 
                 "Stok miktarı sıfır olmayan depo arşivlenemez.");
         }
 
+        var hasOpenDraft = await dbContext.StockDocuments.AsNoTracking()
+            .Where(document => document.Status == Domain.Inventory.StockDocumentStatus.Draft)
+            .SelectMany(document => document.Lines)
+            .AnyAsync(line => line.WarehouseId == warehouse.Id, cancellationToken);
+        if (hasOpenDraft)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenStockDocument,
+                "Açık taslak stok belgesi olan depo arşivlenemez.");
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

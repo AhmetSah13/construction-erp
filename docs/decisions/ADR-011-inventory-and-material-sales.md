@@ -4,7 +4,7 @@
 
 Accepted
 
-## INV-03 integrity amendment (proposed)
+## INV-03 integrity amendment
 
 This section was approved at the INV-03 decision gate. It supersedes the unresolved
 negative-stock and movement-shape alternatives later in this ADR.
@@ -138,6 +138,72 @@ negative-stock and movement-shape alternatives later in this ADR.
 - Existing Inventory master-data English business errors are brought under the same
   Turkish/code convention as part of INV-03; frontend copy may display the server
   message but does not infer behavior from it.
+
+## INV-04 stock onboarding amendment
+
+This section was approved at the INV-04 decision gate. It applies ADR-011's
+append-only stock ledger to the first operator stock-document workflows without
+introducing transfers, count sessions or valuation.
+
+### 1. Approved scope
+
+- INV-04 implements opening-stock documents and manual stock-adjustment documents.
+- Manual adjustments may be positive or negative. A physical-count correction is an
+  allowed adjustment reason, but full stock-count sessions, partial-count
+  orchestration and warehouse-count workflows are deferred to a later warehouse-
+  operations package.
+- Warehouse transfers are not part of INV-04. They remain a later
+  warehouse-operations task.
+- Purchasing, goods receipt, supplier returns, project material issue/return,
+  material sales, customer returns, valuation and import remain in later packages.
+
+### 2. Document lifecycle and posting
+
+- Opening-stock and adjustment documents own lifecycle: `Draft -> Posted ->
+  Reversed`.
+- Draft documents may be edited. Posting freezes the document effect; posted and
+  reversed documents cannot be edited to change quantity, product, warehouse,
+  reason or note.
+- Posting is atomic across the source document lifecycle and every generated
+  `StockMovement`. A multi-line post either writes all lines and marks the document
+  posted, or writes no lifecycle change and no movement.
+- `DocumentDate` may be historical for operator evidence, but stock effect is
+  ordered only by server-assigned `PostedAtUtc`. Posting never rewrites earlier
+  stock positions.
+- Duplicate-source protection remains authoritative in `StockMovement`: every
+  posted line uses the stock document ID, line ID and primary source leg as its
+  source identity.
+
+### 3. Reversal rules
+
+- Reversing a posted opening-stock or adjustment document creates explicit reversal
+  movements for each original movement and marks the source document `Reversed` in
+  the same transaction.
+- A draft document cannot be reversed. A reversed document cannot be reversed again.
+- A reversal document/movement cannot itself be reversed. Later corrections use a
+  new ordinary adjustment document.
+- PostgreSQL's one-reversal-per-movement constraint remains the final barrier for
+  duplicate reversal attempts.
+
+### 4. Adjustment evidence
+
+- Every manual adjustment requires a reason code and a note.
+- Approved initial reason codes are `Damage`, `Loss`, `FoundStock`, `Correction`,
+  `PhysicalCountCorrection` and `Other`.
+- File attachments, approval workflows and variance thresholds are not implemented
+  in INV-04. They are deferred to later document/security or warehouse-operations
+  packages.
+
+### 5. Archive and selector behavior
+
+- Product and Warehouse archive is blocked while an open Draft opening-stock or
+  adjustment document references the master, in addition to the INV-03 non-zero
+  stock checks.
+- Archived products, warehouses and units remain visible through historical
+  documents, movements and summaries.
+- Archived masters are excluded from selectors for new opening-stock and adjustment
+  documents. Posting revalidates active Product, Warehouse and base UnitOfMeasure
+  under the existing stock-ledger locks.
 
 ## Context
 

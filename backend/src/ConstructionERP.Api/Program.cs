@@ -87,6 +87,7 @@ app.MapProductEndpoints();
 app.MapUnitOfMeasureEndpoints();
 app.MapWarehouseEndpoints();
 app.MapStockMovementEndpoints();
+app.MapStockDocumentEndpoints();
 
 // Liveness: the process is running and can serve requests. It deliberately runs no
 // dependency checks so that a database outage never triggers a restart loop.

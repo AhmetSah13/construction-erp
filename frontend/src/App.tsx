@@ -29,6 +29,9 @@ import SupplierPaymentsListPage from './finance/SupplierPaymentsListPage';
 import ProductDetailPage from './inventory/ProductDetailPage';
 import ProductFormPage from './inventory/ProductFormPage';
 import ProductsListPage from './inventory/ProductsListPage';
+import StockDocumentDetailPage from './inventory/StockDocumentDetailPage';
+import StockDocumentFormPage from './inventory/StockDocumentFormPage';
+import StockDocumentsListPage from './inventory/StockDocumentsListPage';
 import UnitOfMeasureDetailPage from './inventory/UnitOfMeasureDetailPage';
 import UnitOfMeasureFormPage from './inventory/UnitOfMeasureFormPage';
 import UnitsOfMeasureListPage from './inventory/UnitsOfMeasureListPage';
@@ -160,6 +163,16 @@ export default function App() {
         <Route path="inventory/warehouses/new" element={<WarehouseFormPage />} />
         <Route path="inventory/warehouses/:id" element={<WarehouseDetailPage />} />
         <Route path="inventory/warehouses/:id/edit" element={<WarehouseFormPage />} />
+
+        <Route path="inventory/opening-stock" element={<StockDocumentsListPage type="OpeningStock" />} />
+        <Route path="inventory/opening-stock/new" element={<StockDocumentFormPage type="OpeningStock" />} />
+        <Route path="inventory/opening-stock/:id" element={<StockDocumentDetailPage type="OpeningStock" />} />
+        <Route path="inventory/opening-stock/:id/edit" element={<StockDocumentFormPage type="OpeningStock" />} />
+
+        <Route path="inventory/adjustments" element={<StockDocumentsListPage type="Adjustment" />} />
+        <Route path="inventory/adjustments/new" element={<StockDocumentFormPage type="Adjustment" />} />
+        <Route path="inventory/adjustments/:id" element={<StockDocumentDetailPage type="Adjustment" />} />
+        <Route path="inventory/adjustments/:id/edit" element={<StockDocumentFormPage type="Adjustment" />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

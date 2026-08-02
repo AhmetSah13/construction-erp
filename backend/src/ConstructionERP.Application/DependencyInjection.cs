@@ -40,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<UnitOfMeasureService>();
         services.AddScoped<WarehouseService>();
         services.AddScoped<StockMovementService>();
+        services.AddScoped<StockDocumentService>();
 
         return services;
     }

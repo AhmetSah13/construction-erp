@@ -2,6 +2,7 @@ import {
   Banknote,
   BookOpen,
   Building2,
+  ClipboardList,
   HandCoins,
   LayoutDashboard,
   Package,
@@ -66,6 +67,8 @@ export const NAVIGATION: readonly NavigationGroup[] = [
       { to: '/inventory/products', label: 'Ürünler', icon: Package, end: false },
       { to: '/inventory/units-of-measure', label: 'Ölçü Birimleri', icon: Ruler, end: false },
       { to: '/inventory/warehouses', label: 'Depolar', icon: Warehouse, end: false },
+      { to: '/inventory/opening-stock', label: 'Açılış Stoku', icon: BookOpen, end: false },
+      { to: '/inventory/adjustments', label: 'Stok Düzeltmeleri', icon: ClipboardList, end: false },
     ],
   },
 ];
@@ -83,6 +86,8 @@ const PAGE_TITLES: readonly (readonly [string, string])[] = [
   ['/inventory/products', 'Ürünler'],
   ['/inventory/units-of-measure', 'Ölçü Birimleri'],
   ['/inventory/warehouses', 'Depolar'],
+  ['/inventory/opening-stock', 'Açılış Stoku'],
+  ['/inventory/adjustments', 'Stok Düzeltmeleri'],
 ];
 
 /**

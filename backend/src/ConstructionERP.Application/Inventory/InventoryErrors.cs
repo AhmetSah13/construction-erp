@@ -19,6 +19,7 @@ public static class InventoryErrorCodes
     public const string UnitInUse = "inventory.unit_in_use";
     public const string NonZeroStock = "inventory.non_zero_stock";
     public const string LastActiveWarehouse = "inventory.last_active_warehouse";
+    public const string OpenStockDocument = "inventory.open_stock_document";
 }
 
 public sealed class InventoryOperationException(

@@ -1,5 +1,6 @@
 using ConstructionERP.Application.Common;
 using ConstructionERP.Application.Inventory;
+using ConstructionERP.Domain.Inventory;
 using Microsoft.EntityFrameworkCore;
 using ProductEntity = ConstructionERP.Domain.Inventory.Product;
 
@@ -138,6 +139,18 @@ internal sealed class ProductRepository(ConstructionErpDbContext dbContext) : IP
                 OperationErrorKind.Conflict,
                 InventoryErrorCodes.NonZeroStock,
                 "Stok miktarı sıfır olmayan ürün arşivlenemez.");
+        }
+
+        var hasOpenDraft = await dbContext.StockDocuments.AsNoTracking()
+            .Where(document => document.Status == StockDocumentStatus.Draft)
+            .SelectMany(document => document.Lines)
+            .AnyAsync(line => line.ProductId == product.Id, cancellationToken);
+        if (hasOpenDraft)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenStockDocument,
+                "Açık taslak stok belgesi olan ürün arşivlenemez.");
         }
 
         await dbContext.SaveChangesAsync(cancellationToken);

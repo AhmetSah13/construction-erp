@@ -119,6 +119,10 @@ public static class Permissions
         public static class Stock
         {
             public const string Read = "Inventory.Stock.Read";
+            public const string Create = "Inventory.Stock.Create";
+            public const string Update = "Inventory.Stock.Update";
+            public const string Post = "Inventory.Stock.Post";
+            public const string Reverse = "Inventory.Stock.Reverse";
         }
     }
 
@@ -180,5 +184,9 @@ public static class Permissions
         Inventory.Warehouses.Archive,
         Inventory.Warehouses.Restore,
         Inventory.Stock.Read,
+        Inventory.Stock.Create,
+        Inventory.Stock.Update,
+        Inventory.Stock.Post,
+        Inventory.Stock.Reverse,
     ];
 }
