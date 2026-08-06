@@ -19,8 +19,9 @@ the remaining package sequence is authoritative in `docs/ROADMAP.md`._
   PostgreSQL transactions, row locking and revalidation. Filtered unique indexes
   prevent duplicate expense, payment, receivable and collection reversal
   counter-records. Real PostgreSQL concurrency and constraint tests cover these rules.
-- **Shared UI:** The current Projects, Parties and Finance flows use the common design
-  system and have component/E2E coverage.
+- **Shared UI:** The current Projects, Parties, Finance and Inventory master/stock
+  flows use the common design system and have component/E2E coverage where the
+  packages are UI-complete.
 - **Inventory master data:** Product, UnitOfMeasure and Warehouse domain, API,
   migration, default `Ana Depo` seed, Turkish management UI, archive/restore and
   tests are complete (INV-01/INV-02).
@@ -29,24 +30,49 @@ the remaining package sequence is authoritative in `docs/ROADMAP.md`._
   derived by product/warehouse and `PostedAtUtc`, and globally blocked negative
   stock is serialized with deterministic PostgreSQL locks. Base units and quantity
   scales lock after first use; archive guards preserve stock and history; the fixed
-  `Ana Depo` seed is repaired idempotently in PostgreSQL test fixtures (INV-03).
+  `Ana Depo` seed is repaired idempotently in PostgreSQL test fixtures (INV-03 /
+  PKG-01).
+- **INV-04 opening stock and adjustments:** Opening-stock and manual adjustment
+  documents (Draft → Posted → Reversed), API, Turkish UI, archive blockers and
+  Playwright coverage are complete on `feature/inventory-core`. Per ADR-011,
+  warehouse transfers and stock-count sessions were deferred out of this package.
+- **INV-05A purchasing foundation:** Goods-receipt and supplier-return domain,
+  persistence and lifecycle shape are in place (no stock/finance posting in 05A).
+- **INV-05B Goods Receipt backend:** Posting/reversal atomically writes stock
+  movements and purchase-receipt payable effects. Landmark commit:
+  `9d66f2d` (`feat: add goods receipt posting workflow`).
+- **INV-05C Supplier Return backend:** Posting/reversal atomically adjusts stock
+  and supplier payable credit with residual `CreditedAmount` allocation, partial-
+  return limits and concurrency protection. Landmark commit:
+  `457ac29` (`feat: add supplier return workflow`).
 - **Local operation:** Root `compose.yaml` supports PostgreSQL-only host development
   and full-stack local Docker with health checks and persistent database volume.
 
 ## Current product stage
 
-The repository is in the Inventory execution stream on `feature/inventory-core`.
-Projects, Parties and the core Finance/onboarding loop are genuinely usable end to
-end. Inventory master data and its authoritative read-only stock ledger are usable;
-operator stock documents have not yet been implemented.
+The repository is on `feature/inventory-core`. Projects, Parties, core
+Finance/onboarding, inventory masters, the stock ledger, opening stock/adjustments
+and the purchasing **backend** (INV-05A/B/C) are implemented. Goods Receipt and
+Supplier Return **frontend screens are absent** — no routes, pages, Vitest or
+Playwright purchasing UI yet.
 
-The next task is **INV-04 / PKG-02: Stock onboarding and warehouse controls**.
-`docs/ACTIVE_TASK.md` is the exact next-task contract.
+The next task is **INV-05D: Goods Receipt and Supplier Return frontend**.
+`docs/ACTIVE_TASK.md` is the exact next-task contract. Business rules remain in
+ADR-011.
+
+### Prior verification evidence
+
+Recorded from work before this documentation sync (suites were **not** re-run as
+part of the doc update):
+
+- Backend unit tests: **214/214**
+- Relevant PostgreSQL integration tests for the purchasing/stock work:
+  **38/38**
 
 ## Release targets
 
 - **Customer-usable pilot:** PKG-01 through PKG-07. Includes stock controls,
-  purchasing, project issues, sales/returns, product/opening-stock import, users/
+  purchasing UI, project issues, sales/returns, product/opening-stock import, users/
   permissions, audit, reports, Turkish/E2E hardening and customer UAT in a supervised
   environment.
 - **Safe production v1:** PKG-08 through PKG-10 additionally complete treasury,
@@ -56,12 +82,13 @@ The next task is **INV-04 / PKG-02: Stock onboarding and warehouse controls**.
 
 ## Confirmed gaps and risks
 
-- Inventory has no opening/adjustment document, purchase, sale, project issue,
-  return, transfer, stock count, valuation or import. The internal ledger has no
-  public general-purpose write endpoint by design; later source documents must post
-  through its transactional repository.
-- Open stock-affecting document archive checks become actionable in INV-04, when
-  the first Draft/Posted/Reversed stock documents are introduced.
+- Goods Receipt and Supplier Return have no operator UI yet (INV-05D).
+- Warehouse transfers and stock-count sessions remain deferred per ADR-011; they
+  are not part of the current next package.
+- Sales, project material issue/return, valuation, import, treasury, checks/notes
+  and typed application settings are not implemented.
+- The internal stock ledger has no public general-purpose write endpoint by design;
+  source documents post through its transactional repository.
 - Financial-opening CSV/Excel import is deferred. PKG-06 must explicitly decide
   whether it shares the product/opening-stock import platform, moves to production
   v1 or remains post-v1.
@@ -69,9 +96,7 @@ The next task is **INV-04 / PKG-02: Stock onboarding and warehouse controls**.
   business permission UI or final segregation-of-duties matrix.
 - There is no dedicated append-only audit trail for all sensitive financial and
   stock operations.
-- Account transfers, checks/promissory notes, documents and typed application
-  settings are not implemented. Current dashboard/reporting is limited to existing
-  Finance summaries.
+- Current dashboard/reporting is limited to existing Finance summaries.
 - CI runs backend and frontend unit/component suites, but not a Playwright smoke
   suite. Some README/testing documentation still describes bootstrap-era state.
 - Root Docker is local Development infrastructure only. Production still lacks an
@@ -87,7 +112,8 @@ The next task is **INV-04 / PKG-02: Stock onboarding and warehouse controls**.
 - End to end: Playwright for completed business journeys; the pilot package adds a
   stable CI smoke subset.
 - Package boundaries require complete affected suites, migration review when
-  applicable and `git diff --check`; test counts are intentionally not copied here.
+  applicable and `git diff --check`. Live package counts belong in package reports,
+  not as claims of a fresh run on this status page.
 
 ## Planning authority
 

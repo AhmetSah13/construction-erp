@@ -17,8 +17,10 @@ work log.
 - Routine work inside an approved package may proceed autonomously; human-review
   stop conditions may not be bypassed.
 - Completed Projects, Parties, core Finance, Financial Onboarding, supplier and
-  customer reversal protections, Inventory master data/UI, and root full-stack
-  Docker are foundations, not future work.
+  customer reversal protections, Inventory master data/UI, INV-03 stock ledger,
+  INV-04 opening stock/adjustments (UI + E2E), INV-05A–C purchasing backend, and
+  root full-stack Docker are foundations, not future work. INV-05D (purchasing
+  frontend) is the current next package; see `docs/ACTIVE_TASK.md`.
 
 ## Release boundaries
 
@@ -36,9 +38,9 @@ work log.
 
 | Order | Package | Classification | Branch group |
 |---|---|---|---|
-| 1 | PKG-01 / INV-03 Inventory integrity and stock ledger | Pilot | `feature/inventory-core` |
-| 2 | PKG-02 / INV-04 Stock onboarding and warehouse controls | Pilot | `feature/inventory-core` |
-| 3 | PKG-03 / INV-05 Purchasing, goods receipt and supplier returns | Pilot | `feature/inventory-trade` |
+| 1 | PKG-01 / INV-03 Inventory integrity and stock ledger *(done)* | Pilot | `feature/inventory-core` |
+| 2 | PKG-02 / INV-04 Stock onboarding *(opening/adj done; transfer/count deferred per ADR-011)* | Pilot | `feature/inventory-core` |
+| 3 | PKG-03 / INV-05 Purchasing *(05A–C backend done; **05D frontend next**)* | Pilot | `feature/inventory-core` (trade branch optional later) |
 | 4 | PKG-04 / INV-06 Project material issue and return | Pilot | `feature/inventory-trade` |
 | 5 | PKG-05 / INV-07 Material sales and customer returns | Pilot | `feature/inventory-trade` |
 | 6 | PKG-06 / INV-08 Product and opening-stock import | Pilot | `feature/inventory-trade` |
@@ -101,62 +103,43 @@ work log.
 
 ## PKG-02 / INV-04: Stock onboarding and warehouse controls
 
+- **Status:** Opening stock and manual adjustments are **completed** on
+  `feature/inventory-core` (backend, Turkish UI, Vitest and Playwright). Per the
+  ADR-011 INV-04 amendment, warehouse transfers and stock-count sessions were
+  **deferred** to a later warehouse-operations package and are not open work for
+  the current next task.
 - **Business outcome:** Operators can establish opening stock and safely perform
-  adjustments, warehouse transfers and stock counts without overwriting history.
-- **Included work:** Draft/Posted/Reversed stock documents for opening stock,
-  adjustment, two-sided transfer and full/partial count; derived variance; UI for
-  ledger, on-hand summaries and workflows; Turkish errors; Inventory Playwright E2E.
-- **Exclusions:** Purchase, sale, project issue, costing, import and mobile scanning.
+  adjustments (and, when later scoped, transfers/counts) without overwriting history.
+- **Delivered:** Draft/Posted/Reversed opening-stock and adjustment documents;
+  UI and Inventory Playwright for those two workflows.
+- **Deferred (ADR-011):** Two-sided warehouse transfer; full/partial count sessions.
+- **Exclusions (still):** Purchase UI (see INV-05D), sale, project issue, costing,
+  import and mobile scanning.
 - **Dependencies:** PKG-01.
-- **Decision gates:** Opening cut-off/backdating; adjustment reason requirements;
-  whether counts freeze affected keys; transfer posting atomicity and lock order;
-  approval rules for large variances.
-- **Acceptance criteria:** Every change posts immutable movements; transfers post
-  stock-out and stock-in atomically; count adjustments equal counted minus derived
-  quantity; reversal restores both sides; no hidden quantity overwrite; operator
-  screens expose loading, empty, validation, conflict and retry-safe error states.
-- **Required tests:** Lifecycle unit tests; PostgreSQL atomicity/concurrency tests;
-  transfer and count reversal tests; derived-summary reconciliation; component tests;
-  Playwright opening, adjustment, transfer and count journeys.
-- **Checkpoint commits:** (1) document model and decisions; (2) opening/adjustment;
-  (3) transfer/count; (4) UI, E2E and package regression.
 - **Branch grouping:** `feature/inventory-core`.
-- **Recommended model/reasoning:** Strong reasoning for posting/count concurrency;
-  high-reasoning Codex for backend; economical model for settled UI and copy.
-- **Human-review stop conditions:** Unsettled freeze/approval policy; non-atomic
-  transfer; any direct balance mutation; package cannot reconcile ledger to summary.
 - **Classification:** Customer-usable pilot.
 
 ## PKG-03 / INV-05: Purchasing, goods receipt and supplier returns
 
+- **Status:** INV-05A foundation, INV-05B Goods Receipt backend and INV-05C
+  Supplier Return backend are **completed** on `feature/inventory-core`
+  (commits include `9d66f2d`, `457ac29`). **INV-05D frontend is the next package**
+  (`docs/ACTIVE_TASK.md`). Purchasing UI/E2E is not done.
 - **Business outcome:** A posted receipt increases stock and creates the correct
-  supplier obligation; a supplier return reverses quantity and financial effect.
-- **Included work:** Purchase/goods-receipt and supplier-return documents, external
-  invoice/dispatch references, line quantities and unit costs, UI, and explicit
-  Inventory/Finance application orchestration in one database transaction.
+  supplier obligation; a supplier return reverses quantity and financial effect;
+  operators can run both workflows from Turkish UI (05D).
+- **Delivered (05A–C):** Documents, migrations, post/reverse orchestration across
+  stock and Finance in one database transaction, permissions, and PostgreSQL tests.
+  Rules live in ADR-011 INV-05A/B/C.
+- **Remaining (05D):** Goods Receipt and Supplier Return list/form/detail,
+  lifecycle actions, Vitest and one critical Playwright journey.
 - **Exclusions:** Purchase orders/approvals, legal invoice generation, unit
   conversions, lot/serial tracking and supplier payment redesign.
-- **Dependencies:** PKG-01 and PKG-02; ADR-007/008/011.
-- **Decision gates:** Whether a receipt reuses `Expense` or needs a distinct payable
-  source while preserving one Finance ledger; receipt versus invoice timing;
-  partial return allocation; tax/discount treatment; idempotency key and cross-module
-  transaction ownership.
-- **Acceptance criteria:** Posting is all-or-nothing across stock movements,
-  document lifecycle, payable and financial movements; duplicate/retried posts do
-  not duplicate effects; returns cannot exceed eligible received quantity and create
-  explicit offsetting records; archived suppliers/products remain reportable.
-- **Required tests:** Domain/lifecycle tests; PostgreSQL rollback and retry tests;
-  concurrent receipt/return tests; database constraints; Finance summary regression;
-  component and Playwright receipt-to-payable and return journeys.
-- **Checkpoint commits:** (1) approved integration contract; (2) receipt backend and
-  migration; (3) supplier returns; (4) UI/E2E/regression.
-- **Branch grouping:** `feature/inventory-trade`, created only after inventory-core
-  is reviewed and integrated.
-- **Recommended model/reasoning:** Strongest reasoning for Finance ownership and
-  atomicity; high-reasoning Codex for implementation; economical UI execution.
-- **Human-review stop conditions:** Ambiguous payable source; transaction spans more
-  than the modular-monolith database; return accounting is not approved; new tax
-  scope appears.
+- **Dependencies:** PKG-01 and delivered INV-04 opening/adj; ADR-007/008/011.
+- **Checkpoint commits:** (1) foundation; (2) receipt backend; (3) supplier returns;
+  (4) UI/E2E — **next**.
+- **Branch grouping:** Continues on `feature/inventory-core` until 05D lands;
+  `feature/inventory-trade` remains optional for later INV-06+ work after review.
 - **Classification:** Customer-usable pilot.
 
 ## PKG-04 / INV-06: Project material issue and return
