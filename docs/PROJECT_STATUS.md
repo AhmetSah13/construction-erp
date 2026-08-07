@@ -39,33 +39,42 @@ the remaining package sequence is authoritative in `docs/ROADMAP.md`._
   credit and remaining. The `AddGoodsReceiptWorkflow` upgrade path backfills
   legacy expenses as `SourceType.Manual` so existing Docker data migrates without
   reset while `CK_Expenses_SourceIdentity` stays enforced.
+- **INV-06A stock value ledger and cutover:** Append-only `StockCostEntry` ledger,
+  `StockValuationOpening` cutover, global valuation lock, cost entries on post-cutover
+  stock writes, nullable `StockDocumentLine.UnitCost` for new opening/inbound
+  adjustments, value/average read API, migration `20260807122120_AddStockValueLedger`.
+  Legacy movements receive no fabricated cost. Local Docker upgrade preserved existing
+  business data without volume reset.
 - **Local operation:** Root `compose.yaml` supports PostgreSQL-only host development
   and full-stack local Docker with health checks and persistent database volume.
 
 ## Current product stage
 
 The repository is on `feature/inventory-core`. Projects, Parties, Finance/
-onboarding, inventory masters, ledger, opening/adjustments and the full purchasing
-loop (backend + UI) are usable. Project material issue/return, valuation, sales,
-import, transfers/counts and treasury are not implemented.
+onboarding, inventory masters, ledger, opening/adjustments, purchasing and the
+stock **value ledger / cutover** (INV-06A) are implemented. Project material
+issue/return UI and workflows (INV-06B), sales, import, transfers/counts and
+treasury are not implemented.
 
-The next task is **INV-06 / PKG-04: Project material issue and return**.
-`docs/ACTIVE_TASK.md` is the exact next-task contract. ADR-011 requires an
-approved cost-valuation method before INV-06 implementation.
+The INV-06 valuation gate remains **settled** (ADR-011 / ADR-007). INV-06A is
+**complete**. Until an operator posts a valuation opening the system stays
+quantity-only; project material issue must refuse until cutover.
+
+The next task is **INV-06B / PKG-04: Project material issue and return**.
+`docs/ACTIVE_TASK.md` is the exact next-task contract.
 
 ### Prior verification evidence
 
-Recorded from completed INV-05D / upgrade work (suites were **not** re-run as
-part of this documentation update):
+Recorded from completed INV-06A work (suites were **not** re-run as part of this
+documentation close):
 
-- Frontend Vitest: **361/361**
-- Critical purchasing Playwright: **1/1**
-  (`e2e/inventory-purchasing.spec.ts`)
-- Goods-receipt migration upgrade preserves existing Expenses as Manual and keeps
-  source-identity enforcement (local Docker volume migrated without reset)
+- Local Docker upgrade applied `20260807122120_AddStockValueLedger` without volume
+  reset; API healthy; existing Projects/Parties/Expenses/GoodsReceipts/
+  SupplierReturns/Products/Warehouses/StockMovements preserved; zero fabricated
+  `StockCostEntries` on pre-cutover movements
 
-Earlier purchasing/stock backend evidence (also not re-run here): unit **214/214**;
-relevant PostgreSQL integration **38/38**.
+Earlier INV-05D evidence (also not re-run here): Vitest **361/361**; purchasing
+Playwright **1/1**; goods-receipt Expense upgrade to Manual.
 
 ## Release targets
 
@@ -80,8 +89,8 @@ relevant PostgreSQL integration **38/38**.
 
 ## Confirmed gaps and risks
 
-- Project material issue/return and stock valuation are not implemented (INV-06;
-  valuation method is an ADR gate).
+- Project material issue/return is not implemented (INV-06B). INV-06A value ledger and
+  cutover exist; until a valuation opening is posted, issue remains refused by design.
 - Warehouse transfers and stock-count sessions remain deferred per ADR-011.
 - Sales, customer returns, import, treasury, checks/notes and typed application
   settings are not implemented.

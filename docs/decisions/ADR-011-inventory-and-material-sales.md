@@ -431,6 +431,461 @@ never as raw SQL or exception text.
   compute or trust its own derived remainder to decide whether a post will
   succeed.
 
+## INV-06 valuation and project material amendment
+
+This section was approved at the INV-06 valuation decision gate. It settles the
+cost-valuation method that the original ADR left open (see Risks, "Warehouse-to-project
+cost attribution", and Revisit triggers), and defines project material issue and return.
+It supersedes the "Cost-valuation method" entry under Out of scope.
+
+### 1. Valuation method
+
+- Stock is valued at **moving weighted average cost per `(ProductId, WarehouseId)`**.
+  A global per-product average is explicitly rejected: warehouses may be sourced
+  differently, and the pair is already the grain at which ADR-011 serializes quantity.
+- The average is **always derived**, never stored: it is the pair's on-hand value divided
+  by its on-hand quantity, both summed from append-only rows. There is no running-average
+  column on Product, Warehouse or any pair table.
+- FIFO cost layers were considered and rejected for this release as disproportionate:
+  this business trades fungible bulk construction material with no lot, serial or expiry
+  tracking. Adopting FIFO later remains possible without rewriting history, because the
+  value ledger below is append-only and its rows stay valid as opening value.
+
+### 2. The value ledger
+
+`StockCostEntry` is the authoritative append-only **value** fact, exactly parallel to
+what `StockMovement` is for quantity.
+
+- It stores product, warehouse, signed quantity, signed cost value, currency, a typed
+  cost-entry source, the optional `StockMovementId` it accompanies, an optional
+  reversal link and a server-assigned `ValuedAtUtc`.
+- On-hand value for a pair is `Σ SignedCostValue`. On-hand value as of an instant sums
+  only rows with `ValuedAtUtc <= instant`, mirroring how quantity already uses
+  `PostedAtUtc`. Posting never inserts value into an earlier position and never
+  recomputes a prior position.
+- A cost entry is never edited or deleted. Corrections append an equal and opposite
+  entry carrying the **persisted** original amount, never a recomputed one.
+- `SignedCostValue` has the same sign as `SignedQuantity`. Currency is TRY only.
+
+### 3. Valuation cutover and opening valuation
+
+Legacy stock quantity exists that was posted before any cost was captured — opening
+stock and adjustment documents carry no price, and pre-INV-06 movements have no cost
+entry. **Those costs must not be fabricated.** Backfilling zeros would understate
+project cost silently; backfilling guessed purchase prices would invent facts. The
+valuation system therefore starts at an explicit, operator-authored boundary.
+
+#### 3.1 The cutover is a document, not a timestamp column
+
+- `StockValuationOpening` is a `Draft -> Posted -> Reversed` document, the inventory-value
+  analogue of the ADR-010 financial opening entry.
+- **At most one ACTIVE Posted `StockValuationOpening` may exist**, enforced by a unique
+  filtered index on Posted status. It may be reversed only while no post-cutover valued
+  stock movement depends on it. After such a safe reversal, a replacement valuation
+  opening may be posted. The system's cutover instant is derived: it is the active
+  Posted document's `PostedAtUtc`. There is no separate mutable global state row.
+- Before cutover the system is *unvalued*; after it, *valued*. The two states have
+  different, individually complete rules (sections 3.4 and 5).
+
+#### 3.2 What the operator supplies
+
+- Each line names a `(ProductId, WarehouseId)` pair and an **opening unit cost**. The
+  operator never supplies a quantity: quantity is always derived from the ledger, and a
+  drafted quantity would be stale by post time.
+- Opening unit cost must be **greater than zero**, with at most six decimals — the same
+  rule `GoodsReceiptLine.UnitPrice` already applies. A zero opening cost would create
+  permanently un-issuable stock, because issuing at zero cost is refused (section 6.3).
+- At post time, under lock, each line's `ValuedQuantity` is read from the ledger and
+  `Value = round(ValuedQuantity * OpeningUnitCost, 2, away from zero)` is computed and
+  persisted on the line. Both are audit facts of what was actually valued.
+- Suggesting last purchase price in the UI as a **prefilled value the operator confirms**
+  is permitted and is not fabrication: the human asserts the number. Silently deriving an
+  opening cost without operator confirmation is not permitted.
+
+#### 3.3 Coverage is complete and checked under lock
+
+- Posting requires that the document covers **exactly** the set of pairs whose derived
+  on-hand quantity is non-zero at that instant. A missing pair is refused with
+  `inventory.valuation_coverage_incomplete`; a pair that is listed but has zero on-hand
+  is refused with `inventory.valuation_coverage_invalid`.
+- Pairs at zero on-hand are correctly left unvalued: zero quantity means zero value
+  (invariant I3), so they need no row.
+- One `OpeningValuation` cost entry per covered pair is appended, with a null
+  `StockMovementId` — it values pre-existing quantity rather than accompanying a
+  movement.
+- Non-zero on-hand already forbids archiving a Product or Warehouse (section 6 of the
+  INV-03 amendment), so every covered pair necessarily has active masters.
+
+#### 3.4 Before cutover
+
+- Stock movements continue to post exactly as they do today, with **no** cost entry.
+  Pre-cutover quantity history stays quantity-only and is never rewritten.
+- Project material issue and return **cannot be posted at all**, refused with
+  `inventory.valuation_not_activated`. Drafts may be created, so an operator can prepare
+  work before cutover.
+
+#### 3.5 Reversing the cutover
+
+- The valuation opening may be reversed **only while no movement-linked cost entry
+  exists** — that is, only before any valued movement has posted. Otherwise reversal
+  would strand cost entries computed from a value that no longer exists and could drive
+  on-hand value negative. Refused with `inventory.valuation_in_use`.
+- Reversal appends equal and opposite `OpeningValuationReversal` cost entries and marks
+  the document `Reversed`, restoring the unvalued state so a corrected opening can be
+  posted. A reversed opening does not count against the one-active-opening rule.
+- After valued movements exist, a mis-stated opening cost is corrected the same way any
+  other posted quantity or value error is: a new ordinary document, never an edit.
+
+### 4. Costed inbound after cutover
+
+Every inbound path must carry a real cost once the system is valued.
+
+- **Goods receipt:** the line's existing rounded `LineTotal` is the inbound value. No new
+  field; purchasing is unchanged apart from also writing cost entries.
+- **Opening stock and positive adjustment:** `StockDocumentLine` gains a `UnitCost`. It is
+  **required** for every line of a new opening-stock document and for every inbound
+  adjustment line posted after cutover, and must be greater than zero with at most six
+  decimals. Existing rows keep a null cost and are never backfilled.
+- **Negative adjustment:** consumes value at the current average, under the same rules as
+  an issue, so quantity and value cannot diverge.
+- **Project return:** re-enters at the original frozen issue cost (section 7).
+
+### 5. Post-cutover valuation invariant
+
+The invariant proposed at the gate is revised as approved:
+
+- Every `StockMovement` with `PostedAtUtc >= CutoverAtUtc` has **exactly one**
+  `StockCostEntry`.
+- Every `StockMovement` with `PostedAtUtc < CutoverAtUtc` has **none**, and this is
+  correct and permanent, not a gap to be repaired.
+- The starting value of the system is represented explicitly by typed `OpeningValuation`
+  cost entries, which reference no movement.
+
+Because both the cutover post and every stock post take the global valuation lock
+(section 10), no movement can be committed on the wrong side of the boundary.
+
+### 6. Project material issue
+
+#### 6.1 Shape
+
+`ProjectMaterialIssue` is a `Draft -> Posted -> Reversed` document with exactly one
+project and one warehouse. Its lines name a product, that product's base unit and a
+positive base-unit quantity. The operator never enters a cost: cost is decided by the
+ledger at post time.
+
+#### 6.2 Freezing the cost
+
+Inside the posting transaction, after every lock in section 10 is held and quantity
+availability has been re-summed, for each line in the locked pair order:
+
+1. Re-sum the pair's on-hand quantity `Q` and on-hand value `V`.
+2. `avgUnitCost = V / Q`, at full decimal precision. It is **not** rounded before use:
+   rounding the average first drifts on high-quantity, low-price lines.
+3. `lineCost = round(Quantity * avgUnitCost, 2, away from zero)`.
+4. **Residual rule.** If this line takes the pair's on-hand quantity to exactly zero,
+   `lineCost = V` — the whole remaining value. Otherwise `lineCost = min(lineCost, V)`.
+5. Persist `UnitCost` (six decimals, informational) and `LineCost` (two decimals,
+   **authoritative**) on the posted line. Both are null while Draft and immutable once
+   Posted.
+
+Multi-line documents evaluate pairs sequentially in the locked order, so each line sees
+the effect of its predecessors within the same document.
+
+Step 4 is what guarantees that value reaches exactly zero when quantity does, and is the
+same residual discipline already accepted for supplier-return credits (INV-05C section 4).
+
+**Later receipts never touch a posted line.** A project's material cost is the sum of
+persisted `LineCost` values, never a recomputation.
+
+#### 6.3 Insufficient stock and insufficient cost
+
+- Insufficient stock is unchanged: the global block-negative-stock policy and
+  `inventory.insufficient_stock` apply exactly as today.
+- **Stock is never issued at zero cost.** If the pair has no value to draw on, posting is
+  refused rather than charging the project nothing.
+- `inventory.valuation_not_activated` is the ordinary refusal before cutover.
+- `inventory.insufficient_cost` is a defensive floor for the case where `V` is
+  insufficient for a required line cost. After cutover it should be unreachable, because
+  every inbound cost is strictly positive and the section 6.2 cap bounds every outbound
+  line by `V`. It exists so that the failure is a stable, Turkish, machine-readable
+  refusal rather than a negative on-hand value.
+- **On-hand value may never become negative**, evaluated under the same locks as the
+  negative-stock rule.
+
+### 7. Project material return
+
+- `ProjectMaterialReturn` references **exactly one posted `ProjectMaterialIssue`** for its
+  lifetime, and each return line references one authoritative `ProjectMaterialIssueLine`.
+  Product, warehouse, base unit and unit cost are inherited from that line and are not
+  accepted as request input; the operator enters only a positive return quantity. This
+  mirrors `SupplierReturn -> GoodsReceiptLine` exactly.
+- Cumulative posted return quantity per issue line may never exceed that line's issued
+  quantity: advisory at draft time, authoritative under the issue-line lock at post time
+  (`inventory.return_quantity_exceeded`).
+- **Residual cost recovery**, decided per source issue line under that line's lock:
+  1. `uncredited = max(issueLine.LineCost - Σ CreditedCost of active posted return lines
+     for that issue line, 0)`. Reversed returns are excluded, so reversing a return
+     returns its cost to the residual.
+  2. A return that brings the cumulative returned quantity up to the issued quantity is
+     credited the whole remaining `uncredited`, so a full physical return restores
+     exactly the original `LineCost` — never a cent more or less, **regardless of any
+     purchases posted in between**.
+  3. Any other return is credited
+     `min(round(Quantity * issueLine.UnitCost, 2, away from zero), uncredited)`.
+- Multi-line returns evaluate the residual independently per source issue line; a
+  document never pools residuals across its lines.
+- The allocated amount is persisted on `ProjectMaterialReturnLine.CreditedCost`
+  (`numeric(18,2)`, null while Draft). It is not derivable once other returns post or
+  reverse, and reversal restores the persisted figure, never a recomputed one.
+- The returned value re-enters the warehouse at the original cost and therefore moves the
+  current average. This is correct: the material genuinely is back in stock.
+
+### 8. Rounding
+
+- Quantities are unchanged: `numeric(18,6)`, never rounded by the application.
+- Unit costs are `numeric(18,6)` and informational.
+- **All money is two decimals, `MidpointRounding.AwayFromZero`** — identical to
+  `GoodsReceiptLine.LineTotal` and `SupplierReturnLine.IndicativeLineTotal`.
+- Only the product of quantity and an unrounded average is rounded, never the average
+  itself.
+- The residual rules in sections 6.2 and 7 absorb all accumulated drift, so both per-pair
+  value and per-issue-line cost settle exactly.
+- `FinancialMovement` already enforces two decimals, so the Finance amount is the sum of
+  persisted line amounts with no further rounding.
+
+### 9. Finance ownership of project cost
+
+- Inventory owns the value ledger and the frozen line facts. Finance owns the project-cost
+  effect, and `FinancialMovement` remains the single source of financial truth.
+- The effect is a `FinancialMovement` with the new party-free, account-free
+  `FinancialPositionType.ProjectCost` (ADR-007 INV-06 amendment). **No `Expense` is
+  created and no synthetic supplier exists.**
+- Kinds: `ProjectMaterialIssueCost` and `ProjectMaterialIssueCostReversal`,
+  `ProjectMaterialReturnCredit` and `ProjectMaterialReturnCreditReversal`, carrying the
+  typed `ProjectMaterialIssueId` / `ProjectMaterialReturnId`. A check constraint pairs
+  each kind with its identifier, mirroring
+  `CK_FinancialMovements_SupplierReturn_MatchesKind`; unique filtered indexes over
+  `(ProjectMaterialIssueId, Kind)` and `(ProjectMaterialReturnId, Kind)` are the final
+  barrier behind the lifecycle checks.
+- **Project reporting does not change meaning.** `GetProjectCostSummaryAsync` keeps
+  `NetProjectCost` as net posted operational (`Manual`-sourced) supplier expense and adds
+  `MaterialIssueCostAmount`, `MaterialReturnCreditAmount`, `NetMaterialCost` and an
+  explicit `TotalProjectCost = NetProjectCost + NetMaterialCost`. Existing fields, the
+  monthly breakdown, party statements and account summaries are untouched.
+- Material cost is not a payable and not a cash event. It never creates, reduces or
+  references a `FinancialAccount` movement, and it never appears in a supplier statement.
+
+### 9.1 Purchase value and inventory carrying cost are different facts
+
+This section was approved during INV-06A implementation. It corrects an assumption that a
+document's payable effect and its stock-value effect must always be the same number.
+
+- **Every outbound warehouse movement consumes stock value at the pair's current moving weighted
+  average**, under the section 6.2 rules. This includes the negative adjustment (section 4), the
+  project material issue (section 6), and — explicitly — the **supplier return**. A supplier return
+  is an ordinary outbound from the warehouse; it is not valued at the price its source receipt line
+  charged.
+- The only outbound-side exception remains the project material **return** (section 7), which
+  re-enters stock at the frozen cost of the issue line it references. That exception exists because
+  the return names an authoritative issue line whose cost was frozen for that purpose; a supplier
+  return names a *commercial* source, not a valuation source.
+- A supplier return therefore writes two amounts that are decided independently:
+  - the **payable credit**, which is the commercial return amount inherited from the source
+    `GoodsReceiptLine` under the INV-05C residual rules, and
+  - the **`StockCostEntry`**, which is the inventory carrying cost of the material leaving the
+    warehouse, allocated from the moving average at posting time.
+- **These two are not required to be equal, and after any intervening inventory movement they
+  generally are not.** Stock bought at 100 and later blended with stock valued at 50 leaves the
+  warehouse at the blended average; the supplier is still owed back what the receipt charged. That
+  divergence is the correct behaviour of a weighted-average system, not a reconciliation defect.
+  Forcing agreement would require either inventing an inventory cost from a purchase price the
+  warehouse no longer carries, or distorting a payable the supplier is contractually owed.
+- Nothing about INV-05C changes. The payable credit, its residual allocation, the persisted
+  `SupplierReturnLine.CreditedAmount`, the liability floor and the settlement summary all behave
+  exactly as they did before valuation existed.
+- **Reversal restores the persisted stock cost**, never a recomputed one: the counter cost entry
+  puts back exactly what the original entry took out, read from the persisted row. Recomputing at
+  today's average would let a purchase posted in between change what an old correction is worth.
+  The payable credit reversal likewise restores the persisted `CreditedAmount`.
+- Where a reversal's exact persisted value can no longer be removed without driving on-hand value
+  negative (I2) or leaving value non-zero at zero quantity (I3) — which happens when other outbound
+  lines have since consumed value at a blended average — **the reversal is refused** with
+  `inventory.insufficient_cost` rather than silently reshaped. The remedy is the one this ADR
+  prescribes for every correction after value has moved on: a new ordinary document, which states
+  its own cost.
+
+### 10. Lock order
+
+The valuation lock is new and is taken **first, by every path that writes stock or
+value**, so cutover cannot interleave with posting:
+
+0. Transaction-scoped global valuation advisory lock on a fixed key —
+   `pg_advisory_xact_lock_shared` for ordinary posting, exclusive
+   `pg_advisory_xact_lock` for posting or reversing the valuation opening. Shared holders
+   do not block each other, so ordinary throughput is unaffected outside the one-time
+   cutover.
+
+Posting or reversing a **valuation opening** then needs only the master locks: under the
+exclusive lock no other stock write can proceed, so the pair set is stable and per-pair
+advisory locks are redundant.
+
+Posting or reversing a **project material issue or return** continues:
+
+1. `ProjectMaterialIssues` / `ProjectMaterialReturns` row `FOR UPDATE`, with the pre-lock
+   snapshot detached and the aggregate re-read, so a concurrent draft update that
+   replaced line rows cannot be acted on.
+2. *(Return only)* source `ProjectMaterialIssues` row `FOR UPDATE`; must still be Posted,
+   otherwise `inventory.source_issue_not_posted`.
+3. *(Return only)* referenced `ProjectMaterialIssueLines`, ascending line ID,
+   `FOR UPDATE`. Remaining returnable quantity and uncredited cost are recomputed only
+   after this lock is held.
+4. `Projects` row `FOR SHARE`; must be active, otherwise `inventory.archived_project`.
+5. The existing ADR-011 stock master locks: active-master `FOR SHARE` in
+   Product-then-UnitOfMeasure-then-Warehouse order, ascending by ID.
+6. The transaction-scoped `(ProductId, WarehouseId)` advisory locks, ascending by
+   ProductId then WarehouseId.
+7. Quantity **and value** are re-summed only after step 6.
+
+No `Expenses` and no `Parties` row is locked, because no payable is touched. Purchasing
+takes document-then-receipt-then-receipt-lines-then-expense-then-stock; project material
+takes document-then-issue-then-issue-lines-then-project-then-stock. The two share only
+the master and pair locks, which both acquire last and in the same order, so no purchasing
+and project path can deadlock against each other.
+
+Stock movements and their cost entries are written together, before the Finance effect, so
+a negative-stock or insufficient-cost refusal leaves no partial financial effect.
+
+### 11. Invariants
+
+- **I1** `Σ SignedQuantity >= 0` per pair at all times *(existing)*.
+- **I2** `Σ SignedCostValue >= 0` per pair at all times.
+- **I3** `Σ SignedQuantity = 0` if and only if `Σ SignedCostValue = 0` per pair, for every
+  pair valued at or after cutover. Guaranteed by the residual rules.
+- **I4a** Every `StockCostEntry` either references exactly one `StockMovement`, or is an
+  `OpeningValuation` / `OpeningValuationReversal` entry with a null `StockMovementId`.
+  Never both, never neither.
+- **I4b** Every `StockMovement` with `PostedAtUtc >= CutoverAtUtc` has exactly one
+  `StockCostEntry`; every movement before it has none.
+- **I5** For a posted **project material** document, the sum of its cost entries equals the amount
+  of its Finance movement. Inventory and Finance reconcile to the cent for project cost, because
+  the project is charged precisely the value the warehouse gave up.
+  I5 does **not** apply to a supplier return: its payable credit and its stock cost entry are
+  independent facts about different things (section 9.1), and requiring them to agree would force
+  the system either to invent an inventory cost or to distort a commercial credit.
+- **I6** Per issue line, cumulative posted returned quantity `<=` issued quantity **and**
+  cumulative `CreditedCost` `<=` frozen `LineCost`.
+- **I7** Posted valuation facts — `UnitCost`, `LineCost`, `CreditedCost`, `ValuedQuantity`,
+  `Value` and every cost entry — are immutable. No later document rewrites them.
+- **I8** One direct reversal per movement, per cost entry and per document *(existing,
+  extended to value)*.
+- **I9** At most one ACTIVE Posted `StockValuationOpening` exists at any time.
+  Reversed openings do not count. After a safe reversal (no post-cutover valued
+  movement depends on it), a replacement opening may be posted. A filtered unique
+  index enforces the active-Posted uniqueness.
+
+### 12. Schema direction
+
+New tables: `StockCostEntries`; `StockValuationOpenings` and `StockValuationOpeningLines`;
+`ProjectMaterialIssues` and `ProjectMaterialIssueLines`; `ProjectMaterialReturns` and
+`ProjectMaterialReturnLines`.
+
+- `StockValuationOpenings` — lifecycle status; unique filtered index allowing at most one
+  row with status `Posted` (I9). Reversed rows remain history and do not block a later
+  replacement opening after a safe reversal.
+- `StockCostEntries` — Id, nullable unique `StockMovementId` (restrict), ProductId,
+  WarehouseId, `SignedQuantity numeric(18,6)`, `SignedCostValue numeric(18,2)`, Currency,
+  typed source, nullable `ReversalOfStockCostEntryId`, `ValuedAtUtc`. A check constraint
+  pairs a null `StockMovementId` with the opening-valuation sources and a non-null one
+  with all others (I4a). Unique partial index on `StockMovementId` where not null; unique
+  partial index on `(ProductId, WarehouseId)` for active opening-valuation rows; index on
+  `(ProductId, WarehouseId, ValuedAtUtc)`.
+- `ProjectMaterialIssueLines` — `Quantity numeric(18,6)`, `UnitCost numeric(18,6)` and
+  `LineCost numeric(18,2)`, both null until Posted.
+- `ProjectMaterialReturnLines` — inherited product, unit and `UnitCost`; `Quantity`; and
+  `CreditedCost numeric(18,2)`, null until Posted.
+- `StockValuationOpeningLines` — `(ProductId, WarehouseId)` unique per document,
+  `OpeningUnitCost numeric(18,6)`, and `ValuedQuantity numeric(18,6)` / `Value
+  numeric(18,2)` written at post time.
+- Changed: `StockDocumentLines` gains a nullable `UnitCost numeric(18,6)`, required by the
+  application for new opening-stock and post-cutover inbound adjustment lines and left
+  null on all existing rows. `FinancialMovements` gains `ProjectMaterialIssueId` and
+  `ProjectMaterialReturnId` with their pairing check constraint and unique filtered
+  indexes.
+- Foreign keys use restrict semantics throughout. Deleting valuation history is not an
+  application operation.
+- `StockMovementKind.ProjectIssue` / `ProjectReturn` and
+  `StockMovementSourceType.ProjectIssue` / `ProjectReturn` already exist and are reused
+  unchanged.
+
+### 13. Migration and cutover behavior
+
+- Migrations are additive only. **No previously applied migration is edited, and no
+  historical cost is backfilled**, whether zero, guessed or derived from purchase history.
+- Existing `StockDocumentLine` rows keep a null `UnitCost` permanently. Nullability in the
+  database is what makes the legacy rows legal; the requirement for new documents is an
+  application rule, because the column cannot be non-null without fabricating history.
+- Deployment does not activate valuation. An operator posts the `StockValuationOpening`
+  document deliberately, and until then the system runs exactly as it does today apart
+  from project material issue being refused.
+- The existing local Docker dataset therefore migrates without reset and without acquiring
+  invented costs.
+
+### 14. Archive, selector and lifecycle rules
+
+- `ProjectMaterialIssue` and `ProjectMaterialReturn` own `Draft -> Posted -> Reversed`.
+  Draft documents may be replaced; posted and reversed documents are immutable.
+- A posted document may be reversed exactly once. A reversal cannot itself be reversed; a
+  later correction requires a new ordinary document.
+- An issue cannot be reversed while an active posted return references it
+  (`inventory.active_project_return`), mirroring the goods-receipt rule.
+- Reversal appends counter stock movements, counter cost entries carrying the **persisted**
+  amounts, and the opposite Finance movement, all in one transaction.
+- An open Draft issue or return blocks archiving its Project, Warehouse, Products and base
+  Units, alongside the existing INV-03/INV-04/INV-05 checks.
+- An archived Project remains fully reportable but is excluded from selectors for new
+  documents, and posting revalidates an active Project under lock.
+
+### 15. Turkish error codes added
+
+- `inventory.valuation_not_activated`:
+  `Stok değerleme başlatılmadı. Önce açılış değerlemesi post edilmelidir.`
+- `inventory.valuation_coverage_incomplete`:
+  `Açılış değerlemesi, stoğu olan tüm ürün/depo kombinasyonlarını kapsamalıdır.`
+- `inventory.valuation_coverage_invalid`:
+  `Açılış değerlemesi satırı stoğu olmayan bir ürün/depo kombinasyonuna ait.`
+- `inventory.valuation_already_activated`:
+  `Stok değerlemesi zaten başlatılmış.`
+- `inventory.valuation_in_use`:
+  `Değerleme kullanılmaya başlandığı için açılış değerlemesi ters çevrilemez.`
+- `inventory.missing_unit_cost`:
+  `Bu satır için birim maliyet zorunludur.`
+- `inventory.insufficient_cost`:
+  `Yetersiz stok değeri. Bu ürün için maliyet bilgisi eksik.`
+- `inventory.archived_project`:
+  `Arşivlenmiş proje için malzeme çıkışı oluşturulamaz.`
+- `inventory.open_project_issue`:
+  `Açık proje malzeme çıkışı kaydı bu kaydın arşivlenmesini engelliyor.`
+- `inventory.open_project_return`:
+  `Açık proje malzeme iadesi bu kaydın arşivlenmesini engelliyor.`
+- `inventory.active_project_return`:
+  `Post edilmiş proje malzeme iadeleri ters çevrilmeden çıkış ters çevrilemez.`
+- `inventory.source_issue_not_posted`:
+  `Proje malzeme iadesi yalnızca post edilmiş bir çıkışa yapılabilir.`
+
+`inventory.return_quantity_exceeded` is reused unchanged.
+
+### 16. Still out of scope
+
+- Warehouse transfers and stock-count sessions remain deferred. When they arrive, a
+  transfer moves value out of the source pair at that pair's average and in to the target
+  pair at the same value, and a count adjustment consumes or adds value under the ordinary
+  adjustment rules.
+- Material sales and customer returns (INV-07) reuse the section 6 mechanism for cost of
+  goods sold with a different counterparty; no valuation redesign is required.
+- FIFO, standard cost and variance accounting; per-product unit conversion; inventory
+  asset accounts and double-entry general ledger treatment; revaluation and write-down
+  documents; landed cost, freight and tax apportionment.
+
 ## Context
 
 The business has been discovered to operate as a hybrid company, not a pure
@@ -630,11 +1085,12 @@ the ADR-007 rule against independent mutable balance fields.
   risks being requested early by real purchase/sale units differing from the
   base unit (e.g. buying by pallet, selling by piece); if this surfaces
   during INV-05/INV-07, it becomes a scope decision, not a bug.
-- **Warehouse-to-project cost attribution.** Project material issue valuation
-  (which unit cost is used when a product was purchased at different prices
-  over time — FIFO, weighted-average, last-cost) is not decided in this ADR
-  and must be resolved before INV-06 is implemented, or project cost
-  reporting will be inconsistent.
+- **Warehouse-to-project cost attribution — resolved.** The INV-06 amendment settles
+  moving weighted average per `(ProductId, WarehouseId)`, with the issue cost frozen on
+  the posted line and returns recovering the original frozen cost by residual
+  allocation. The residual risk moved rather than disappearing: legacy quantity has no
+  cost, so project material issue is refused until an operator posts an explicit
+  valuation opening. That is a deliberate operational gate, not a defect.
 - **Finance/Inventory coupling risk.** Because every financially-relevant
   stock document must reference a Finance record, a design mistake here could
   either duplicate financial state in Inventory (violating ADR-007) or create
@@ -658,8 +1114,10 @@ the ADR-007 rule against independent mutable balance fields.
   roadmap, alongside the existing Financial Opening Import package).
 - Automatic negative-stock resolution policy (must be explicitly decided,
   not defaulted).
-- Cost-valuation method (FIFO/weighted-average/last-cost) — must be decided
-  before project-issue costing is implemented.
+- ~~Cost-valuation method (FIFO/weighted-average/last-cost)~~ — **resolved** at the
+  INV-06 gate: moving weighted average per `(ProductId, WarehouseId)` over an
+  append-only value ledger, started by an explicit valuation cutover. See the INV-06
+  valuation and project material amendment.
 - Supplier refunds and vendor-credit balances (INV-05C): a supplier return only
   credits the receipt-owned payable it references; it never produces cash
   movement or a standing vendor-credit balance a supplier could apply elsewhere.
@@ -668,8 +1126,12 @@ the ADR-007 rule against independent mutable balance fields.
 
 - Before implementing purchase/sale/project-issue posting logic (INV-05/06/07):
   the negative-stock policy must be explicitly decided and documented.
-- Before implementing project material issue costing (INV-06): the
-  cost-valuation method must be decided.
+- ~~Before implementing project material issue costing (INV-06): the
+  cost-valuation method must be decided.~~ Resolved at the INV-06 gate.
+- If a customer requires per-purchase traceability of issued material, or statutory
+  reporting demands FIFO: revisit the valuation method as its own ADR. Existing
+  `StockCostEntry` rows stay valid as opening value, so the change is prospective and
+  does not rewrite history.
 - If manual price overrides become frequent or complex in practice: revisit
   the pricing model before adding a campaign engine ad hoc.
 - If a real purchase or sale requires a non-base unit before per-product
