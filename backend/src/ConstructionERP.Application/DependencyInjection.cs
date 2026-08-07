@@ -46,6 +46,8 @@ public static class DependencyInjection
         services.AddScoped<SupplierReturnService>();
         services.AddScoped<ProjectMaterialIssueService>();
         services.AddScoped<ProjectMaterialReturnService>();
+        services.AddScoped<MaterialSaleService>();
+        services.AddScoped<CustomerReturnService>();
 
         return services;
     }

@@ -21,6 +21,8 @@ public enum StockCostEntrySource
     SupplierReturn,
     ProjectIssue,
     ProjectReturn,
+    MaterialSale,
+    CustomerReturn,
     Reversal,
 }
 

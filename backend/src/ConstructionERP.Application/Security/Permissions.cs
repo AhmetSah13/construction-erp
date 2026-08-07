@@ -181,6 +181,29 @@ public static class Permissions
             public const string Post = "Inventory.ProjectMaterialReturns.Post";
             public const string Reverse = "Inventory.ProjectMaterialReturns.Reverse";
         }
+
+        /// <summary>
+        /// Selling warehouse material to a customer and its return are authorized separately from
+        /// purchasing and project issue: they raise a customer receivable, not a supplier payable
+        /// or project cost (ADR-011 INV-07).
+        /// </summary>
+        public static class MaterialSales
+        {
+            public const string Read = "Inventory.MaterialSales.Read";
+            public const string Create = "Inventory.MaterialSales.Create";
+            public const string Update = "Inventory.MaterialSales.Update";
+            public const string Post = "Inventory.MaterialSales.Post";
+            public const string Reverse = "Inventory.MaterialSales.Reverse";
+        }
+
+        public static class CustomerReturns
+        {
+            public const string Read = "Inventory.CustomerReturns.Read";
+            public const string Create = "Inventory.CustomerReturns.Create";
+            public const string Update = "Inventory.CustomerReturns.Update";
+            public const string Post = "Inventory.CustomerReturns.Post";
+            public const string Reverse = "Inventory.CustomerReturns.Reverse";
+        }
     }
 
     /// <summary>Every permission that must have a registered policy.</summary>
@@ -270,5 +293,15 @@ public static class Permissions
         Inventory.ProjectMaterialReturns.Update,
         Inventory.ProjectMaterialReturns.Post,
         Inventory.ProjectMaterialReturns.Reverse,
+        Inventory.MaterialSales.Read,
+        Inventory.MaterialSales.Create,
+        Inventory.MaterialSales.Update,
+        Inventory.MaterialSales.Post,
+        Inventory.MaterialSales.Reverse,
+        Inventory.CustomerReturns.Read,
+        Inventory.CustomerReturns.Create,
+        Inventory.CustomerReturns.Update,
+        Inventory.CustomerReturns.Post,
+        Inventory.CustomerReturns.Reverse,
     ];
 }

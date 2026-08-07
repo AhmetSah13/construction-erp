@@ -197,6 +197,28 @@ internal sealed class ProductRepository(ConstructionErpDbContext dbContext) : IP
                 "Açık proje malzeme iadesi bu kaydın arşivlenmesini engelliyor.");
         }
 
+        if (await dbContext.MaterialSales.AsNoTracking()
+                .Where(item => item.Status == SalesDocumentStatus.Draft)
+                .SelectMany(item => item.Lines)
+                .AnyAsync(line => line.ProductId == product.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenMaterialSale,
+                "Açık taslak malzeme satışı olan ürün arşivlenemez.");
+        }
+
+        if (await dbContext.CustomerReturns.AsNoTracking()
+                .Where(item => item.Status == SalesDocumentStatus.Draft)
+                .SelectMany(item => item.Lines)
+                .AnyAsync(line => line.ProductId == product.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenCustomerReturn,
+                "Açık taslak müşteri iadesi olan ürün arşivlenemez.");
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

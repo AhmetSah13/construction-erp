@@ -11,6 +11,7 @@ import {
   PiggyBank,
   ReceiptText,
   Ruler,
+  ShoppingCart,
   Truck,
   Users,
   Wallet,
@@ -86,6 +87,18 @@ export const NAVIGATION: readonly NavigationGroup[] = [
         icon: PackageX,
         end: false,
       },
+      {
+        to: '/inventory/material-sales',
+        label: 'Malzeme Satışları',
+        icon: ShoppingCart,
+        end: false,
+      },
+      {
+        to: '/inventory/customer-returns',
+        label: 'Müşteri İadeleri',
+        icon: PackageX,
+        end: false,
+      },
     ],
   },
 ];
@@ -109,6 +122,8 @@ const PAGE_TITLES: readonly (readonly [string, string])[] = [
   ['/inventory/supplier-returns', 'Tedarikçi İadeleri'],
   ['/inventory/project-material-issues', 'Proje Malzeme Çıkışları'],
   ['/inventory/project-material-returns', 'Proje Malzeme İadeleri'],
+  ['/inventory/material-sales', 'Malzeme Satışları'],
+  ['/inventory/customer-returns', 'Müşteri İadeleri'],
 ];
 
 /**

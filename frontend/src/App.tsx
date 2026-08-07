@@ -29,6 +29,12 @@ import SupplierPaymentsListPage from './finance/SupplierPaymentsListPage';
 import GoodsReceiptDetailPage from './inventory/GoodsReceiptDetailPage';
 import GoodsReceiptFormPage from './inventory/GoodsReceiptFormPage';
 import GoodsReceiptsListPage from './inventory/GoodsReceiptsListPage';
+import CustomerReturnDetailPage from './inventory/CustomerReturnDetailPage';
+import CustomerReturnFormPage from './inventory/CustomerReturnFormPage';
+import CustomerReturnsListPage from './inventory/CustomerReturnsListPage';
+import MaterialSaleDetailPage from './inventory/MaterialSaleDetailPage';
+import MaterialSaleFormPage from './inventory/MaterialSaleFormPage';
+import MaterialSalesListPage from './inventory/MaterialSalesListPage';
 import ProductDetailPage from './inventory/ProductDetailPage';
 import ProductFormPage from './inventory/ProductFormPage';
 import ProductsListPage from './inventory/ProductsListPage';
@@ -214,6 +220,16 @@ export default function App() {
           path="inventory/project-material-returns/:id/edit"
           element={<ProjectMaterialReturnFormPage />}
         />
+
+        <Route path="inventory/material-sales" element={<MaterialSalesListPage />} />
+        <Route path="inventory/material-sales/new" element={<MaterialSaleFormPage />} />
+        <Route path="inventory/material-sales/:id" element={<MaterialSaleDetailPage />} />
+        <Route path="inventory/material-sales/:id/edit" element={<MaterialSaleFormPage />} />
+
+        <Route path="inventory/customer-returns" element={<CustomerReturnsListPage />} />
+        <Route path="inventory/customer-returns/new" element={<CustomerReturnFormPage />} />
+        <Route path="inventory/customer-returns/:id" element={<CustomerReturnDetailPage />} />
+        <Route path="inventory/customer-returns/:id/edit" element={<CustomerReturnFormPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

@@ -623,6 +623,8 @@ internal sealed class StockMovementRepository(ConstructionErpDbContext dbContext
         StockMovementSourceType.SupplierReturn => StockCostEntrySource.SupplierReturn,
         StockMovementSourceType.ProjectIssue => StockCostEntrySource.ProjectIssue,
         StockMovementSourceType.ProjectReturn => StockCostEntrySource.ProjectReturn,
+        StockMovementSourceType.MaterialSale => StockCostEntrySource.MaterialSale,
+        StockMovementSourceType.CustomerReturn => StockCostEntrySource.CustomerReturn,
         _ => throw new InventoryOperationException(
             OperationErrorKind.Conflict,
             InventoryErrorCodes.InvalidLifecycle,

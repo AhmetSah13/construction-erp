@@ -123,6 +123,18 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
                                     'ProjectMaterialReturnCreditReversal'))
                         = ("ProjectMaterialReturnId" IS NOT NULL)
                     """);
+
+                // A customer-return credit names the return that caused it, and only a return
+                // credit may name one. The credit always belongs to a material-sale receivable,
+                // so the receivable reference is required with it (ADR-011 INV-07).
+                table.HasCheckConstraint(
+                    "CK_FinancialMovements_CustomerReturn_MatchesKind",
+                    """
+                    ("Kind" IN ('CustomerReturnCredit', 'CustomerReturnCreditReversal'))
+                        = ("CustomerReturnId" IS NOT NULL)
+                    AND ("Kind" NOT IN ('CustomerReturnCredit', 'CustomerReturnCreditReversal')
+                        OR "CustomerReceivableId" IS NOT NULL)
+                    """);
             });
 
         builder.HasKey(movement => movement.Id);
@@ -218,6 +230,13 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
             .HasFilter(@"""ProjectMaterialReturnId"" IS NOT NULL")
             .HasDatabaseName("IX_FinancialMovements_ProjectMaterialReturnId_Kind");
 
+        // Exactly one credit and at most one credit reversal per customer return — the final
+        // barrier behind the lifecycle checks, mirroring the supplier-return index.
+        builder.HasIndex(movement => new { movement.CustomerReturnId, movement.Kind })
+            .IsUnique()
+            .HasFilter(@"""CustomerReturnId"" IS NOT NULL")
+            .HasDatabaseName("IX_FinancialMovements_CustomerReturnId_Kind");
+
         builder.HasIndex(movement => new { movement.PartyId, movement.ValueDate })
             .HasDatabaseName("IX_FinancialMovements_PartyId_ValueDate");
 
@@ -280,6 +299,10 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
 
         builder.HasOne<ProjectMaterialReturn>()
             .WithMany().HasForeignKey(movement => movement.ProjectMaterialReturnId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<CustomerReturn>()
+            .WithMany().HasForeignKey(movement => movement.CustomerReturnId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -49,7 +49,8 @@ public sealed class FinancialMovement
         Guid? financialOpeningEntryId = null,
         Guid? supplierReturnId = null,
         Guid? projectMaterialIssueId = null,
-        Guid? projectMaterialReturnId = null)
+        Guid? projectMaterialReturnId = null,
+        Guid? customerReturnId = null)
     {
         if (signedAmount == 0m)
         {
@@ -141,6 +142,7 @@ public sealed class FinancialMovement
         SupplierReturnId = supplierReturnId;
         ProjectMaterialIssueId = projectMaterialIssueId;
         ProjectMaterialReturnId = projectMaterialReturnId;
+        CustomerReturnId = customerReturnId;
     }
 
     public Guid Id { get; private set; }
@@ -189,6 +191,12 @@ public sealed class FinancialMovement
     /// identity of its cost credit and reversal.
     /// </summary>
     public Guid? ProjectMaterialReturnId { get; private set; }
+
+    /// <summary>
+    /// The customer return that caused this movement — the authoritative, typed source identity
+    /// of its receivable credit and reversal (ADR-011 INV-07).
+    /// </summary>
+    public Guid? CustomerReturnId { get; private set; }
 
     public FinancialPositionType PositionType { get; private set; }
 
@@ -634,6 +642,93 @@ public sealed class FinancialMovement
             original.Amount, original.Currency, null,
             reversal.Description ?? $"Reversal of {original.CollectionNumber}",
             reversal.CollectionDate, recordedAtUtc);
+    }
+
+    /// <summary>
+    /// The single credit a posted customer return appends against the receivable its material
+    /// sale raised. The customer is owed less, but no cash moves: a refund would be a separate
+    /// cash event and is out of scope (ADR-011 INV-07 return-refund decision gate).
+    /// </summary>
+    public static FinancialMovement ForCustomerReturnCredit(
+        Guid customerReturnId,
+        string returnNumber,
+        CustomerReceivable receivable,
+        decimal amount,
+        DateOnly valueDate,
+        DateTime recordedAtUtc) =>
+        ForCustomerReturn(
+            customerReturnId,
+            $"Müşteri iadesi {returnNumber}",
+            receivable,
+            FinancialMovementKind.CustomerReturnCredit,
+            -EnsurePositive(amount),
+            valueDate,
+            recordedAtUtc);
+
+    /// <summary>
+    /// The equal and opposite movement a customer-return reversal appends, restoring the
+    /// receivable the credit reduced.
+    /// </summary>
+    public static FinancialMovement ForReversedCustomerReturnCredit(
+        Guid customerReturnId,
+        string returnNumber,
+        CustomerReceivable receivable,
+        decimal amount,
+        DateOnly valueDate,
+        DateTime recordedAtUtc) =>
+        ForCustomerReturn(
+            customerReturnId,
+            $"Müşteri iade iptali {returnNumber}",
+            receivable,
+            FinancialMovementKind.CustomerReturnCreditReversal,
+            EnsurePositive(amount),
+            valueDate,
+            recordedAtUtc);
+
+    private static FinancialMovement ForCustomerReturn(
+        Guid customerReturnId,
+        string description,
+        CustomerReceivable receivable,
+        FinancialMovementKind kind,
+        decimal signedAmount,
+        DateOnly valueDate,
+        DateTime recordedAtUtc)
+    {
+        ArgumentNullException.ThrowIfNull(receivable);
+
+        if (customerReturnId == Guid.Empty)
+        {
+            throw new DomainRuleViolationException("Customer return identifier is required.");
+        }
+
+        if (receivable.Status != ReceivableStatus.Posted
+            || receivable.SourceType != CustomerReceivableSourceType.MaterialSale)
+        {
+            throw new DomainRuleViolationException(
+                "Only a posted material-sale receivable can carry a customer return credit.");
+        }
+
+        return new FinancialMovement(
+            Guid.CreateVersion7(),
+            receivable.CustomerPartyId,
+            receivable.ProjectId,
+            financialAccountId: null,
+            paymentId: null,
+            receivable.Id,
+            customerCollectionId: null,
+            FinancialPositionType.Receivable,
+            kind,
+            signedAmount,
+            receivable.Currency,
+            expenseId: null,
+            description,
+            valueDate,
+            recordedAtUtc,
+            financialOpeningEntryId: null,
+            supplierReturnId: null,
+            projectMaterialIssueId: null,
+            projectMaterialReturnId: null,
+            customerReturnId);
     }
 
     /// <summary>

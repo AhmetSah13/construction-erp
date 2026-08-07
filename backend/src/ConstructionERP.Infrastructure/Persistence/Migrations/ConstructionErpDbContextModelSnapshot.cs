@@ -158,6 +158,14 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("ReversedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("SourceDocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -181,6 +189,9 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("IX_CustomerReceivables_ReversalOfReceivableId")
                         .HasFilter("\"ReversalOfReceivableId\" IS NOT NULL");
+
+                    b.HasIndex("SourceDocumentId")
+                        .HasDatabaseName("IX_CustomerReceivables_SourceDocumentId");
 
                     b.HasIndex("Status", "ReceivableDate");
 
@@ -351,6 +362,9 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CustomerReceivableId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("CustomerReturnId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -423,6 +437,11 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("IX_FinancialMovements_CustomerReceivableId_Kind_ReceivableEffects")
                         .HasFilter("\"CustomerReceivableId\" IS NOT NULL AND \"Kind\" IN ('CustomerReceivable', 'CustomerReceivableReversal')");
 
+                    b.HasIndex("CustomerReturnId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("IX_FinancialMovements_CustomerReturnId_Kind")
+                        .HasFilter("\"CustomerReturnId\" IS NOT NULL");
+
                     b.HasIndex("ExpenseId", "Kind")
                         .IsUnique()
                         .HasDatabaseName("IX_FinancialMovements_ExpenseId_Kind_ExpenseEffects")
@@ -464,6 +483,8 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.ToTable("FinancialMovements", null, t =>
                         {
                             t.HasCheckConstraint("CK_FinancialMovements_AccountPosition_RequiresAccount", "\"PositionType\" <> 'Account' OR \"FinancialAccountId\" IS NOT NULL");
+
+                            t.HasCheckConstraint("CK_FinancialMovements_CustomerReturn_MatchesKind", "(\"Kind\" IN ('CustomerReturnCredit', 'CustomerReturnCreditReversal'))\n    = (\"CustomerReturnId\" IS NOT NULL)\nAND (\"Kind\" NOT IN ('CustomerReturnCredit', 'CustomerReturnCreditReversal')\n    OR \"CustomerReceivableId\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_FinancialMovements_OpeningEntry_MatchesKind", "CASE\n    WHEN \"Kind\" IN ('SupplierOpeningPayable', 'SupplierOpeningPayableReversal',\n                    'CustomerOpeningReceivable',\n                    'CustomerOpeningReceivableReversal',\n                    'FinancialAccountOpeningBalance',\n                    'FinancialAccountOpeningBalanceReversal')\n        THEN \"FinancialOpeningEntryId\" IS NOT NULL\n    WHEN \"Kind\" IN ('SupplierPaymentSettlement',\n                    'SupplierPaymentSettlementReversal',\n                    'CustomerCollectionSettlement',\n                    'CustomerCollectionSettlementReversal')\n        THEN TRUE\n    ELSE \"FinancialOpeningEntryId\" IS NULL\nEND");
 
@@ -670,6 +691,141 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.CustomerReturn", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CustomerPartyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MaterialSaleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("PostedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("ReturnDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ReturnNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerPartyId")
+                        .HasDatabaseName("IX_CustomerReturns_CustomerPartyId");
+
+                    b.HasIndex("MaterialSaleId")
+                        .HasDatabaseName("IX_CustomerReturns_MaterialSaleId");
+
+                    b.HasIndex("ReturnNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CustomerReturns_ReturnNumber");
+
+                    b.HasIndex("WarehouseId")
+                        .HasDatabaseName("IX_CustomerReturns_WarehouseId");
+
+                    b.HasIndex("Status", "ReturnDate")
+                        .HasDatabaseName("IX_CustomerReturns_Status_ReturnDate");
+
+                    b.ToTable("CustomerReturns", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerReturns_StatusTimestamps", "((\"Status\" = 'Draft' AND \"PostedAtUtc\" IS NULL AND \"ReversedAtUtc\" IS NULL) OR (\"Status\" = 'Posted' AND \"PostedAtUtc\" IS NOT NULL AND \"ReversedAtUtc\" IS NULL) OR (\"Status\" = 'Reversed' AND \"PostedAtUtc\" IS NOT NULL AND \"ReversedAtUtc\" IS NOT NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.CustomerReturnLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("CreditedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal?>("CreditedCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("CustomerReturnId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MaterialSaleLineId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<decimal>("UnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<Guid>("UnitOfMeasureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialSaleLineId")
+                        .HasDatabaseName("IX_CustomerReturnLines_MaterialSaleLineId");
+
+                    b.HasIndex("ProductId")
+                        .HasDatabaseName("IX_CustomerReturnLines_ProductId");
+
+                    b.HasIndex("UnitOfMeasureId")
+                        .HasDatabaseName("IX_CustomerReturnLines_UnitOfMeasureId");
+
+                    b.HasIndex("CustomerReturnId", "MaterialSaleLineId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_CustomerReturnLines_Return_SaleLine");
+
+                    b.ToTable("CustomerReturnLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomerReturnLines_CreditedAmount", "\"CreditedAmount\" IS NULL OR \"CreditedAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_CustomerReturnLines_CreditedCost", "\"CreditedCost\" IS NULL OR \"CreditedCost\" >= 0");
+
+                            t.HasCheckConstraint("CK_CustomerReturnLines_CreditedTogether", "(\"CreditedAmount\" IS NULL) = (\"CreditedCost\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_CustomerReturnLines_PositiveQuantity", "\"Quantity\" > 0");
+
+                            t.HasCheckConstraint("CK_CustomerReturnLines_PositiveUnitCost", "\"UnitCost\" > 0");
+
+                            t.HasCheckConstraint("CK_CustomerReturnLines_PositiveUnitPrice", "\"UnitPrice\" > 0");
+                        });
+                });
+
             modelBuilder.Entity("ConstructionERP.Domain.Inventory.GoodsReceipt", b =>
                 {
                     b.Property<Guid>("Id")
@@ -796,6 +952,164 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_GoodsReceiptLines_PositiveQuantity", "\"Quantity\" > 0");
 
                             t.HasCheckConstraint("CK_GoodsReceiptLines_PositiveUnitPrice", "\"UnitPrice\" > 0");
+                        });
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.MaterialSale", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("CashAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("CustomerCollectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("CustomerPartyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("CustomerReceivableId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ExternalReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("FinancialAccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("PostedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("SaleDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("SaleNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerCollectionId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MaterialSales_CustomerCollectionId")
+                        .HasFilter("\"CustomerCollectionId\" IS NOT NULL");
+
+                    b.HasIndex("CustomerPartyId")
+                        .HasDatabaseName("IX_MaterialSales_CustomerPartyId");
+
+                    b.HasIndex("CustomerReceivableId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MaterialSales_CustomerReceivableId")
+                        .HasFilter("\"CustomerReceivableId\" IS NOT NULL");
+
+                    b.HasIndex("FinancialAccountId")
+                        .HasDatabaseName("IX_MaterialSales_FinancialAccountId");
+
+                    b.HasIndex("ProjectId")
+                        .HasDatabaseName("IX_MaterialSales_ProjectId");
+
+                    b.HasIndex("SaleNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MaterialSales_SaleNumber");
+
+                    b.HasIndex("WarehouseId")
+                        .HasDatabaseName("IX_MaterialSales_WarehouseId");
+
+                    b.HasIndex("Status", "SaleDate")
+                        .HasDatabaseName("IX_MaterialSales_Status_SaleDate");
+
+                    b.ToTable("MaterialSales", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MaterialSales_CashAmount", "\"CashAmount\" >= 0");
+
+                            t.HasCheckConstraint("CK_MaterialSales_FinancialAccountWithCash", "(\"CashAmount\" > 0 AND \"FinancialAccountId\" IS NOT NULL) OR (\"CashAmount\" = 0 AND \"FinancialAccountId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_MaterialSales_ReceivableTogetherWithPosted", "(\"Status\" = 'Draft' AND \"CustomerReceivableId\" IS NULL) OR (\"Status\" <> 'Draft' AND \"CustomerReceivableId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_MaterialSales_StatusTimestamps", "((\"Status\" = 'Draft' AND \"PostedAtUtc\" IS NULL AND \"ReversedAtUtc\" IS NULL) OR (\"Status\" = 'Posted' AND \"PostedAtUtc\" IS NOT NULL AND \"ReversedAtUtc\" IS NULL) OR (\"Status\" = 'Reversed' AND \"PostedAtUtc\" IS NOT NULL AND \"ReversedAtUtc\" IS NOT NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.MaterialSaleLine", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("LineCost")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("MaterialSaleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<decimal?>("UnitCost")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<Guid>("UnitOfMeasureId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MaterialSaleId")
+                        .HasDatabaseName("IX_MaterialSaleLines_MaterialSaleId");
+
+                    b.HasIndex("ProductId")
+                        .HasDatabaseName("IX_MaterialSaleLines_ProductId");
+
+                    b.HasIndex("UnitOfMeasureId")
+                        .HasDatabaseName("IX_MaterialSaleLines_UnitOfMeasureId");
+
+                    b.ToTable("MaterialSaleLines", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MaterialSaleLines_CostTogether", "(\"UnitCost\" IS NULL) = (\"LineCost\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_MaterialSaleLines_LineCost", "\"LineCost\" IS NULL OR \"LineCost\" > 0");
+
+                            t.HasCheckConstraint("CK_MaterialSaleLines_PositiveQuantity", "\"Quantity\" > 0");
+
+                            t.HasCheckConstraint("CK_MaterialSaleLines_PositiveUnitPrice", "\"UnitPrice\" > 0");
+
+                            t.HasCheckConstraint("CK_MaterialSaleLines_UnitCost", "\"UnitCost\" IS NULL OR \"UnitCost\" > 0");
                         });
                 });
 
@@ -2002,6 +2316,11 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CustomerReceivableId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ConstructionERP.Domain.Inventory.CustomerReturn", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerReturnId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConstructionERP.Domain.Finance.Expense", null)
                         .WithMany()
                         .HasForeignKey("ExpenseId")
@@ -2101,6 +2420,54 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.CustomerReturn", b =>
+                {
+                    b.HasOne("ConstructionERP.Domain.Parties.Party", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerPartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.MaterialSale", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialSaleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.CustomerReturnLine", b =>
+                {
+                    b.HasOne("ConstructionERP.Domain.Inventory.CustomerReturn", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("CustomerReturnId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.MaterialSaleLine", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialSaleLineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.UnitOfMeasure", null)
+                        .WithMany()
+                        .HasForeignKey("UnitOfMeasureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ConstructionERP.Domain.Inventory.GoodsReceipt", b =>
                 {
                     b.HasOne("ConstructionERP.Domain.Finance.Expense", null)
@@ -2126,6 +2493,62 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.HasOne("ConstructionERP.Domain.Inventory.GoodsReceipt", null)
                         .WithMany("Lines")
                         .HasForeignKey("GoodsReceiptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.UnitOfMeasure", null)
+                        .WithMany()
+                        .HasForeignKey("UnitOfMeasureId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.MaterialSale", b =>
+                {
+                    b.HasOne("ConstructionERP.Domain.Finance.CustomerCollection", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerCollectionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Parties.Party", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerPartyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Finance.CustomerReceivable", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerReceivableId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Finance.FinancialAccount", null)
+                        .WithMany()
+                        .HasForeignKey("FinancialAccountId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.MaterialSaleLine", b =>
+                {
+                    b.HasOne("ConstructionERP.Domain.Inventory.MaterialSale", null)
+                        .WithMany("Lines")
+                        .HasForeignKey("MaterialSaleId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -2538,7 +2961,17 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.CustomerReturn", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
             modelBuilder.Entity("ConstructionERP.Domain.Inventory.GoodsReceipt", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.MaterialSale", b =>
                 {
                     b.Navigation("Lines");
                 });

@@ -45,6 +45,16 @@ public static class InventoryErrorCodes
     public const string OpenProjectReturn = "inventory.open_project_return";
     public const string ActiveProjectReturn = "inventory.active_project_return";
     public const string SourceIssueNotPosted = "inventory.source_issue_not_posted";
+
+    // ADR-011 INV-07 (material sales and customer returns).
+    public const string ArchivedCustomer = "inventory.archived_customer";
+    public const string OpenMaterialSale = "inventory.open_material_sale";
+    public const string OpenCustomerReturn = "inventory.open_customer_return";
+    public const string ActiveCustomerReturn = "inventory.active_customer_return";
+    public const string ActiveCustomerCollection = "inventory.active_customer_collection";
+    public const string SourceSaleNotPosted = "inventory.source_sale_not_posted";
+    public const string InsufficientReceivable = "inventory.insufficient_receivable";
+    public const string InvalidCashAmount = "inventory.invalid_cash_amount";
 }
 
 public sealed class InventoryOperationException(

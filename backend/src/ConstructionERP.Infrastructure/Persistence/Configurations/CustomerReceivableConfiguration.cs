@@ -17,7 +17,10 @@ internal sealed class CustomerReceivableConfiguration : IEntityTypeConfiguration
         b.Property(x => x.Amount).HasPrecision(Money.AmountPrecision, Money.AmountScale);
         b.Property(x => x.Currency).IsRequired().HasMaxLength(CustomerReceivable.CurrencyMaxLength);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        b.Property(x => x.SourceType).HasConversion<string>().HasMaxLength(32).IsRequired();
         b.HasIndex(x => x.ReceivableNumber).IsUnique();
+        b.HasIndex(x => x.SourceDocumentId)
+            .HasDatabaseName("IX_CustomerReceivables_SourceDocumentId");
         b.HasIndex(x => new { x.Status, x.ReceivableDate }); b.HasIndex(x => x.DueDate);
         b.HasIndex(x => x.CustomerPartyId); b.HasIndex(x => x.ProjectId);
         b.HasIndex(x => x.ReversalOfReceivableId)

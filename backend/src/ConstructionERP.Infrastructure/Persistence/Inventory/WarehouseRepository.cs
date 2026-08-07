@@ -160,6 +160,26 @@ internal sealed class WarehouseRepository(ConstructionErpDbContext dbContext) : 
                 "Açık proje malzeme iadesi bu kaydın arşivlenmesini engelliyor.");
         }
 
+        if (await dbContext.MaterialSales.AsNoTracking().AnyAsync(item =>
+                item.Status == SalesDocumentStatus.Draft
+                && item.WarehouseId == warehouse.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenMaterialSale,
+                "Açık taslak malzeme satışı olan depo arşivlenemez.");
+        }
+
+        if (await dbContext.CustomerReturns.AsNoTracking().AnyAsync(item =>
+                item.Status == SalesDocumentStatus.Draft
+                && item.WarehouseId == warehouse.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenCustomerReturn,
+                "Açık taslak müşteri iadesi olan depo arşivlenemez.");
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

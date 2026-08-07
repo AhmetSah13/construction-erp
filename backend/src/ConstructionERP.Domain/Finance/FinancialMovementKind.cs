@@ -83,4 +83,14 @@ public enum FinancialMovementKind
 
     /// <summary>A project material return reversal restored the previously credited project cost.</summary>
     ProjectMaterialReturnCreditReversal = 20,
+
+    /// <summary>
+    /// A posted customer return reduced the receivable raised by the material sale it returns
+    /// against, capped at what remained outstanding. The credit belongs to that sale's
+    /// receivable; it is not a cash refund (ADR-011 INV-07 return-refund decision gate).
+    /// </summary>
+    CustomerReturnCredit = 21,
+
+    /// <summary>A customer-return reversal restored the previously credited receivable.</summary>
+    CustomerReturnCreditReversal = 22,
 }
