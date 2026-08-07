@@ -3,73 +3,76 @@
 _This file defines exactly one next task. The backlog and later packages live only
 in `docs/ROADMAP.md`. Costing and inventory invariants remain in ADR-011 / ADR-007._
 
-## INV-08 / PKG-06 — Product and opening-stock import
+## PKG-07 / PILOT-01 — Pilot hardening and customer UAT
 
 ### Prerequisites (complete)
 
-- INV-01 through INV-07 are complete, including INV-06A/B valuation and project
-  material issue/return, and INV-07 material sales/customer returns.
-- Product/UnitOfMeasure/Warehouse master data and opening-stock documents (INV-01,
-  INV-02, INV-04) are complete and are the authoritative services import must call.
+- PKG-01 through PKG-06 are complete: inventory integrity/ledger, stock onboarding,
+  purchasing, project material issue/return, material sales/customer returns, and
+  product/opening-stock import (INV-08).
 
 ### Objective
 
-A pilot customer can migrate product master data and opening stock through a
-previewed, repeatable and auditable import rather than manual entry.
+Real operators can use the completed flows safely in a supervised pilot, with
+understandable permissions, auditability and support data.
 
 ### Scope
 
 **In scope**
 
-- CSV first; Excel only if approved without a major dependency
-- Row contracts, template/version, preview, validation, duplicate/idempotency policy
-- Atomic commit through the existing authoritative Product/UnitOfMeasure/Warehouse
-  and opening-stock application services — never a bypass that writes rows directly
-- Result report and operator UI
-- Reconsider the deferred Financial Opening Import boundary and record whether it
-  joins this package, moves to production v1, or remains post-v1
+- User provisioning and deactivation, roles/permission matrix and UI
+- Server policy consistency (no business endpoint relies on Administrator-only as the
+  final permission model)
+- Append-only audit trail for authentication and all sensitive/financial/stock posting
+  and reversal actions
+- Pilot dashboard and stock/purchase/sales/project reports
+- Turkish error consistency and accessibility-critical fixes
+- Inventory and cross-module E2E; Playwright CI smoke suite
+- Documentation cleanup including stale README/testing docs
+- Customer UAT and migration rehearsal
 
 **Out of scope**
 
-- Arbitrary spreadsheet mapping or a general-purpose ETL tool
-- Background job infrastructure without a demonstrated need
-- Bypassing domain/application services for bulk-insert performance
+- Production hosting
+- Legal accounting reports
+- Email invitation until mail transport is approved
+- Broad visual redesign
 
 ### Mandatory rules
 
-- Settle the INV-08 decision gates (file formats/dependency, all-or-nothing versus
-  partial success, duplicate matching, idempotency key, product/unit/warehouse
-  mapping, opening date, explicit disposition of the deferred financial-opening
-  import) before model or import-pipeline generation.
-- Preview must write nothing. Commit must use the same authoritative services manual
-  entry uses and must produce the same movements as manual opening stock.
-- A repeat upload must not duplicate committed rows.
+- Settle the PKG-07 decision gates before permission-model or audit-schema
+  generation: human-approved permission matrix and segregation of duties; audit
+  retention/redaction/export policy; pilot success metrics, customer dataset, support
+  ownership and go/no-go criteria.
 - Do not edit an applied migration.
 - Implement and verify; do **not** commit or push. Commit boundaries are handled
   separately after verification.
 
 ### Acceptance criteria
 
-- Preview writes nothing to the database
-- Commit uses authoritative services and produces the same movements as manual
-  opening stock
-- Repeat upload cannot duplicate committed rows
-- Row errors are Turkish and actionable
-- Result is exportable and auditable
+- No business endpoint relies on Administrator-only as the final permission model
+- UI reflects but does not replace server authorization
+- Sensitive actions produce immutable actor/time/action/entity/correlation records
+  without secrets
+- Dashboards reconcile to ledgers
+- Selected Playwright smoke tests run in CI
+- A clean staging migration and representative import rehearsal succeeds
+- UAT findings are triaged with all P0/P1 and pilot-blocking P2 items resolved
 
 ### Required verification (order)
 
 1. Decision-gate / contract clarity (stop for human review if unresolved)
-2. Parser/validation unit tests, including hostile/malformed file tests
-3. Real PostgreSQL preview/no-write, rollback and idempotency tests
-4. Frontend lint, build, focused Vitest
-5. Playwright upload-preview-commit-retry journey
-6. Affected backend/frontend suites and `git diff --check`
+2. Permission policy matrix integration tests
+3. Audit immutability and sensitive-data tests
+4. Report reconciliation tests
+5. Full backend/frontend suites
+6. Playwright finance, inventory, purchase, project, sales, import and permission
+   journeys; migration rehearsal evidence
+7. `git diff --check`
 
 ### Human-review stop conditions
 
-- A major parsing dependency is requested
-- Partial success lacks recovery semantics
-- Duplicate identity is uncertain
-- Financial-opening import is silently included or abandoned
-- Migration drift or an applied-migration edit
+- Permission matrix or segregation-of-duties model not yet approved
+- Audit retention/redaction/export policy undecided
+- Pilot go/no-go criteria undecided
+- Migration rehearsal fails against a representative dataset

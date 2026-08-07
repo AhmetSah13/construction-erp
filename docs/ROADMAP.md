@@ -20,9 +20,10 @@ work log.
   customer reversal protections, Inventory master data/UI, INV-03 stock ledger,
   INV-04 opening stock/adjustments (UI + E2E), INV-05 purchasing A–D (backend +
   frontend, migration upgrade path), INV-06A stock value ledger and cutover,
-  INV-06B project material issue/return, INV-07 material sales/customer returns, and
-  root full-stack Docker are foundations, not future work. INV-08 (product and
-  opening-stock import) is the current next package; see `docs/ACTIVE_TASK.md`.
+  INV-06B project material issue/return, INV-07 material sales/customer returns,
+  INV-08 product/opening-stock import, and root full-stack Docker are foundations,
+  not future work. PKG-07 / PILOT-01 is the current next package; see
+  `docs/ACTIVE_TASK.md`.
 
 ## Release boundaries
 
@@ -45,8 +46,8 @@ work log.
 | 3 | PKG-03 / INV-05 Purchasing *(05A–D done)* | Pilot | `feature/inventory-core` |
 | 4 | PKG-04 / INV-06 Project material issue and return *(06A–B done)* | Pilot | `feature/inventory-trade` |
 | 5 | PKG-05 / INV-07 Material sales and customer returns *(done)* | Pilot | `feature/inventory-trade` |
-| 6 | PKG-06 / INV-08 Product and opening-stock import *(**next**)* | Pilot | `feature/inventory-trade` |
-| 7 | PKG-07 / PILOT-01 Pilot hardening and customer UAT | Pilot | `feature/pilot-readiness` |
+| 6 | PKG-06 / INV-08 Product and opening-stock import *(done)* | Pilot | `feature/inventory-core` (see package notes) |
+| 7 | PKG-07 / PILOT-01 Pilot hardening and customer UAT *(**next**)* | Pilot | `feature/pilot-readiness` |
 | 8 | PKG-08 / V1-01 Treasury and negotiable instruments | Production v1 | `feature/production-v1` |
 | 9 | PKG-09 / V1-02 Documents, settings and management reporting | Production v1 | `feature/production-v1` |
 | 10 | PKG-10 / V1-03 Production operations and deployment | Production v1 | `feature/production-v1` |
@@ -144,8 +145,8 @@ work log.
 ## PKG-04 / INV-06: Project material issue and return
 
 - **Status:** Valuation gate **settled**; **INV-06A and INV-06B complete** on
-  `feature/inventory-core`. INV-07 is also complete; current next package is INV-08
-  (`docs/ACTIVE_TASK.md`).
+  `feature/inventory-core`. INV-07 and INV-08 are also complete; current next
+  package is PKG-07 / PILOT-01 (`docs/ACTIVE_TASK.md`).
 - **Business outcome:** Warehouse material consumed by a project reduces stock and
   contributes a reproducible project cost; unused material can be returned.
 - **Delivered (06A):** `StockCostEntry`, `StockValuationOpening`, cutover locking,
@@ -220,9 +221,11 @@ work log.
 
 ## PKG-06 / INV-08: Product and opening-stock import
 
-- **Status:** **Current next package** (`docs/ACTIVE_TASK.md`). Depends on completed
-  PKG-02 (opening stock) and PKG-01 (precision/archive decisions); INV-07 is also now
-  complete.
+- **Status:** **Done.** Implemented and verified on `feature/inventory-core`
+  (continuing the same branch INV-06B/INV-07 used; the `feature/inventory-trade`
+  branch-group label below predates that continuity decision and is not current).
+  Depended on completed PKG-02 (opening stock) and PKG-01 (precision/archive
+  decisions); INV-07 was also complete.
 - **Business outcome:** A pilot customer can migrate product master data and opening
   stock through a previewed, repeatable and auditable import rather than manual entry.
 - **Included work:** CSV first; Excel only if approved without a major dependency;
@@ -233,28 +236,43 @@ work log.
 - **Exclusions:** Bypassing domain/application services; arbitrary spreadsheet
   mapping; background job infrastructure without demonstrated need.
 - **Dependencies:** PKG-02; PKG-01 precision and archive decisions.
-- **Decision gates:** File formats/dependency; all-or-nothing versus partial success;
-  duplicate matching; idempotency key; product/unit/warehouse mapping; opening date;
-  explicit disposition of deferred financial-opening import.
-- **Acceptance criteria:** Preview writes nothing; commit uses authoritative services
-  and produces the same movements as manual opening stock; repeat upload cannot
-  duplicate committed rows; row errors are Turkish and actionable; result is
-  exportable and auditable.
-- **Required tests:** Parser/validation unit tests; hostile/malformed file tests;
-  PostgreSQL preview/no-write, rollback and idempotency tests; component tests;
-  Playwright upload-preview-commit-retry journey.
-- **Checkpoint commits:** (1) approved contracts/template; (2) parser/preview;
-  (3) commit/idempotency; (4) UI/E2E and financial-import disposition.
-- **Branch grouping:** `feature/inventory-trade`.
-- **Recommended model/reasoning:** Strong reasoning for transactional/idempotency
-  design; high-reasoning Codex for backend; economical model for UI/template work.
-- **Human-review stop conditions:** Major parsing dependency requested; partial
-  success lacks recovery semantics; duplicate identity is uncertain; financial
-  import is silently included or abandoned.
+- **Decision gates (settled with the user before implementation):** CSV only, no new
+  parsing dependency; master data referenced by an import (unit of measure, warehouse)
+  must already exist — a *product* import does create products, since that is the
+  package's purpose, but opening-stock rows only reference products/units/warehouses
+  by code; commit is all-or-nothing at a pre-write validation pass, not per-row
+  partial success; idempotency is a content-hash `ImportBatch` record (new table, no
+  change to `Product`/`StockDocument`) — file-granularity for opening stock (one CSV
+  becomes one multi-line `StockDocument`, matching a manual bulk entry), natural
+  `Product.Code` uniqueness for product rows; warehouse resolves only by
+  `Warehouse.DefaultId` or an explicit code column, never inferred (ADR-011 §7);
+  opening date is one document-level field per opening-stock upload, not a CSV column;
+  Financial Opening Import stays deferred (confirmed out of scope, unchanged from the
+  existing `PROJECT_STATUS.md` gap).
+- **Acceptance criteria — met:** Preview writes nothing (read-only service calls only);
+  commit calls the same `ProductService`/`StockDocumentService` manual entry uses,
+  producing identical movements; repeat upload of unchanged content is a recognised
+  no-op via the `ImportBatch` content-hash index, not a duplicate; row errors are
+  Turkish and point at a row/field; the commit response and the on-screen result are
+  the exportable/auditable record (no separate export file format was requested).
+- **Required tests — run:** `CsvDocumentTests` (parser unit tests incl. hostile/
+  malformed files); `ImportEndpointTests` (Testcontainers/PostgreSQL: preview writes
+  nothing, commit atomicity, row-error blocking, repeat-upload idempotency for both
+  templates); `ImportPage.test.tsx` (Vitest); `inventory-import.spec.ts` (Playwright
+  upload-preview-commit-retry journey for both templates).
+- **Known limitation, documented rather than solved:** opening-stock idempotency is
+  whole-file, not per-row — a re-upload with partially changed rows is treated as a
+  new import rather than merged against the previous one. Acceptable for the pilot's
+  one-time migration use case per the "no general-purpose import framework" scope
+  note; revisit only if a real multi-session incremental-import need appears.
+- **Branch grouping:** `feature/inventory-trade` in the original plan; implemented on
+  `feature/inventory-core` instead, continuing the branch INV-06B/INV-07 already used.
 - **Classification:** Customer-usable pilot.
 
 ## PKG-07 / PILOT-01: Pilot hardening and customer UAT
 
+- **Status:** **Current next package** (`docs/ACTIVE_TASK.md`). Depends on completed
+  PKG-01 through PKG-06 (including INV-08 product/opening-stock import).
 - **Business outcome:** Real operators can use the completed flows safely in a
   supervised pilot, with understandable permissions, auditability and support data.
 - **Included work:** User provisioning and deactivation, roles/permission matrix and

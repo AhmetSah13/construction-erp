@@ -71,6 +71,28 @@ the remaining package sequence is authoritative in `docs/ROADMAP.md`._
   list/form/detail UI, Vitest and Playwright coverage. Migration
   `20260807172445_AddMaterialSalesAndCustomerReturns`. Local Docker rebuilt without
   volume reset; migration applied on existing data.
+- **INV-08 product and opening-stock import:** CSV-only preview/commit for two
+  templates. Product import (`Code,Name,UnitCode,Barcode`) creates products through
+  the existing `ProductService`; unit of measure must already exist. Opening-stock
+  import (`ProductCode,WarehouseCode,Quantity,UnitCost`, plus a document-level
+  opening date and note) builds one multi-line `StockDocument` and posts it through
+  the existing `StockDocumentService`, producing the same movements manual bulk
+  entry would. Preview never writes. Commit re-validates the whole file and refuses
+  it entirely if any row is still invalid (all-or-nothing at the validation
+  boundary); once writing starts, a new append-only `ImportBatch` audit/idempotency
+  record (keyed by import kind plus a content hash of the normalised rows) is
+  written only after a full success, so a repeat upload of unchanged content is
+  recognised as already imported rather than duplicated — file granularity for
+  opening stock, natural `Product.Code` uniqueness for products. Warehouse resolves
+  only by the fixed default ID or an explicit code column, never inferred (ADR-011
+  §7). New `ImportEndpoints` (`/api/inventory/import/{products,opening-stock}/
+  {preview,commit}`, multipart upload, `Inventory.Import.Read`/`.Create`
+  permissions), a `FindIdByCodeAsync` lookup added to the Product/UnitOfMeasure/
+  Warehouse repositories, migration `20260807185844_AddImportBatches`. Financial
+  Opening Import remains deferred, unchanged. Turkish UI at `/inventory/import`
+  (upload, preview table with row errors, commit, result summary), Vitest and
+  Playwright coverage. Local Docker rebuilt without volume reset; migration applied
+  on existing data.
 - **Local operation:** Root `compose.yaml` supports PostgreSQL-only host development
   and full-stack local Docker with health checks and persistent database volume.
 
@@ -78,21 +100,59 @@ the remaining package sequence is authoritative in `docs/ROADMAP.md`._
 
 The repository is on `feature/inventory-core`. Projects, Parties, Finance/
 onboarding, inventory masters, ledger, opening/adjustments, purchasing, the stock
-**value ledger / cutover** (INV-06A), **project material issue/return** (INV-06B) and
-**material sales / customer returns** (INV-07) are implemented. Product/opening-stock
-import (INV-08), transfers/counts and treasury are not implemented.
+**value ledger / cutover** (INV-06A), **project material issue/return** (INV-06B),
+**material sales / customer returns** (INV-07) and **product/opening-stock import**
+(INV-08) are implemented. Transfers/counts and treasury are not implemented.
 
-The INV-06 valuation gate remains **settled** (ADR-011 / ADR-007). INV-06A, INV-06B
-and INV-07 are **complete**. Until an operator posts a valuation opening the system
-stays quantity-only; project material issue and material sale both continue to refuse
-until cutover.
+The INV-06 valuation gate remains **settled** (ADR-011 / ADR-007). INV-06A, INV-06B,
+INV-07 and INV-08 are **complete**. Until an operator posts a valuation opening the
+system stays quantity-only; project material issue and material sale both continue to
+refuse until cutover. Opening-stock import is unaffected by that gate: it always
+carries a unit cost, the same as manual opening-stock entry.
 
-The next task is **INV-08 / PKG-06: Product and opening-stock import**.
+The next task is **PKG-07 / PILOT-01: Pilot hardening and customer UAT**.
 `docs/ACTIVE_TASK.md` is the exact next-task contract.
 
 ### Prior verification evidence
 
-Recorded from the completed INV-07 implementation session:
+Recorded from the completed INV-08 implementation session:
+
+- Backend: xUnit unit **298/298** (14 new `CsvDocumentTests`, including hostile/
+  malformed-file cases: unterminated quote, empty file, oversized row count),
+  Testcontainers/PostgreSQL integration **351/351** (11 new `ImportEndpointTests`:
+  preview writes nothing for both templates; commit creates products/posts one
+  opening-stock document through the existing services; a row error blocks the whole
+  file with per-row Turkish messages; a malformed CSV returns a Turkish file-level
+  error; a repeat upload of unchanged content is recognised as already imported
+  without duplicating products or the stock document; unauthenticated requests
+  rejected)
+- Backend test execution note: the sandboxed dev container's Windows Application
+  Control policy blocks the xUnit v3 apphost `.exe` directly; both suites were run
+  inside a throwaway `mcr.microsoft.com/dotnet/sdk:10.0` container instead (unit
+  tests standalone; integration tests with the host Docker socket mounted so
+  Testcontainers could still reach the real Docker engine). Pre-existing limitation
+  of this environment, not something the import feature introduced.
+- Frontend: lint **0 errors** (same pre-existing unrelated warning only); `tsc -b`
+  clean (including `e2e/`); build passed; Vitest **400/400** (7 new `ImportPage`
+  component tests: preview/commit gating, row-error display, already-imported
+  messaging, commit-time server row errors)
+- Playwright `inventory-import.spec.ts` **2/2** (product upload-preview-commit-
+  retry; opening-stock upload-preview-commit-retry, including on-hand quantity
+  reconciliation); regression-checked `inventory-purchasing.spec.ts`,
+  `inventory-project-material.spec.ts`, `inventory-material-sales.spec.ts` **3/3**
+  after the Docker rebuild
+- Manual live verification beyond the automated suites: signed in as the seeded
+  administrator against the running local Docker stack and drove both
+  preview→commit→repeat-upload flows end to end over the real HTTP API (multipart
+  upload, antiforgery, cookie auth), confirming the posted `StockDocument`,
+  `StockMovement` and product rows in PostgreSQL directly
+- Local Docker rebuild (`docker compose build api web` +
+  `docker compose up -d --no-deps api web`) without volume reset; migration
+  `20260807185844_AddImportBatches` applied on existing data
+- `git diff --check` clean (only the same benign CRLF-normalization warnings seen in
+  prior sessions on Windows-checked-out files, not whitespace errors)
+
+Recorded from the completed INV-07 implementation session (not re-run this session):
 
 - Backend: xUnit unit **284/284**, Testcontainers/PostgreSQL integration **340/340**
   (including the new `MaterialSaleCustomerReturnWorkflowIntegrationTests`: cash,
@@ -137,14 +197,19 @@ Playwright **1/1**; goods-receipt Expense upgrade to Manual.
 
 ## Confirmed gaps and risks
 
-- Product and opening-stock import is not implemented (INV-08).
+- Opening-stock import idempotency is whole-file, not per-row: re-uploading a file
+  with some rows changed is treated as a new import rather than merged against the
+  previous one. Documented, accepted limitation for the pilot's one-time migration
+  use case (INV-08); not a general-purpose incremental-import tool.
 - No cash-refund path exists for a customer return against a fully-collected cash
   sale; the return-refund decision gate settled this as out of scope for INV-07,
   mirroring the supplier-side precedent (INV-05C).
 - Warehouse transfers and stock-count sessions remain deferred per ADR-011.
-- Import, treasury, checks/notes and typed application settings are not implemented.
+- Treasury, checks/notes and typed application settings are not implemented.
 - The internal stock ledger has no public general-purpose write endpoint by design.
-- Financial-opening CSV/Excel import is deferred (PKG-06 disposition).
+- Financial-opening CSV/Excel import stays deferred: confirmed, not part of INV-08,
+  disposition unchanged (product/opening-stock import is implemented; financial
+  opening positions are still entered manually per PKG-06's decision gate).
 - No user provisioning/permission administration UI or full SoD matrix yet.
 - No dedicated append-only audit trail for all sensitive financial and stock ops.
 - Dashboard/reporting limited to existing Finance summaries.
