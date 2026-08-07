@@ -82,6 +82,18 @@ internal sealed class ProductRepository(ConstructionErpDbContext dbContext) : IP
             cancellationToken);
     }
 
+    public async Task<Guid?> FindIdByCodeAsync(
+        string code,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedCode = ProductEntity.NormalizeCode(code);
+
+        return await dbContext.Products.AsNoTracking()
+            .Where(product => product.NormalizedCode == normalizedCode)
+            .Select(product => (Guid?)product.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public void Add(ProductEntity product) => dbContext.Products.Add(product);
 
     public async Task SaveCreateAsync(

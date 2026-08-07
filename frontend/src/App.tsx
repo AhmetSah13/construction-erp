@@ -29,6 +29,7 @@ import SupplierPaymentsListPage from './finance/SupplierPaymentsListPage';
 import GoodsReceiptDetailPage from './inventory/GoodsReceiptDetailPage';
 import GoodsReceiptFormPage from './inventory/GoodsReceiptFormPage';
 import GoodsReceiptsListPage from './inventory/GoodsReceiptsListPage';
+import ImportPage from './inventory/ImportPage';
 import CustomerReturnDetailPage from './inventory/CustomerReturnDetailPage';
 import CustomerReturnFormPage from './inventory/CustomerReturnFormPage';
 import CustomerReturnsListPage from './inventory/CustomerReturnsListPage';
@@ -230,6 +231,8 @@ export default function App() {
         <Route path="inventory/customer-returns/new" element={<CustomerReturnFormPage />} />
         <Route path="inventory/customer-returns/:id" element={<CustomerReturnDetailPage />} />
         <Route path="inventory/customer-returns/:id/edit" element={<CustomerReturnFormPage />} />
+
+        <Route path="inventory/import" element={<ImportPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

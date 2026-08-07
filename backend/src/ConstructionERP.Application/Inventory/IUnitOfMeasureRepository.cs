@@ -35,6 +35,13 @@ public interface IUnitOfMeasureRepository
         Guid? excludedUnitOfMeasureId = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Resolves a unit of measure code to its identifier, compared case-insensitively. Returns
+    /// <c>null</c> when no unit uses that code, archived or not — the caller decides what to do
+    /// with an archived match by loading it through <see cref="FindAsync"/>.
+    /// </summary>
+    Task<Guid?> FindIdByCodeAsync(string code, CancellationToken cancellationToken = default);
+
     void Add(UnitOfMeasure unitOfMeasure);
 
     Task SaveUpdateAsync(

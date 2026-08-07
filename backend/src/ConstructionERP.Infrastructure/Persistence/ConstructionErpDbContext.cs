@@ -63,6 +63,8 @@ public sealed class ConstructionErpDbContext(DbContextOptions<ConstructionErpDbC
 
     public DbSet<CustomerReturn> CustomerReturns => Set<CustomerReturn>();
 
+    public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         // Configures the ASP.NET Core Identity model first, so assembly configurations below

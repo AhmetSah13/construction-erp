@@ -204,6 +204,17 @@ public static class Permissions
             public const string Post = "Inventory.CustomerReturns.Post";
             public const string Reverse = "Inventory.CustomerReturns.Reverse";
         }
+
+        /// <summary>
+        /// Product and opening-stock CSV import (INV-08). Preview only reads; committing writes
+        /// through the same authoritative Product/UnitOfMeasure/Warehouse and opening-stock
+        /// services manual entry uses, so it is authorized like any other creating action.
+        /// </summary>
+        public static class Import
+        {
+            public const string Read = "Inventory.Import.Read";
+            public const string Create = "Inventory.Import.Create";
+        }
     }
 
     /// <summary>Every permission that must have a registered policy.</summary>
@@ -303,5 +314,7 @@ public static class Permissions
         Inventory.CustomerReturns.Update,
         Inventory.CustomerReturns.Post,
         Inventory.CustomerReturns.Reverse,
+        Inventory.Import.Read,
+        Inventory.Import.Create,
     ];
 }

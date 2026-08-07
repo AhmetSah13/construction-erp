@@ -1,5 +1,6 @@
 using ConstructionERP.Application.Finance;
 using ConstructionERP.Application.Inventory;
+using ConstructionERP.Application.Inventory.Import;
 using ConstructionERP.Application.Parties;
 using ConstructionERP.Application.Projects;
 using FluentValidation;
@@ -48,6 +49,8 @@ public static class DependencyInjection
         services.AddScoped<ProjectMaterialReturnService>();
         services.AddScoped<MaterialSaleService>();
         services.AddScoped<CustomerReturnService>();
+        services.AddScoped<ProductImportService>();
+        services.AddScoped<OpeningStockImportService>();
 
         return services;
     }

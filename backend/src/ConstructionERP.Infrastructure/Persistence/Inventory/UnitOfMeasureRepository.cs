@@ -78,6 +78,18 @@ internal sealed class UnitOfMeasureRepository(ConstructionErpDbContext dbContext
             cancellationToken);
     }
 
+    public async Task<Guid?> FindIdByCodeAsync(
+        string code,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedCode = UnitOfMeasureEntity.NormalizeCode(code);
+
+        return await dbContext.UnitsOfMeasure.AsNoTracking()
+            .Where(unitOfMeasure => unitOfMeasure.NormalizedCode == normalizedCode)
+            .Select(unitOfMeasure => (Guid?)unitOfMeasure.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public void Add(UnitOfMeasureEntity unitOfMeasure) => dbContext.UnitsOfMeasure.Add(unitOfMeasure);
 
     public async Task SaveUpdateAsync(

@@ -13,6 +13,7 @@ import {
   Ruler,
   ShoppingCart,
   Truck,
+  UploadCloud,
   Users,
   Wallet,
   Warehouse,
@@ -99,6 +100,8 @@ export const NAVIGATION: readonly NavigationGroup[] = [
         icon: PackageX,
         end: false,
       },
+      // Import sits last: a one-time or occasional migration tool, not a daily entry.
+      { to: '/inventory/import', label: 'İçe Aktarma', icon: UploadCloud, end: false },
     ],
   },
 ];
@@ -124,6 +127,7 @@ const PAGE_TITLES: readonly (readonly [string, string])[] = [
   ['/inventory/project-material-returns', 'Proje Malzeme İadeleri'],
   ['/inventory/material-sales', 'Malzeme Satışları'],
   ['/inventory/customer-returns', 'Müşteri İadeleri'],
+  ['/inventory/import', 'İçe Aktarma'],
 ];
 
 /**

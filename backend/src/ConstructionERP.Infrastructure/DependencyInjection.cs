@@ -72,6 +72,7 @@ public static class DependencyInjection
         services.AddScoped<IProjectMaterialReturnRepository, ProjectMaterialReturnRepository>();
         services.AddScoped<IMaterialSaleRepository, MaterialSaleRepository>();
         services.AddScoped<ICustomerReturnRepository, CustomerReturnRepository>();
+        services.AddScoped<IImportBatchRepository, ImportBatchRepository>();
 
         return services;
     }

@@ -49,6 +49,39 @@ internal static class ApiClientExtensions
     public static Task<HttpResponseMessage> PostEmptyAsync(this HttpClient client, string path) =>
         client.SendJsonAsync<object?>(HttpMethod.Post, path, null);
 
+    /// <summary>
+    /// Uploads a CSV file the way the import UI does: a single <c>file</c> form part, plus any
+    /// other form fields the endpoint expects (such as <c>openingDate</c> or <c>note</c>).
+    /// </summary>
+    public static async Task<HttpResponseMessage> PostCsvAsync(
+        this HttpClient client,
+        string path,
+        string csvContent,
+        string fileName = "import.csv",
+        IReadOnlyDictionary<string, string>? formFields = null)
+    {
+        var token = await client.GetAntiforgeryTokenAsync();
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, path);
+        var content = new MultipartFormDataContent
+        {
+            { new StringContent(csvContent, System.Text.Encoding.UTF8, "text/csv"), "file", fileName },
+        };
+
+        if (formFields is not null)
+        {
+            foreach (var (key, value) in formFields)
+            {
+                content.Add(new StringContent(value), key);
+            }
+        }
+
+        request.Content = content;
+        request.Headers.Add(AuthenticationSetup.AntiforgeryHeaderName, token);
+
+        return await client.SendAsync(request, TestContext.Current.CancellationToken);
+    }
+
     public static async Task<T> ReadAsync<T>(this HttpResponseMessage response)
     {
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);

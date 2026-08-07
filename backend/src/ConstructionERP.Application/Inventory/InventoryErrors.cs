@@ -55,6 +55,11 @@ public static class InventoryErrorCodes
     public const string SourceSaleNotPosted = "inventory.source_sale_not_posted";
     public const string InsufficientReceivable = "inventory.insufficient_receivable";
     public const string InvalidCashAmount = "inventory.invalid_cash_amount";
+
+    // INV-08 (product and opening-stock import).
+    public const string ImportInvalidFile = "inventory.import_invalid_file";
+    public const string ImportRowErrors = "inventory.import_row_errors";
+    public const string ImportConflict = "inventory.import_conflict";
 }
 
 public sealed class InventoryOperationException(

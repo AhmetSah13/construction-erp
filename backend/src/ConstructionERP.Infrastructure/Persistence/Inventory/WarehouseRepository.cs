@@ -75,6 +75,18 @@ internal sealed class WarehouseRepository(ConstructionErpDbContext dbContext) : 
             cancellationToken);
     }
 
+    public async Task<Guid?> FindIdByCodeAsync(
+        string code,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedCode = WarehouseEntity.NormalizeCode(code);
+
+        return await dbContext.Warehouses.AsNoTracking()
+            .Where(warehouse => warehouse.NormalizedCode == normalizedCode)
+            .Select(warehouse => (Guid?)warehouse.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public void Add(WarehouseEntity warehouse) => dbContext.Warehouses.Add(warehouse);
 
     public async Task SaveArchiveAsync(
