@@ -23,13 +23,24 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                 type: "uuid",
                 nullable: true);
 
+            // Legacy rows predate owned-source identity. They must become Manual with a null
+            // SourceDocumentId so CK_Expenses_SourceIdentity accepts them. An empty-string
+            // default leaves SourceDocumentId NULL and fails the check on upgrade databases.
             migrationBuilder.AddColumn<string>(
                 name: "SourceType",
                 table: "Expenses",
                 type: "character varying(40)",
                 maxLength: 40,
                 nullable: false,
-                defaultValue: "");
+                defaultValue: "Manual");
+
+            migrationBuilder.Sql(
+                """
+                UPDATE "Expenses"
+                SET "SourceType" = 'Manual'
+                WHERE "SourceDocumentId" IS NULL
+                  AND "SourceType" <> 'Manual';
+                """);
 
             migrationBuilder.CreateIndex(
                 name: "UX_GoodsReceipts_ExpenseId",
