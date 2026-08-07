@@ -20,8 +20,8 @@ the remaining package sequence is authoritative in `docs/ROADMAP.md`._
   prevent duplicate expense, payment, receivable and collection reversal
   counter-records. Real PostgreSQL concurrency and constraint tests cover these rules.
 - **Shared UI:** Projects, Parties, Finance and Inventory (masters, stock documents,
-  purchasing) use the common design system with component/E2E coverage where
-  packages are UI-complete.
+  purchasing, project material) use the common design system with component/E2E
+  coverage where packages are UI-complete.
 - **Inventory master data:** Product, UnitOfMeasure and Warehouse domain, API,
   migration, default `Ana Depo` seed, Turkish management UI, archive/restore and
   tests are complete (INV-01/INV-02).
@@ -45,33 +45,48 @@ the remaining package sequence is authoritative in `docs/ROADMAP.md`._
   adjustments, value/average read API, migration `20260807122120_AddStockValueLedger`.
   Legacy movements receive no fabricated cost. Local Docker upgrade preserved existing
   business data without volume reset.
+- **INV-06B project material issue and return:** `ProjectMaterialIssue` /
+  `ProjectMaterialReturn` documents (Draft → Posted → Reversed), frozen issue-line
+  cost with residual return allocation, `FinancialPositionType.ProjectCost` and the
+  four project-cost movement kinds, additive project cost summary material figures
+  and `TotalProjectCost` (`NetProjectCost` meaning unchanged), archive blockers,
+  Turkish list/form/detail UI, Vitest and Playwright coverage. Migration
+  `20260807142644_AddProjectMaterialIssueReturn`. Local Docker rebuilt without volume
+  reset; migration applied on existing data.
 - **Local operation:** Root `compose.yaml` supports PostgreSQL-only host development
   and full-stack local Docker with health checks and persistent database volume.
 
 ## Current product stage
 
 The repository is on `feature/inventory-core`. Projects, Parties, Finance/
-onboarding, inventory masters, ledger, opening/adjustments, purchasing and the
-stock **value ledger / cutover** (INV-06A) are implemented. Project material
-issue/return UI and workflows (INV-06B), sales, import, transfers/counts and
-treasury are not implemented.
+onboarding, inventory masters, ledger, opening/adjustments, purchasing, the stock
+**value ledger / cutover** (INV-06A) and **project material issue/return** (INV-06B)
+are implemented. Material sales/customer returns (INV-07), import, transfers/counts
+and treasury are not implemented.
 
-The INV-06 valuation gate remains **settled** (ADR-011 / ADR-007). INV-06A is
-**complete**. Until an operator posts a valuation opening the system stays
-quantity-only; project material issue must refuse until cutover.
+The INV-06 valuation gate remains **settled** (ADR-011 / ADR-007). INV-06A and
+INV-06B are **complete**. Until an operator posts a valuation opening the system
+stays quantity-only; project material issue continues to refuse until cutover.
 
-The next task is **INV-06B / PKG-04: Project material issue and return**.
+The next task is **INV-07 / PKG-05: Material sales and customer returns**.
 `docs/ACTIVE_TASK.md` is the exact next-task contract.
 
 ### Prior verification evidence
 
-Recorded from completed INV-06A work (suites were **not** re-run as part of this
+Recorded from completed INV-06B work (suites were **not** re-run as part of this
 documentation close):
 
-- Local Docker upgrade applied `20260807122120_AddStockValueLedger` without volume
-  reset; API healthy; existing Projects/Parties/Expenses/GoodsReceipts/
-  SupplierReturns/Products/Warehouses/StockMovements preserved; zero fabricated
-  `StockCostEntries` on pre-cutover movements
+- Backend unit/integration and EF verification for project material issue/return
+  remained valid from the implementation session
+- Frontend ProjectMaterial Vitest **15/15**; lint **0 errors** (known unrelated
+  warning only); frontend build passed
+- Playwright `inventory-project-material.spec.ts` **1/1**
+- Local Docker rebuild without volume reset; migration
+  `20260807142644_AddProjectMaterialIssueReturn` applied
+
+Earlier INV-06A evidence (also not re-run here): local Docker upgrade applied
+`20260807122120_AddStockValueLedger` without volume reset; zero fabricated
+`StockCostEntries` on pre-cutover movements.
 
 Earlier INV-05D evidence (also not re-run here): Vitest **361/361**; purchasing
 Playwright **1/1**; goods-receipt Expense upgrade to Manual.
@@ -89,11 +104,9 @@ Playwright **1/1**; goods-receipt Expense upgrade to Manual.
 
 ## Confirmed gaps and risks
 
-- Project material issue/return is not implemented (INV-06B). INV-06A value ledger and
-  cutover exist; until a valuation opening is posted, issue remains refused by design.
+- Material sales and customer returns are not implemented (INV-07).
 - Warehouse transfers and stock-count sessions remain deferred per ADR-011.
-- Sales, customer returns, import, treasury, checks/notes and typed application
-  settings are not implemented.
+- Import, treasury, checks/notes and typed application settings are not implemented.
 - The internal stock ledger has no public general-purpose write endpoint by design.
 - Financial-opening CSV/Excel import is deferred (PKG-06 disposition).
 - No user provisioning/permission administration UI or full SoD matrix yet.

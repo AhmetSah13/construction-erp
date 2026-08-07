@@ -19,9 +19,10 @@ work log.
 - Completed Projects, Parties, core Finance, Financial Onboarding, supplier and
   customer reversal protections, Inventory master data/UI, INV-03 stock ledger,
   INV-04 opening stock/adjustments (UI + E2E), INV-05 purchasing A–D (backend +
-  frontend, migration upgrade path), INV-06A stock value ledger and cutover, and root
-  full-stack Docker are foundations, not future work. INV-06B (project material
-  issue/return) is the current next package; see `docs/ACTIVE_TASK.md`.
+  frontend, migration upgrade path), INV-06A stock value ledger and cutover,
+  INV-06B project material issue/return, and root full-stack Docker are foundations,
+  not future work. INV-07 (material sales/customer returns) is the current next
+  package; see `docs/ACTIVE_TASK.md`.
 
 ## Release boundaries
 
@@ -42,8 +43,8 @@ work log.
 | 1 | PKG-01 / INV-03 Inventory integrity and stock ledger *(done)* | Pilot | `feature/inventory-core` |
 | 2 | PKG-02 / INV-04 Stock onboarding *(opening/adj done; transfer/count deferred per ADR-011)* | Pilot | `feature/inventory-core` |
 | 3 | PKG-03 / INV-05 Purchasing *(05A–D done)* | Pilot | `feature/inventory-core` |
-| 4 | PKG-04 / INV-06 Project material issue and return *(06A done; **06B next**)* | Pilot | `feature/inventory-trade` |
-| 5 | PKG-05 / INV-07 Material sales and customer returns | Pilot | `feature/inventory-trade` |
+| 4 | PKG-04 / INV-06 Project material issue and return *(06A–B done)* | Pilot | `feature/inventory-trade` |
+| 5 | PKG-05 / INV-07 Material sales and customer returns *(**next**)* | Pilot | `feature/inventory-trade` |
 | 6 | PKG-06 / INV-08 Product and opening-stock import | Pilot | `feature/inventory-trade` |
 | 7 | PKG-07 / PILOT-01 Pilot hardening and customer UAT | Pilot | `feature/pilot-readiness` |
 | 8 | PKG-08 / V1-01 Treasury and negotiable instruments | Production v1 | `feature/production-v1` |
@@ -142,19 +143,22 @@ work log.
 
 ## PKG-04 / INV-06: Project material issue and return
 
-- **Status:** Valuation gate **settled**; **INV-06A complete** (value ledger + cutover).
-  **INV-06B** project material issue and return is the current next task
-  (`docs/ACTIVE_TASK.md`).
+- **Status:** Valuation gate **settled**; **INV-06A and INV-06B complete** on
+  `feature/inventory-core`. Next package is INV-07 (`docs/ACTIVE_TASK.md`).
 - **Business outcome:** Warehouse material consumed by a project reduces stock and
   contributes a reproducible project cost; unused material can be returned.
 - **Delivered (06A):** `StockCostEntry`, `StockValuationOpening`, cutover locking,
   post-cutover cost on existing stock paths, migration
   `20260807122120_AddStockValueLedger`, no historical cost backfill.
-- **Remaining (06B):** Project issue/return documents, frozen cost / residual recovery,
-  `FinancialPositionType.ProjectCost`, project-cost summary additions, UI and E2E.
+- **Delivered (06B):** `ProjectMaterialIssue` / `ProjectMaterialReturn` with
+  Draft/Posted/Reversed; frozen issue-line cost and residual return allocation;
+  `FinancialPositionType.ProjectCost` and project-cost movement kinds; additive
+  project cost summary material figures and `TotalProjectCost`; Turkish UI, Vitest
+  and Playwright; migration `20260807142644_AddProjectMaterialIssueReturn`. Local
+  Docker upgrade without volume reset.
 - **Exclusions:** Subcontractor progress payments, requisition/approval workflow,
   labour costing and per-product unit conversion.
-- **Dependencies:** PKG-01 through PKG-03; INV-06A.
+- **Dependencies:** PKG-01 through PKG-03; INV-06A before 06B.
 - **Decision gates:** **Settled** (unchanged).
 - **Acceptance criteria:** Issue posting atomically records stock-out and project
   cost; historical cost never changes when later purchases arrive; return uses the
@@ -163,11 +167,9 @@ work log.
 - **Required tests:** Valuation examples and rounding boundaries; concurrency with
   receipts/issues; atomic rollback; issue/return reversal; project cost summary
   regression; component and Playwright project issue/return journey.
-- **Review boundaries (not agent commits):** valuation ADR *(done)*; INV-06A ledger and
-  cutover *(done)*; issue backend/migration; return and Finance integration; UI/E2E.
-  The implementation agent implements and verifies the active phase and does not commit
-  or push; commit boundaries are handled separately after verification.
-- **Branch grouping:** `feature/inventory-trade` (work may continue on
+- **Review boundaries:** valuation ADR *(done)*; INV-06A ledger and cutover *(done)*;
+  INV-06B issue/return backend, Finance integration, UI/E2E *(done)*.
+- **Branch grouping:** `feature/inventory-trade` (delivered on
   `feature/inventory-core` until an explicit branch cut).
 - **Recommended model/reasoning:** Strongest reasoning for valuation and ledger
   integration; high-reasoning Codex for implementation.
@@ -177,6 +179,8 @@ work log.
 
 ## PKG-05 / INV-07: Material sales and customer returns
 
+- **Status:** **Current next package** (`docs/ACTIVE_TASK.md`). Depends on completed
+  PKG-01 through PKG-04 (INV-06A/B).
 - **Business outcome:** Operators can post cash, credit and mixed-payment material
   sales, then process customer returns, with stock and Finance always agreeing.
 - **Included work:** Sales/return documents, list price and explicit per-line

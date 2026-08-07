@@ -3,80 +3,82 @@
 _This file defines exactly one next task. The backlog and later packages live only
 in `docs/ROADMAP.md`. Costing and inventory invariants remain in ADR-011 / ADR-007._
 
-## INV-06B / PKG-04 — Project material issue and return
+## INV-07 / PKG-05 — Material sales and customer returns
 
 ### Prerequisites (complete)
 
-- INV-06 valuation gate is settled (ADR-011 INV-06, ADR-007 INV-06).
-- **INV-06A is complete:** append-only stock value ledger, valuation cutover
-  (`StockValuationOpening`), existing posting paths write cost entries after cutover,
-  migration `20260807122120_AddStockValueLedger`, no historical cost backfill.
-- Local Docker upgrade of existing data succeeded without volume reset.
+- INV-03 through INV-05 purchasing A–D are complete.
+- **INV-06A is complete:** append-only stock value ledger and valuation cutover.
+- **INV-06B is complete:** project material issue/return with frozen issue cost,
+  residual return allocation, `FinancialPositionType.ProjectCost`, additive project
+  cost summary fields, Turkish UI and Playwright coverage; migration
+  `20260807142644_AddProjectMaterialIssueReturn`.
 
 ### Objective
 
-Operators can issue warehouse material to a project (stock out + reproducible
-project cost) and return unused material, with Inventory and Finance committed
-atomically and historical issue cost never rewritten by later purchases.
+Operators can post cash, credit and mixed-payment material sales, then process
+customer returns, with stock and Finance always agreeing and historical cost of
+goods sold remaining reproducible after later purchases.
 
 ### Scope
 
 **In scope**
 
-- `ProjectMaterialIssue` / `ProjectMaterialReturn` documents with
-  `Draft -> Posted -> Reversed`
-- Cost freezing on posted issue lines; returns recover frozen cost by residual
-  allocation (ADR-011 INV-06 sections 6–7)
-- `FinancialPositionType.ProjectCost` and the four new financial movement kinds
-  (ADR-007 INV-06 amendment); no `Expense`, no synthetic supplier
-- Additive `GetProjectCostSummaryAsync` material figures and `TotalProjectCost`
-  (`NetProjectCost` meaning unchanged)
-- Turkish API errors, operator UI (list/form/detail), Playwright issue and return
+- Material sales and customer-return documents with `Draft -> Posted -> Reversed`
+- List price plus explicit per-line override; cash / credit / mixed payment terms
+- Receivable and collection orchestration consistent with ADR-007 / ADR-009
+- External invoice/dispatch reference fields as required by the approved contract
+- Cost-of-goods effect using the INV-06 valuation / cost-ledger rules (ADR-011)
+- Turkish API errors, operator UI (list/form/detail), Playwright sale and return
   journeys
 - One additive migration as required by the model
 
 **Out of scope**
 
-- Re-opening valuation method or INV-06A ledger/cutover redesign
-- Warehouse transfers, stock-count sessions, material sales, customer returns, import
-- FIFO / standard cost / revaluation / write-down documents
-- Subcontractor progress, requisition/approval, labour costing, unit conversion
+- Legal invoice issuance, POS hardware, campaigns, loyalty, online commerce
+- Barcode scanning
+- Warehouse transfers and stock-count sessions (still deferred per ADR-011)
+- Product/opening-stock import (INV-08)
+- Re-opening INV-06 valuation method or project-issue redesign
 
 ### Mandatory rules
 
-- Never fabricate cost; never issue at zero cost; insufficient cost is a hard refusal.
-- Issue line costs are immutable after post; later receipts do not rewrite them.
-- Returns reference the original posted issue line and use residual credit allocation.
-- Stock movements, cost entries and Finance movements commit in one transaction.
-- Lock order follows ADR-011 INV-06.
+- Settle the INV-07 decision gates (cash-sale Finance composition, mixed-sale split
+  and rounding, price/tax/discount scope, return refund versus credit, idempotency
+  and transaction owner) before model or migration generation when they change
+  ledger or lifecycle invariants.
+- Sale posting must be atomic across stock, lifecycle, receivable and any
+  collection; retries must not duplicate movements.
+- Returns cannot exceed eligible sold quantity and must offset stock and Finance
+  per the approved decision.
 - Do not edit an applied migration.
 - Implement and verify; do **not** commit or push. Commit boundaries are handled
   separately after verification.
 
 ### Acceptance criteria
 
-- Issue posting atomically records stock-out, cost entry and project-cost Finance
-  effect; reversal restores all three symmetrically
-- Return posting recovers frozen cost within residual limits and offsets stock and
-  Finance
-- Before cutover, project material issue cannot post
-  (`inventory.valuation_not_activated`)
-- Project cost summaries expose material figures alongside unchanged `NetProjectCost`
-  plus `TotalProjectCost`
-- Turkish UI completes Draft → Post → Reverse for issue and return
-- Existing purchasing and stock regression suites remain green
+- Credit, cash and mixed sales post atomically and reconcile exactly to document
+  total
+- Concurrent last-unit sales cannot oversell under ADR-011 lock policy
+- Customer returns respect eligible quantity and approved refund/credit handling
+- Existing party, account, project and inventory summaries remain correct
+- Turkish UI completes Draft → Post → Reverse for sale and return
+- Focused Vitest and Playwright journeys cover the critical sale-to-statement and
+  return paths
 
 ### Required verification (order)
 
-1. Domain/lifecycle and residual-allocation unit tests
-2. Real PostgreSQL atomicity, concurrency, reversal and project-cost summary tests
-3. Frontend lint, build, focused Vitest
-4. Playwright issue and return journeys
-5. Affected backend/frontend suites and `git diff --check`
+1. Decision-gate / contract clarity (stop for human review if unresolved)
+2. Domain/lifecycle and terms/rounding unit tests
+3. Real PostgreSQL atomicity, concurrency, rollback and summary regression tests
+4. Frontend lint, build, focused Vitest
+5. Playwright sale and return journeys
+6. Affected backend/frontend suites and `git diff --check`
 
 ### Human-review stop conditions
 
-- Design would recompute historical issue cost or introduce mutable on-hand/value
-- Inventory and Finance cannot commit atomically
-- Scope expands into sales, transfers, counts or valuation redesign
+- Legal/tax invoice scope enters the package
+- Mixed-sale allocation or refund authority remains ambiguous
+- Finance and Inventory cannot commit atomically
+- Scope expands into import, transfers/counts or valuation redesign
 - Migration drift or an applied-migration edit
