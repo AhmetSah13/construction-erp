@@ -26,12 +26,18 @@ import OpeningEntryFormPage from './finance/OpeningEntryFormPage';
 import SupplierPaymentDetailPage from './finance/SupplierPaymentDetailPage';
 import SupplierPaymentFormPage from './finance/SupplierPaymentFormPage';
 import SupplierPaymentsListPage from './finance/SupplierPaymentsListPage';
+import GoodsReceiptDetailPage from './inventory/GoodsReceiptDetailPage';
+import GoodsReceiptFormPage from './inventory/GoodsReceiptFormPage';
+import GoodsReceiptsListPage from './inventory/GoodsReceiptsListPage';
 import ProductDetailPage from './inventory/ProductDetailPage';
 import ProductFormPage from './inventory/ProductFormPage';
 import ProductsListPage from './inventory/ProductsListPage';
 import StockDocumentDetailPage from './inventory/StockDocumentDetailPage';
 import StockDocumentFormPage from './inventory/StockDocumentFormPage';
 import StockDocumentsListPage from './inventory/StockDocumentsListPage';
+import SupplierReturnDetailPage from './inventory/SupplierReturnDetailPage';
+import SupplierReturnFormPage from './inventory/SupplierReturnFormPage';
+import SupplierReturnsListPage from './inventory/SupplierReturnsListPage';
 import UnitOfMeasureDetailPage from './inventory/UnitOfMeasureDetailPage';
 import UnitOfMeasureFormPage from './inventory/UnitOfMeasureFormPage';
 import UnitsOfMeasureListPage from './inventory/UnitsOfMeasureListPage';
@@ -173,6 +179,16 @@ export default function App() {
         <Route path="inventory/adjustments/new" element={<StockDocumentFormPage type="Adjustment" />} />
         <Route path="inventory/adjustments/:id" element={<StockDocumentDetailPage type="Adjustment" />} />
         <Route path="inventory/adjustments/:id/edit" element={<StockDocumentFormPage type="Adjustment" />} />
+
+        <Route path="inventory/goods-receipts" element={<GoodsReceiptsListPage />} />
+        <Route path="inventory/goods-receipts/new" element={<GoodsReceiptFormPage />} />
+        <Route path="inventory/goods-receipts/:id" element={<GoodsReceiptDetailPage />} />
+        <Route path="inventory/goods-receipts/:id/edit" element={<GoodsReceiptFormPage />} />
+
+        <Route path="inventory/supplier-returns" element={<SupplierReturnsListPage />} />
+        <Route path="inventory/supplier-returns/new" element={<SupplierReturnFormPage />} />
+        <Route path="inventory/supplier-returns/:id" element={<SupplierReturnDetailPage />} />
+        <Route path="inventory/supplier-returns/:id/edit" element={<SupplierReturnFormPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

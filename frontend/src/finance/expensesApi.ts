@@ -45,6 +45,12 @@ export interface ExpenseSettlementSummary {
   readonly expenseId: string;
   readonly expenseAmount: number;
   readonly postedPaymentAmount: number;
+  /**
+   * Net posted, non-reversed supplier-return credit against this expense (ADR-011
+   * INV-05C). `expenseAmount - postedPaymentAmount - supplierReturnCreditAmount =
+   * remainingAmount` (before the zero clamp).
+   */
+  readonly supplierReturnCreditAmount: number;
   readonly remainingAmount: number;
   readonly isFullySettled: boolean;
   readonly currency: string;

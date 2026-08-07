@@ -6,9 +6,11 @@ import {
   HandCoins,
   LayoutDashboard,
   Package,
+  PackageX,
   PiggyBank,
   ReceiptText,
   Ruler,
+  Truck,
   Users,
   Wallet,
   Warehouse,
@@ -69,6 +71,8 @@ export const NAVIGATION: readonly NavigationGroup[] = [
       { to: '/inventory/warehouses', label: 'Depolar', icon: Warehouse, end: false },
       { to: '/inventory/opening-stock', label: 'Açılış Stoku', icon: BookOpen, end: false },
       { to: '/inventory/adjustments', label: 'Stok Düzeltmeleri', icon: ClipboardList, end: false },
+      { to: '/inventory/goods-receipts', label: 'Mal Girişleri', icon: Truck, end: false },
+      { to: '/inventory/supplier-returns', label: 'Tedarikçi İadeleri', icon: PackageX, end: false },
     ],
   },
 ];
@@ -88,6 +92,8 @@ const PAGE_TITLES: readonly (readonly [string, string])[] = [
   ['/inventory/warehouses', 'Depolar'],
   ['/inventory/opening-stock', 'Açılış Stoku'],
   ['/inventory/adjustments', 'Stok Düzeltmeleri'],
+  ['/inventory/goods-receipts', 'Mal Girişleri'],
+  ['/inventory/supplier-returns', 'Tedarikçi İadeleri'],
 ];
 
 /**
