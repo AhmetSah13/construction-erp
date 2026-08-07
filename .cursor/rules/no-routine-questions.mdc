@@ -1,0 +1,31 @@
+---
+description: Avoid unnecessary clarification questions
+alwaysApply: true
+---
+
+Work independently by default.
+
+Do not use the AskQuestion / structured multiple-choice question tool for routine implementation choices, command choices, test execution choices, file-selection choices, or other decisions that can be resolved from the repository, runtime state, task documents, or reasonable engineering judgment.
+
+Make the best reasonable decision and continue.
+
+Only ask the user when one of these is true:
+- a genuine product/business decision is required,
+- an irreversible or destructive action is required,
+- credentials/secrets or unavailable external information are required,
+- two materially different implementations are both valid and the repository provides no basis to choose,
+- continuing would risk data loss or a major architectural mistake.
+
+When clarification is genuinely required, ask a concise plain-text question in chat.
+Do not use the structured AskQuestion tool.
+
+Do not stop work merely to ask whether to:
+- run a test,
+- wait for a test,
+- inspect logs,
+- inspect a file,
+- choose between equivalent diagnostic approaches,
+- rebuild a local development container,
+- continue after a successful intermediate step.
+
+For safe, reversible engineering actions inside the current task scope, proceed autonomously.
