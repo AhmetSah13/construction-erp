@@ -49,6 +49,13 @@ internal sealed class StockDocumentConfiguration : IEntityTypeConfiguration<Stoc
                 table.HasCheckConstraint(
                     "CK_StockDocumentLines_PositiveQuantity",
                     "\"Quantity\" > 0");
+
+                // Nullable because rows written before valuation existed have no cost and are
+                // never backfilled; the requirement for new documents is an application rule for
+                // exactly that reason. Outbound lines never carry one — they consume the average.
+                table.HasCheckConstraint(
+                    "CK_StockDocumentLines_UnitCost",
+                    "\"UnitCost\" IS NULL OR (\"UnitCost\" > 0 AND \"Direction\" = 'In')");
             });
             lines.WithOwner().HasForeignKey(line => line.StockDocumentId);
             lines.HasKey(line => line.Id);
@@ -62,6 +69,8 @@ internal sealed class StockDocumentConfiguration : IEntityTypeConfiguration<Stoc
                 .HasConversion<string>()
                 .HasMaxLength(16)
                 .IsRequired();
+            lines.Property(line => line.UnitCost)
+                .HasPrecision(GoodsReceipt.UnitPricePrecision, GoodsReceipt.UnitPriceScale);
 
             lines.HasOne<Product>()
                 .WithMany()

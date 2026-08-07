@@ -26,6 +26,11 @@ export interface StockDocumentLine {
   readonly warehouseName: string;
   readonly quantity: number;
   readonly direction: StockMovementDirection;
+  /**
+   * What one base unit of this inbound line costs. Null on lines written before stock valuation
+   * existed; those are never backfilled.
+   */
+  readonly unitCost: number | null;
 }
 
 export interface StockDocument {
@@ -48,6 +53,13 @@ export interface StockDocumentLineWriteRequest {
   readonly warehouseId: string;
   readonly quantity: number;
   readonly direction: StockMovementDirection;
+  /**
+   * Required on every opening-stock line. Optional on an inbound adjustment line: whether it is
+   * needed depends on whether valuation is active when the document posts, which the server
+   * decides under its valuation lock. Omitted on outbound lines, which consume the warehouse
+   * average.
+   */
+  readonly unitCost?: number | null;
 }
 
 export interface StockDocumentWriteRequest {

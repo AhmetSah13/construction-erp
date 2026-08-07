@@ -335,6 +335,18 @@ public sealed class StockDocumentService(
                     InventoryErrorCodes.InvalidLifecycle);
             }
 
+            // An opening-stock line is always a new inbound, so its cost is required outright
+            // (ADR-011 INV-06 section 4). An inbound adjustment line may be drafted without one:
+            // whether it is required depends on whether valuation is active when it posts, which
+            // is decided under the valuation lock at post time.
+            if (type == StockDocumentType.OpeningStock && line.UnitCost is null)
+            {
+                return OperationError.Invalid(
+                    "unitCost",
+                    "Bu satır için birim maliyet zorunludur.",
+                    InventoryErrorCodes.MissingUnitCost);
+            }
+
             var product = await products.FindAsync(line.ProductId!.Value, cancellationToken);
             if (product is null || product.IsArchived)
             {
@@ -397,7 +409,8 @@ public sealed class StockDocumentService(
                 line.ProductId!.Value,
                 line.WarehouseId!.Value,
                 line.Quantity!.Value,
-                line.Direction!.Value)).ToArray());
+                line.Direction!.Value,
+                line.UnitCost)).ToArray());
 
     private static StockMovementKind KindOf(StockDocumentType type) =>
         type == StockDocumentType.OpeningStock

@@ -26,6 +26,14 @@ namespace ConstructionERP.Infrastructure.Persistence.Inventory;
 /// <c>IX_FinancialMovements_SupplierReturnId_Kind</c> for the payable credit. A duplicate or
 /// concurrent post/reversal therefore fails with a stable conflict instead of doubling an effect.
 /// </para>
+/// <para>
+/// A posted return writes two amounts that are deliberately independent. The payable credit is
+/// the commercial figure inherited from the source receipt line under the INV-05C residual rules.
+/// The <c>StockCostEntry</c> is the inventory figure: the material leaves the warehouse at the
+/// pair's current moving weighted average, exactly like any other outbound. Purchase price and
+/// carrying cost diverge as soon as other movements blend the average, and neither figure is
+/// derived from the other (ADR-011 INV-06 section 9.1).
+/// </para>
 /// </remarks>
 internal sealed class SupplierReturnRepository(
     ConstructionErpDbContext dbContext,
@@ -145,6 +153,7 @@ internal sealed class SupplierReturnRepository(
         ArgumentNullException.ThrowIfNull(supplierReturn);
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await StockValuationLock.AcquireSharedAsync(dbContext.Database, cancellationToken);
         var locked = await LockAndReloadReturnAsync(supplierReturn.Id, cancellationToken);
         if (locked.Status != PurchasingDocumentStatus.Draft)
         {
@@ -171,8 +180,24 @@ internal sealed class SupplierReturnRepository(
 
         // Stock first, then the payable: a return that cannot leave the warehouse must not
         // credit the supplier, and the whole transaction rolls back either way.
+        var outbound = await BuildOutboundMovementsAsync(
+            locked, receipt, postedAtUtc, cancellationToken);
+
+        // A supplier return is an ordinary outbound warehouse movement, so it consumes stock value
+        // at the pair's current moving weighted average — exactly like a negative adjustment or a
+        // project issue, and deliberately not at the price its source receipt line charged.
+        //
+        // The two figures answer different questions. The payable credit below is a commercial
+        // fact: what this supplier is owed back, inherited from the receipt under the INV-05C
+        // residual rules. The cost entry is an inventory fact: what the material leaving the
+        // warehouse is carried at right now. Once other movements have blended the pair's average,
+        // those two legitimately differ, and forcing them to agree would have to either fabricate
+        // an inventory cost or distort the payable.
         await stockMovements.PostAsync(
-            await BuildOutboundMovementsAsync(locked, receipt, postedAtUtc, cancellationToken),
+            outbound,
+            outbound.ToDictionary(
+                movement => movement.Id,
+                _ => StockCostIntent.MovingAverage),
             cancellationToken);
 
         var total = allocations.Values.Sum();
@@ -199,6 +224,7 @@ internal sealed class SupplierReturnRepository(
         ArgumentNullException.ThrowIfNull(supplierReturn);
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await StockValuationLock.AcquireSharedAsync(dbContext.Database, cancellationToken);
         var locked = await LockAndReloadReturnAsync(supplierReturn.Id, cancellationToken);
         if (locked.Status != PurchasingDocumentStatus.Posted)
         {
@@ -234,10 +260,16 @@ internal sealed class SupplierReturnRepository(
             StockMovementSourceLeg.Primary,
             locked.ReturnDate,
             reversedAtUtc)).ToArray();
-        await stockMovements.PostAsync(reversals, cancellationToken);
+
+        // No intents: the counter cost entries put back exactly the value each original entry
+        // took out, read from the persisted rows. Recomputing at today's average would give the
+        // warehouse back a different amount than the return removed, and later purchases would
+        // silently change what an old correction is worth.
+        await stockMovements.PostAsync(reversals, cancellationToken: cancellationToken);
 
         // The amount actually posted, read back from the lines — never recomputed from quantity
-        // and price, which would drop the residual cent the allocation assigned.
+        // and price, which would drop the residual cent the allocation assigned. This is the
+        // commercial credit, and it is decided independently of the stock value above.
         dbContext.FinancialMovements.Add(FinancialMovement.ForReversedSupplierReturnCredit(
             locked.Id,
             locked.ReturnNumber,

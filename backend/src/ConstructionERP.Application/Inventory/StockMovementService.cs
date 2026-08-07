@@ -32,4 +32,18 @@ public sealed class StockMovementService(IStockMovementRepository stockMovements
                 query.IncludeZero ?? false),
             cancellationToken);
     }
+
+    public Task<IReadOnlyList<StockValueResponse>> GetValueAsync(
+        StockValueQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return stockMovements.GetValueAsync(
+            new StockValueCriteria(
+                query.ProductId,
+                query.WarehouseId,
+                query.AsOfUtc,
+                query.IncludeZero ?? false),
+            cancellationToken);
+    }
 }

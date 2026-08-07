@@ -118,14 +118,95 @@ internal sealed class StockMovementRepository(ConstructionErpDbContext dbContext
             .ToListAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// On-hand quantity alongside the value backing it, per product and warehouse.
+    /// </summary>
+    /// <remarks>
+    /// Quantity is ordered by <c>PostedAtUtc</c> and value by <c>ValuedAtUtc</c>, exactly as each
+    /// ledger defines its own as-of position. Neither figure is stored.
+    /// </remarks>
+    public async Task<IReadOnlyList<StockValueResponse>> GetValueAsync(
+        StockValueCriteria criteria,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(criteria);
+
+        // Every pair that has value also has movements, because value only ever accompanies a
+        // movement or the opening valuation of quantity that movements produced. Reusing the
+        // quantity summary therefore covers every pair and brings the master-data names with it.
+        var onHand = await GetOnHandAsync(
+            new StockSummaryCriteria(
+                criteria.ProductId, criteria.WarehouseId, criteria.AsOfUtc, IncludeZero: true),
+            cancellationToken);
+
+        var entries = dbContext.StockCostEntries.AsNoTracking();
+        if (criteria.ProductId is { } productId)
+        {
+            entries = entries.Where(entry => entry.ProductId == productId);
+        }
+
+        if (criteria.WarehouseId is { } warehouseId)
+        {
+            entries = entries.Where(entry => entry.WarehouseId == warehouseId);
+        }
+
+        if (criteria.AsOfUtc is { } asOfUtc)
+        {
+            entries = entries.Where(entry => entry.ValuedAtUtc <= asOfUtc);
+        }
+
+        var values = await entries
+            .GroupBy(entry => new { entry.ProductId, entry.WarehouseId })
+            .Select(group => new
+            {
+                group.Key.ProductId,
+                group.Key.WarehouseId,
+                OnHandValue = group.Sum(entry => entry.SignedCostValue),
+            })
+            .ToDictionaryAsync(
+                value => (value.ProductId, value.WarehouseId),
+                value => value.OnHandValue,
+                cancellationToken);
+
+        return onHand
+            .Select(item =>
+            {
+                var value = values.GetValueOrDefault((item.ProductId, item.WarehouseId));
+                return new StockValueResponse(
+                    item.ProductId,
+                    item.ProductCode,
+                    item.ProductName,
+                    item.UnitOfMeasureId,
+                    item.UnitOfMeasureCode,
+                    item.QuantityScale,
+                    item.WarehouseId,
+                    item.WarehouseCode,
+                    item.WarehouseName,
+                    item.OnHandQuantity,
+                    value,
+                    StockCostEntry.SupportedCurrency,
+                    item.OnHandQuantity == 0m
+                        ? null
+                        : decimal.Round(
+                            value / item.OnHandQuantity,
+                            GoodsReceipt.UnitPriceScale,
+                            MidpointRounding.AwayFromZero));
+            })
+            .Where(item => criteria.IncludeZero
+                           || item.OnHandQuantity != 0m
+                           || item.OnHandValue != 0m)
+            .ToList();
+    }
+
     public Task<StockMovement?> FindAsync(
         Guid id,
         CancellationToken cancellationToken = default) =>
         dbContext.StockMovements.AsNoTracking()
             .FirstOrDefaultAsync(movement => movement.Id == id, cancellationToken);
 
-    public async Task PostAsync(
+    public async Task<IReadOnlyList<StockCostEntry>> PostAsync(
         IReadOnlyCollection<StockMovement> movements,
+        IReadOnlyDictionary<Guid, StockCostIntent>? costIntents = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(movements);
@@ -145,6 +226,11 @@ internal sealed class StockMovementRepository(ConstructionErpDbContext dbContext
         var transaction = ownsTransaction
             ? await dbContext.Database.BeginTransactionAsync(cancellationToken)
             : null;
+
+        // Step 0 of the ADR-011 INV-06 lock order, and the first lock this transaction takes when
+        // it owns one. Callers that own their transaction take it themselves before their document
+        // row lock; taking it again here is free, because advisory locks are counted.
+        await StockValuationLock.AcquireSharedAsync(dbContext.Database, cancellationToken);
 
         var productIds = movements.Select(movement => movement.ProductId).Distinct().Order().ToArray();
         var unitIds = movements.Select(movement => movement.UnitOfMeasureId).Distinct().Order().ToArray();
@@ -200,6 +286,7 @@ internal sealed class StockMovementRepository(ConstructionErpDbContext dbContext
 
         await ValidateReversalsAsync(movements, cancellationToken);
 
+        var onHandByPair = new Dictionary<(Guid ProductId, Guid WarehouseId), decimal>();
         foreach (var pair in pairs)
         {
             var current = await dbContext.StockMovements.AsNoTracking()
@@ -220,9 +307,15 @@ internal sealed class StockMovementRepository(ConstructionErpDbContext dbContext
                     InventoryErrorCodes.InsufficientStock,
                     $"Yetersiz stok. Kullanılabilir miktar: {current} {unitCode}.");
             }
+
+            onHandByPair[pair] = current;
         }
 
+        var costEntries = await BuildCostEntriesAsync(
+            movements, costIntents, onHandByPair, cancellationToken);
+
         dbContext.StockMovements.AddRange(movements);
+        dbContext.StockCostEntries.AddRange(costEntries);
 
         try
         {
@@ -231,6 +324,8 @@ internal sealed class StockMovementRepository(ConstructionErpDbContext dbContext
             {
                 await transaction.CommitAsync(cancellationToken);
             }
+
+            return costEntries;
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException postgres)
         {
@@ -241,11 +336,19 @@ internal sealed class StockMovementRepository(ConstructionErpDbContext dbContext
                     "Bu kaynak için stok hareketi zaten oluşturulmuş.");
             }
 
-            if (postgres.ConstraintName == "UX_StockMovements_ReversalOfStockMovementId")
+            if (postgres.ConstraintName == "UX_StockMovements_ReversalOfStockMovementId"
+                || postgres.ConstraintName == "UX_StockCostEntries_ReversalOfStockCostEntryId")
             {
                 throw Conflict(
                     InventoryErrorCodes.InvalidLifecycle,
                     "Bu stok hareketi daha önce ters çevrilmiş.");
+            }
+
+            if (postgres.ConstraintName == "UX_StockCostEntries_StockMovementId")
+            {
+                throw Conflict(
+                    InventoryErrorCodes.DuplicateSource,
+                    "Bu stok hareketi için maliyet kaydı zaten oluşturulmuş.");
             }
 
             throw;
@@ -258,6 +361,271 @@ internal sealed class StockMovementRepository(ConstructionErpDbContext dbContext
             }
         }
     }
+
+    /// <summary>
+    /// Decides what each movement in this batch is worth, under the locks the caller already holds.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Returns nothing at all while the system is unvalued: pre-cutover movements carry no cost,
+    /// permanently and correctly (invariant I4b). Once a valuation opening is active, every
+    /// movement in the batch gets exactly one entry or the whole post is refused.
+    /// </para>
+    /// <para>
+    /// Pairs are walked in the same order their advisory locks were taken, and each pair's running
+    /// quantity and value carry across the movements of one document, so a later line sees what its
+    /// predecessors consumed.
+    /// </para>
+    /// </remarks>
+    private async Task<List<StockCostEntry>> BuildCostEntriesAsync(
+        IReadOnlyCollection<StockMovement> movements,
+        IReadOnlyDictionary<Guid, StockCostIntent>? costIntents,
+        IReadOnlyDictionary<(Guid ProductId, Guid WarehouseId), decimal> onHandByPair,
+        CancellationToken cancellationToken)
+    {
+        var cutoverAtUtc = await ActiveCutoverAsync(cancellationToken);
+        if (cutoverAtUtc is null)
+        {
+            return [];
+        }
+
+        // The boundary race: this batch chose its posting timestamp before it queued for the shared
+        // valuation lock, and the cutover committed while it waited. Writing it now would leave a
+        // movement stamped before the cutover carrying a cost entry, which is exactly what I4b
+        // forbids. Refusing is safe and retrying succeeds, because the next attempt stamps itself
+        // after the cutover.
+        if (movements.Any(movement => movement.PostedAtUtc < cutoverAtUtc.Value))
+        {
+            throw Conflict(
+                InventoryErrorCodes.ConcurrentConflict,
+                "Stok, eşzamanlı bir işlem nedeniyle değişti. Lütfen tekrar deneyin.");
+        }
+
+        var originalEntries = await LoadReversedCostEntriesAsync(movements, cancellationToken);
+        var valueByPair = new Dictionary<(Guid, Guid), decimal>();
+        foreach (var pair in onHandByPair.Keys)
+        {
+            valueByPair[pair] = await dbContext.StockCostEntries.AsNoTracking()
+                .Where(entry => entry.ProductId == pair.ProductId
+                                && entry.WarehouseId == pair.WarehouseId)
+                .SumAsync(entry => (decimal?)entry.SignedCostValue, cancellationToken) ?? 0m;
+        }
+
+        var quantityByPair = onHandByPair.ToDictionary(item => item.Key, item => item.Value);
+        var entries = new List<StockCostEntry>(movements.Count);
+
+        foreach (var movement in movements
+                     .OrderBy(movement => movement.ProductId)
+                     .ThenBy(movement => movement.WarehouseId)
+                     .ThenBy(movement => movement.Id))
+        {
+            var pair = (movement.ProductId, movement.WarehouseId);
+            var quantity = quantityByPair[pair];
+            var value = valueByPair[pair];
+
+            if (movement.IsReversal
+                && originalEntries.TryGetValue(movement.ReversalOfStockMovementId!.Value, out var original))
+            {
+                // The persisted amount, never a recomputed one: a purchase posted in between must
+                // not be able to change what a correction gives back.
+                EnsureReversalLeavesTheLedgerConsistent(movement, original, quantity, value);
+                entries.Add(StockCostEntry.CreateReversal(
+                    Guid.CreateVersion7(), original, movement, movement.PostedAtUtc));
+                valueByPair[pair] = value - original.SignedCostValue;
+                quantityByPair[pair] = quantity + movement.SignedQuantity;
+                continue;
+            }
+
+            var intent = ResolveIntent(movement, costIntents);
+            var magnitude = movement.SignedQuantity > 0m
+                ? InboundValue(movement, intent)
+                : OutboundValue(movement, intent, quantity, value);
+
+            entries.Add(StockCostEntry.ForMovement(
+                Guid.CreateVersion7(), movement, magnitude, SourceOf(movement)));
+            valueByPair[pair] = movement.SignedQuantity > 0m ? value + magnitude : value - magnitude;
+            quantityByPair[pair] = quantity + movement.SignedQuantity;
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    /// Refuses a reversal whose exact counter-entry would leave the pair's value inconsistent.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A reversal gives back exactly what its original entry took, and that amount is never
+    /// adjusted — adjusting it is how a later purchase would quietly rewrite an earlier
+    /// correction. But between the two, other outbound lines may have consumed value at an average
+    /// blended from cheaper or dearer stock, so giving the persisted amount back can leave on-hand
+    /// value negative (breaking I2) or non-zero at zero quantity (breaking I3).
+    /// </para>
+    /// <para>
+    /// Where the exact amount no longer fits, the reversal is refused rather than silently
+    /// reshaped. The operator's remedy is the one ADR-011 prescribes for every correction after
+    /// value has moved on: a new ordinary document, which states its own cost.
+    /// </para>
+    /// </remarks>
+    private static void EnsureReversalLeavesTheLedgerConsistent(
+        StockMovement movement,
+        StockCostEntry original,
+        decimal quantityBefore,
+        decimal valueBefore)
+    {
+        var valueAfter = valueBefore - original.SignedCostValue;
+        var quantityAfter = quantityBefore + movement.SignedQuantity;
+
+        if (valueAfter < 0m || (quantityAfter == 0m && valueAfter != 0m))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.InsufficientCost,
+                "Bu belgenin stok değeri sonradan tüketildiği için ters çevrilemez. "
+                + "Düzeltme için yeni bir stok belgesi oluşturun.");
+        }
+    }
+
+    /// <summary>
+    /// What a movement with no supplied intent means.
+    /// </summary>
+    /// <remarks>
+    /// An outbound consumes the pair's moving average, which needs no caller input. An inbound has
+    /// no cost the ledger can derive without inventing one, so it is refused rather than valued at
+    /// zero — this is the post-time half of the <c>UnitCost</c> requirement on inbound adjustment
+    /// lines. A reversal whose original carries no cost entry reverses a pre-cutover movement; the
+    /// outbound direction can still consume the average the operator's opening established, but the
+    /// inbound direction would have to invent a cost and is refused.
+    /// </remarks>
+    private static StockCostIntent ResolveIntent(
+        StockMovement movement,
+        IReadOnlyDictionary<Guid, StockCostIntent>? costIntents)
+    {
+        if (costIntents is not null
+            && !movement.IsReversal
+            && costIntents.TryGetValue(movement.Id, out var intent))
+        {
+            return intent;
+        }
+
+        if (movement.SignedQuantity > 0m)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.MissingUnitCost,
+                "Bu satır için birim maliyet zorunludur.");
+        }
+
+        return StockCostIntent.MovingAverage;
+    }
+
+    private static decimal InboundValue(StockMovement movement, StockCostIntent intent)
+    {
+        if (intent.Basis != StockCostBasis.Explicit || intent.Value is not { } requested)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.MissingUnitCost,
+                "Bu satır için birim maliyet zorunludur.");
+        }
+
+        var value = StockCostEntry.RoundValue(requested);
+
+        // Quantity must never enter a pair without value: a pair holding stock worth nothing could
+        // never be issued afterwards, and invariant I3 would no longer hold in either direction.
+        if (value <= 0m)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.InsufficientCost,
+                "Yetersiz stok değeri. Bu ürün için maliyet bilgisi eksik.");
+        }
+
+        _ = movement;
+        return value;
+    }
+
+    /// <summary>
+    /// What an outbound movement takes out of the pair, applying the ADR-011 INV-06 residual rule.
+    /// </summary>
+    /// <remarks>
+    /// The line that empties the pair takes the whole remaining value, which is what makes value
+    /// reach exactly zero whenever quantity does. Every other line takes what it asks for, capped
+    /// at what is there, so on-hand value can never go negative. The average is used unrounded;
+    /// only the product of quantity and average is rounded.
+    /// </remarks>
+    private static decimal OutboundValue(
+        StockMovement movement,
+        StockCostIntent intent,
+        decimal quantityBefore,
+        decimal valueBefore)
+    {
+        if (valueBefore <= 0m)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.InsufficientCost,
+                "Yetersiz stok değeri. Bu ürün için maliyet bilgisi eksik.");
+        }
+
+        if (quantityBefore + movement.SignedQuantity == 0m)
+        {
+            return valueBefore;
+        }
+
+        var requested = intent.Basis == StockCostBasis.Explicit && intent.Value is { } value
+            ? StockCostEntry.RoundValue(value)
+            : StockCostEntry.RoundValue(
+                -movement.SignedQuantity * (valueBefore / quantityBefore));
+
+        return Math.Min(requested, valueBefore);
+    }
+
+    /// <summary>
+    /// The cost entries of the movements this batch reverses, keyed by the movement they value.
+    /// </summary>
+    /// <remarks>
+    /// A missing key means the reversed movement posted before the cutover and therefore has no
+    /// cost — an ordinary, permanent state, not a gap.
+    /// </remarks>
+    private async Task<Dictionary<Guid, StockCostEntry>> LoadReversedCostEntriesAsync(
+        IReadOnlyCollection<StockMovement> movements,
+        CancellationToken cancellationToken)
+    {
+        var originalIds = movements
+            .Where(movement => movement.IsReversal)
+            .Select(movement => movement.ReversalOfStockMovementId!.Value)
+            .ToArray();
+
+        if (originalIds.Length == 0)
+        {
+            return [];
+        }
+
+        return await dbContext.StockCostEntries.AsNoTracking()
+            .Where(entry => entry.StockMovementId != null
+                            && originalIds.Contains(entry.StockMovementId.Value))
+            .ToDictionaryAsync(entry => entry.StockMovementId!.Value, cancellationToken);
+    }
+
+    /// <summary>The <c>PostedAtUtc</c> of the active Posted valuation opening, if there is one.</summary>
+    private async Task<DateTime?> ActiveCutoverAsync(CancellationToken cancellationToken) =>
+        await dbContext.StockValuationOpenings.AsNoTracking()
+            .Where(opening => opening.Status == StockDocumentStatus.Posted)
+            .Select(opening => opening.PostedAtUtc)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    private static StockCostEntrySource SourceOf(StockMovement movement) => movement.SourceType switch
+    {
+        StockMovementSourceType.OpeningStock => StockCostEntrySource.OpeningStock,
+        StockMovementSourceType.Adjustment => StockCostEntrySource.Adjustment,
+        StockMovementSourceType.PurchaseReceipt => StockCostEntrySource.GoodsReceipt,
+        StockMovementSourceType.SupplierReturn => StockCostEntrySource.SupplierReturn,
+        _ => throw new InventoryOperationException(
+            OperationErrorKind.Conflict,
+            InventoryErrorCodes.InvalidLifecycle,
+            "Bu belge türü için stok değerleme henüz tanımlı değil."),
+    };
 
     private static void ValidateMastersAndQuantities(
         IEnumerable<StockMovement> movements,

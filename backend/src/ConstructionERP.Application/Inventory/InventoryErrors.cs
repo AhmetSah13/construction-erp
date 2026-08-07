@@ -28,6 +28,16 @@ public static class InventoryErrorCodes
     public const string SourceReceiptNotPosted = "inventory.source_receipt_not_posted";
     public const string ReturnQuantityExceeded = "inventory.return_quantity_exceeded";
     public const string InsufficientPayable = "inventory.insufficient_payable";
+
+    // ADR-011 INV-06 section 15. Only the codes INV-06A can raise are defined here; the project
+    // issue and return codes arrive with the workflow that raises them.
+    public const string ValuationNotActivated = "inventory.valuation_not_activated";
+    public const string ValuationCoverageIncomplete = "inventory.valuation_coverage_incomplete";
+    public const string ValuationCoverageInvalid = "inventory.valuation_coverage_invalid";
+    public const string ValuationAlreadyActivated = "inventory.valuation_already_activated";
+    public const string ValuationInUse = "inventory.valuation_in_use";
+    public const string MissingUnitCost = "inventory.missing_unit_cost";
+    public const string InsufficientCost = "inventory.insufficient_cost";
 }
 
 public sealed class InventoryOperationException(

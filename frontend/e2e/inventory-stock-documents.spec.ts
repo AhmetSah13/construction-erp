@@ -22,6 +22,7 @@ test.describe('inventory stock documents', () => {
     await page.getByLabel('Ürün *').selectOption(masters.productId);
     await page.getByLabel('Depo *').selectOption(masters.warehouseId);
     await page.getByLabel('Miktar *').fill('10');
+    await page.getByLabel('Birim Maliyet *').fill('25');
     await page.getByLabel('Açıklama *').fill(`Opening stock ${suffix}`);
     await page.getByRole('button', { name: 'Kaydet' }).click();
     await expect(main.getByText('Açılış Stoku')).toBeVisible();

@@ -39,6 +39,20 @@ public sealed class StockDocumentWriteRequestValidator : AbstractValidator<Stock
             line.RuleFor(item => item.Direction)
                 .NotNull().WithMessage("Hareket yönü zorunludur.")
                 .IsInEnum().WithMessage("Hareket yönü geçerli değil.");
+
+            // Whether an adjustment line needs a unit cost depends on whether valuation is active
+            // when it posts, which a draft cannot know, so the requirement is enforced at post
+            // time. Opening-stock lines always need one and are checked by the document type rule
+            // below. Shape is all that is checked here.
+            line.RuleFor(item => item.UnitCost)
+                .GreaterThan(0m).WithMessage("Birim maliyet sıfırdan büyük olmalıdır.")
+                .LessThanOrEqualTo(GoodsReceipt.MaximumUnitPrice)
+                .WithMessage("Birim maliyet izin verilen üst sınırı aşıyor.")
+                .When(item => item.UnitCost is not null);
+
+            line.RuleFor(item => item.UnitCost)
+                .Null().WithMessage("Stok çıkışı satırında birim maliyet kullanılamaz.")
+                .When(item => item.Direction is StockMovementDirection.Out);
         });
     }
 }

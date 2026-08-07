@@ -34,6 +34,7 @@ interface LineForm {
   warehouseId: string;
   quantity: string;
   direction: StockMovementDirection;
+  unitCost: string;
 }
 
 interface FormState {
@@ -50,6 +51,7 @@ function emptyLine(): LineForm {
     warehouseId: '',
     quantity: '1',
     direction: 'In',
+    unitCost: '',
   };
 }
 
@@ -111,6 +113,7 @@ export default function StockDocumentFormPage({ type }: StockDocumentFormPagePro
         warehouseId: line.warehouseId,
         quantity: String(line.quantity),
         direction: line.direction,
+        unitCost: line.unitCost === null ? '' : String(line.unitCost),
       })),
     };
 
@@ -241,11 +244,11 @@ export default function StockDocumentFormPage({ type }: StockDocumentFormPagePro
         <Card>
           <CardHeader
             title="Satırlar"
-            description="Her satır ürün, depo, yön ve miktar bilgisini taşır."
+            description="Her satır ürün, depo, yön, miktar ve stok girişlerinde birim maliyet bilgisini taşır."
           />
           <CardBody className="space-y-4">
             {form.lines.map((line, index) => (
-              <div key={line.key} className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-5">
+              <div key={line.key} className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-6">
                 <Select
                   label="Ürün *"
                   value={line.productId}
@@ -292,6 +295,17 @@ export default function StockDocumentFormPage({ type }: StockDocumentFormPagePro
                   value={line.quantity}
                   onChange={(event) => updateLine(index, { quantity: event.target.value })}
                 />
+
+                {line.direction === 'In' && (
+                  <Input
+                    label={type === 'OpeningStock' ? 'Birim Maliyet *' : 'Birim Maliyet'}
+                    type="number"
+                    min="0.000001"
+                    step="0.000001"
+                    value={line.unitCost}
+                    onChange={(event) => updateLine(index, { unitCost: event.target.value })}
+                  />
+                )}
 
                 <div className="flex items-end justify-end">
                   <Button
@@ -355,6 +369,10 @@ function toRequest(form: FormState): StockDocumentWriteRequest {
       warehouseId: line.warehouseId,
       quantity: Number(line.quantity),
       direction: line.direction,
+      // Only an inbound line can carry a cost, and a blank one is sent as absent rather than as
+      // zero: a zero cost would be a fabricated value, not a missing one.
+      unitCost:
+        line.direction === 'In' && line.unitCost.trim() !== '' ? Number(line.unitCost) : null,
     })),
   };
 }

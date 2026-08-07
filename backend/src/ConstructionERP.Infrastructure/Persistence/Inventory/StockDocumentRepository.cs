@@ -105,6 +105,7 @@ internal sealed class StockDocumentRepository(
         ArgumentNullException.ThrowIfNull(movements);
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await StockValuationLock.AcquireSharedAsync(dbContext.Database, cancellationToken);
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"""SELECT 1 FROM "StockDocuments" WHERE "Id" = {document.Id} FOR UPDATE""",
             cancellationToken);
@@ -120,8 +121,33 @@ internal sealed class StockDocumentRepository(
         }
 
         document.Post(movements.First().PostedAtUtc);
-        await stockMovements.PostAsync(movements, cancellationToken);
+        await stockMovements.PostAsync(movements, CostIntentsOf(document, movements), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// What each posted line is worth, read from the document under its row lock.
+    /// </summary>
+    /// <remarks>
+    /// Inbound lines carry their own <c>UnitCost</c>; a line without one simply supplies no intent,
+    /// and the value ledger decides what that means — nothing while the system is unvalued, and
+    /// <c>inventory.missing_unit_cost</c> once it is. Outbound lines never carry a cost: they
+    /// consume the pair's moving average.
+    /// </remarks>
+    private static Dictionary<Guid, StockCostIntent> CostIntentsOf(
+        StockDocument document,
+        IEnumerable<StockMovement> movements)
+    {
+        var unitCostByLineId = document.Lines
+            .Where(line => line.UnitCost is not null)
+            .ToDictionary(line => line.Id, line => line.UnitCost!.Value);
+
+        return movements
+            .Where(movement => unitCostByLineId.ContainsKey(movement.SourceLineId))
+            .ToDictionary(
+                movement => movement.Id,
+                movement => StockCostIntent.Explicit(StockCostEntry.RoundValue(
+                    Math.Abs(movement.SignedQuantity) * unitCostByLineId[movement.SourceLineId])));
     }
 
     public async Task SaveReversalAsync(
@@ -133,6 +159,7 @@ internal sealed class StockDocumentRepository(
         ArgumentNullException.ThrowIfNull(reversalMovements);
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await StockValuationLock.AcquireSharedAsync(dbContext.Database, cancellationToken);
         await dbContext.Database.ExecuteSqlInterpolatedAsync(
             $"""SELECT 1 FROM "StockDocuments" WHERE "Id" = {document.Id} FOR UPDATE""",
             cancellationToken);
@@ -149,7 +176,8 @@ internal sealed class StockDocumentRepository(
         document.MarkReversed(reversalMovements.First().PostedAtUtc);
         try
         {
-            await stockMovements.PostAsync(reversalMovements, cancellationToken);
+            // No intents: a reversal's value is the persisted value of the entry it cancels.
+            await stockMovements.PostAsync(reversalMovements, cancellationToken: cancellationToken);
         }
         catch (DbUpdateException exception)
             when (exception.InnerException is PostgresException
@@ -210,6 +238,7 @@ internal sealed class StockDocumentRepository(
                     dbContext.Warehouses.Where(warehouse => warehouse.Id == line.WarehouseId)
                         .Select(warehouse => warehouse.Name).First(),
                     line.Quantity,
-                    line.Direction))
+                    line.Direction,
+                    line.UnitCost))
                 .ToList()));
 }

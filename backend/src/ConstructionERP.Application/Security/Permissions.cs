@@ -125,6 +125,19 @@ public static class Permissions
             public const string Reverse = "Inventory.Stock.Reverse";
         }
 
+        /// <summary>
+        /// The valuation cutover is authorized separately from ordinary stock work: posting it
+        /// changes how every later stock movement is valued, for the whole business, once.
+        /// </summary>
+        public static class Valuation
+        {
+            public const string Read = "Inventory.Valuation.Read";
+            public const string Create = "Inventory.Valuation.Create";
+            public const string Update = "Inventory.Valuation.Update";
+            public const string Post = "Inventory.Valuation.Post";
+            public const string Reverse = "Inventory.Valuation.Reverse";
+        }
+
         public static class Purchasing
         {
             public const string Read = "Inventory.Purchasing.Read";
@@ -210,6 +223,11 @@ public static class Permissions
         Inventory.Stock.Update,
         Inventory.Stock.Post,
         Inventory.Stock.Reverse,
+        Inventory.Valuation.Read,
+        Inventory.Valuation.Create,
+        Inventory.Valuation.Update,
+        Inventory.Valuation.Post,
+        Inventory.Valuation.Reverse,
         Inventory.Purchasing.Read,
         Inventory.Purchasing.Create,
         Inventory.Purchasing.Update,

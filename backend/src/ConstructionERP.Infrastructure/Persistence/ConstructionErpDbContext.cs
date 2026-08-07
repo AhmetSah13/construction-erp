@@ -47,6 +47,10 @@ public sealed class ConstructionErpDbContext(DbContextOptions<ConstructionErpDbC
 
     public DbSet<StockDocument> StockDocuments => Set<StockDocument>();
 
+    public DbSet<StockCostEntry> StockCostEntries => Set<StockCostEntry>();
+
+    public DbSet<StockValuationOpening> StockValuationOpenings => Set<StockValuationOpening>();
+
     public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
 
     public DbSet<SupplierReturn> SupplierReturns => Set<SupplierReturn>();

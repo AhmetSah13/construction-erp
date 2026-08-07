@@ -830,6 +830,85 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                     b.ToTable("Products", (string)null);
                 });
 
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockCostEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ReversalOfStockCostEntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("SignedCostValue")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("SignedQuantity")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<Guid?>("StockMovementId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("StockValuationOpeningId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ValuedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReversalOfStockCostEntryId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockCostEntries_ReversalOfStockCostEntryId")
+                        .HasFilter("\"ReversalOfStockCostEntryId\" IS NOT NULL");
+
+                    b.HasIndex("StockMovementId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockCostEntries_StockMovementId")
+                        .HasFilter("\"StockMovementId\" IS NOT NULL");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("ProductId", "WarehouseId", "ValuedAtUtc")
+                        .HasDatabaseName("IX_StockCostEntries_Product_Warehouse_ValuedAtUtc");
+
+                    b.HasIndex("StockValuationOpeningId", "ProductId", "WarehouseId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockCostEntries_Opening_Product_Warehouse")
+                        .HasFilter("\"StockValuationOpeningId\" IS NOT NULL AND \"ReversalOfStockCostEntryId\" IS NULL");
+
+                    b.ToTable("StockCostEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StockCostEntries_Currency", "\"Currency\" = 'TRY'");
+
+                            t.HasCheckConstraint("CK_StockCostEntries_NonZeroQuantity", "\"SignedQuantity\" <> 0 AND abs(\"SignedQuantity\") <= 999999999999.999999");
+
+                            t.HasCheckConstraint("CK_StockCostEntries_NotSelfReversal", "\"ReversalOfStockCostEntryId\" IS NULL OR \"ReversalOfStockCostEntryId\" <> \"Id\"");
+
+                            t.HasCheckConstraint("CK_StockCostEntries_ReversalShape", "(\"Source\" IN ('Reversal', 'OpeningValuationReversal')\n  AND \"ReversalOfStockCostEntryId\" IS NOT NULL)\nOR (\"Source\" NOT IN ('Reversal', 'OpeningValuationReversal')\n  AND \"ReversalOfStockCostEntryId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_StockCostEntries_SourceShape", "(\"Source\" IN ('OpeningValuation', 'OpeningValuationReversal')\n  AND \"StockMovementId\" IS NULL AND \"StockValuationOpeningId\" IS NOT NULL)\nOR (\"Source\" NOT IN ('OpeningValuation', 'OpeningValuationReversal')\n  AND \"StockMovementId\" IS NOT NULL AND \"StockValuationOpeningId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_StockCostEntries_ValueSign", "\"SignedCostValue\" = 0 OR sign(\"SignedQuantity\") = sign(\"SignedCostValue\")");
+                        });
+                });
+
             modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockDocument", b =>
                 {
                     b.Property<Guid>("Id")
@@ -967,6 +1046,62 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_StockMovements_NotSelfReversal", "\"ReversalOfStockMovementId\" IS NULL OR \"ReversalOfStockMovementId\" <> \"Id\"");
 
                             t.HasCheckConstraint("CK_StockMovements_ReversalShape", "((\"Kind\" = 'Reversal' AND \"ReversalOfStockMovementId\" IS NOT NULL) OR (\"Kind\" <> 'Reversal' AND \"ReversalOfStockMovementId\" IS NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockValuationOpening", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<DateOnly>("DocumentDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTime?>("PostedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("ReversedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DocumentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UX_StockValuationOpenings_DocumentNumber");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("IX_StockValuationOpenings_Status");
+
+                    b.ToTable("StockValuationOpenings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_StockValuationOpenings_Currency", "\"Currency\" = 'TRY'");
+
+                            t.HasCheckConstraint("CK_StockValuationOpenings_StatusTimestamps", "((\"Status\" = 'Draft' AND \"PostedAtUtc\" IS NULL AND \"ReversedAtUtc\" IS NULL) OR (\"Status\" = 'Posted' AND \"PostedAtUtc\" IS NOT NULL AND \"ReversedAtUtc\" IS NULL) OR (\"Status\" = 'Reversed' AND \"PostedAtUtc\" IS NOT NULL AND \"ReversedAtUtc\" IS NOT NULL))");
                         });
                 });
 
@@ -1755,6 +1890,36 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockCostEntry", b =>
+                {
+                    b.HasOne("ConstructionERP.Domain.Inventory.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.StockCostEntry", null)
+                        .WithMany()
+                        .HasForeignKey("ReversalOfStockCostEntryId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.StockMovement", null)
+                        .WithMany()
+                        .HasForeignKey("StockMovementId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.StockValuationOpening", null)
+                        .WithMany()
+                        .HasForeignKey("StockValuationOpeningId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConstructionERP.Domain.Inventory.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockDocument", b =>
                 {
                     b.OwnsMany("ConstructionERP.Domain.Inventory.StockDocumentLine", "Lines", b1 =>
@@ -1777,6 +1942,10 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                             b1.Property<Guid>("StockDocumentId")
                                 .HasColumnType("uuid");
 
+                            b1.Property<decimal?>("UnitCost")
+                                .HasPrecision(18, 6)
+                                .HasColumnType("numeric(18,6)");
+
                             b1.Property<Guid>("WarehouseId")
                                 .HasColumnType("uuid");
 
@@ -1794,6 +1963,8 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                             b1.ToTable("StockDocumentLines", null, t =>
                                 {
                                     t.HasCheckConstraint("CK_StockDocumentLines_PositiveQuantity", "\"Quantity\" > 0");
+
+                                    t.HasCheckConstraint("CK_StockDocumentLines_UnitCost", "\"UnitCost\" IS NULL OR (\"UnitCost\" > 0 AND \"Direction\" = 'In')");
                                 });
 
                             b1.HasOne("ConstructionERP.Domain.Inventory.Product", null)
@@ -1839,6 +2010,71 @@ namespace ConstructionERP.Infrastructure.Persistence.Migrations
                         .HasForeignKey("WarehouseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ConstructionERP.Domain.Inventory.StockValuationOpening", b =>
+                {
+                    b.OwnsMany("ConstructionERP.Domain.Inventory.StockValuationOpeningLine", "Lines", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid");
+
+                            b1.Property<decimal>("OpeningUnitCost")
+                                .HasPrecision(18, 6)
+                                .HasColumnType("numeric(18,6)");
+
+                            b1.Property<Guid>("ProductId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<Guid>("StockValuationOpeningId")
+                                .HasColumnType("uuid");
+
+                            b1.Property<decimal?>("Value")
+                                .HasPrecision(18, 2)
+                                .HasColumnType("numeric(18,2)");
+
+                            b1.Property<decimal?>("ValuedQuantity")
+                                .HasPrecision(18, 6)
+                                .HasColumnType("numeric(18,6)");
+
+                            b1.Property<Guid>("WarehouseId")
+                                .HasColumnType("uuid");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("ProductId");
+
+                            b1.HasIndex("WarehouseId")
+                                .HasDatabaseName("IX_StockValuationOpeningLines_WarehouseId");
+
+                            b1.HasIndex("StockValuationOpeningId", "ProductId", "WarehouseId")
+                                .IsUnique()
+                                .HasDatabaseName("UX_StockValuationOpeningLines_Document_Product_Warehouse");
+
+                            b1.ToTable("StockValuationOpeningLines", null, t =>
+                                {
+                                    t.HasCheckConstraint("CK_StockValuationOpeningLines_PositiveUnitCost", "\"OpeningUnitCost\" > 0");
+
+                                    t.HasCheckConstraint("CK_StockValuationOpeningLines_Valuation", "(\"ValuedQuantity\" IS NULL AND \"Value\" IS NULL)\nOR (\"ValuedQuantity\" > 0 AND \"Value\" > 0)");
+                                });
+
+                            b1.HasOne("ConstructionERP.Domain.Inventory.Product", null)
+                                .WithMany()
+                                .HasForeignKey("ProductId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired();
+
+                            b1.WithOwner()
+                                .HasForeignKey("StockValuationOpeningId");
+
+                            b1.HasOne("ConstructionERP.Domain.Inventory.Warehouse", null)
+                                .WithMany()
+                                .HasForeignKey("WarehouseId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired();
+                        });
+
+                    b.Navigation("Lines");
                 });
 
             modelBuilder.Entity("ConstructionERP.Domain.Inventory.SupplierReturn", b =>

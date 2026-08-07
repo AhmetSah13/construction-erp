@@ -90,6 +90,89 @@ public sealed class StockDocumentTests
             document.MarkReversed(UtcNow.AddMinutes(3)));
     }
 
+    [Fact]
+    public void OpeningStock_RequiresAUnitCostOnEveryLine()
+    {
+        var details = Details(StockMovementDirection.In) with
+        {
+            ReasonCode = StockAdjustmentReasonCode.OpeningBalance,
+            Lines =
+            [
+                new StockDocumentLineDetails(
+                    Guid.CreateVersion7(), Guid.CreateVersion7(), 2.5m,
+                    StockMovementDirection.In, UnitCost: null),
+            ],
+        };
+
+        Assert.Throws<DomainRuleViolationException>(() =>
+            StockDocument.CreateDraft(
+                Guid.CreateVersion7(),
+                "OPN-1",
+                StockDocumentType.OpeningStock,
+                details,
+                UtcNow));
+    }
+
+    [Fact]
+    public void Adjustment_MayBeDraftedWithoutAUnitCost()
+    {
+        // Whether an inbound adjustment line needs a cost depends on whether valuation is active
+        // when it posts, which a draft cannot know. The requirement lives at post time.
+        var details = Details(StockMovementDirection.In) with
+        {
+            Lines =
+            [
+                new StockDocumentLineDetails(
+                    Guid.CreateVersion7(), Guid.CreateVersion7(), 2.5m,
+                    StockMovementDirection.In, UnitCost: null),
+            ],
+        };
+
+        var document = StockDocument.CreateDraft(
+            Guid.CreateVersion7(), "ADJ-1", StockDocumentType.Adjustment, details, UtcNow);
+
+        Assert.Null(Assert.Single(document.Lines).UnitCost);
+    }
+
+    [Fact]
+    public void OutboundLine_CannotCarryAUnitCost()
+    {
+        var details = Details(StockMovementDirection.Out) with
+        {
+            Lines =
+            [
+                new StockDocumentLineDetails(
+                    Guid.CreateVersion7(), Guid.CreateVersion7(), 2.5m,
+                    StockMovementDirection.Out, UnitCost: 10m),
+            ],
+        };
+
+        Assert.Throws<DomainRuleViolationException>(() =>
+            StockDocument.CreateDraft(
+                Guid.CreateVersion7(), "ADJ-1", StockDocumentType.Adjustment, details, UtcNow));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(1.0000005)]
+    public void InboundLine_RejectsAnInvalidUnitCost(decimal unitCost)
+    {
+        var details = Details(StockMovementDirection.In) with
+        {
+            Lines =
+            [
+                new StockDocumentLineDetails(
+                    Guid.CreateVersion7(), Guid.CreateVersion7(), 2.5m,
+                    StockMovementDirection.In, unitCost),
+            ],
+        };
+
+        Assert.Throws<DomainRuleViolationException>(() =>
+            StockDocument.CreateDraft(
+                Guid.CreateVersion7(), "ADJ-1", StockDocumentType.Adjustment, details, UtcNow));
+    }
+
     private static StockDocument CreateAdjustment() =>
         StockDocument.CreateDraft(
             Guid.CreateVersion7(),
@@ -108,6 +191,7 @@ public sealed class StockDocumentTests
                     Guid.CreateVersion7(),
                     Guid.CreateVersion7(),
                     2.5m,
-                    direction),
+                    direction,
+                    direction == StockMovementDirection.In ? 12.5m : null),
             ]);
 }

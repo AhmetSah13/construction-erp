@@ -21,6 +21,12 @@ public static class StockMovementEndpoints
             .WithName("GetStockOnHand")
             .WithSummary("Returns stock on hand derived from posted movement rows.");
 
+        group.MapGet("/value", GetValueAsync)
+            .RequireAuthorization(Permissions.Inventory.Stock.Read)
+            .WithName("GetStockValue")
+            .WithSummary(
+                "Returns on-hand value and moving average cost derived from posted cost entries.");
+
         return endpoints;
     }
 
@@ -35,4 +41,10 @@ public static class StockMovementEndpoints
         StockMovementService service,
         CancellationToken cancellationToken) =>
         Results.Ok(await service.GetOnHandAsync(query, cancellationToken));
+
+    private static async Task<IResult> GetValueAsync(
+        [AsParameters] StockValueQuery query,
+        StockMovementService service,
+        CancellationToken cancellationToken) =>
+        Results.Ok(await service.GetValueAsync(query, cancellationToken));
 }

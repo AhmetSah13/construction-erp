@@ -88,6 +88,7 @@ app.MapUnitOfMeasureEndpoints();
 app.MapWarehouseEndpoints();
 app.MapStockMovementEndpoints();
 app.MapStockDocumentEndpoints();
+app.MapStockValuationEndpoints();
 app.MapGoodsReceiptEndpoints();
 app.MapSupplierReturnEndpoints();
 

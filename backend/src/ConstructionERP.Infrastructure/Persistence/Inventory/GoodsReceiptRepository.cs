@@ -91,6 +91,7 @@ internal sealed class GoodsReceiptRepository(
         CancellationToken cancellationToken = default)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await StockValuationLock.AcquireSharedAsync(dbContext.Database, cancellationToken);
         var locked = await LockAndReloadReceiptAsync(receipt.Id, cancellationToken);
         if (locked.Status != PurchasingDocumentStatus.Draft)
         {
@@ -99,7 +100,16 @@ internal sealed class GoodsReceiptRepository(
 
         await ValidateLockedSupplierAsync(locked.SupplierPartyId, cancellationToken);
         var movements = await BuildPostMovementsAsync(locked, postedAtUtc, cancellationToken);
-        await stockMovements.PostAsync(movements, cancellationToken);
+
+        // The line's already-rounded total is the inbound value: purchasing needs no new field,
+        // and Inventory and Finance therefore reconcile to the cent for this document (I5).
+        var lineTotals = locked.Lines.ToDictionary(line => line.Id, line => line.LineTotal);
+        await stockMovements.PostAsync(
+            movements,
+            movements.ToDictionary(
+                movement => movement.Id,
+                movement => StockCostIntent.Explicit(lineTotals[movement.SourceLineId])),
+            cancellationToken);
 
         var expenseId = Guid.CreateVersion7();
         var expense = Expense.CreatePostedPurchaseReceipt(
@@ -131,6 +141,7 @@ internal sealed class GoodsReceiptRepository(
         CancellationToken cancellationToken = default)
     {
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await StockValuationLock.AcquireSharedAsync(dbContext.Database, cancellationToken);
         var locked = await LockAndReloadReceiptAsync(receipt.Id, cancellationToken);
         if (locked.Status != PurchasingDocumentStatus.Posted)
         {
@@ -194,7 +205,10 @@ internal sealed class GoodsReceiptRepository(
             StockMovementSourceLeg.Primary,
             locked.ReceiptDate,
             reversedAtUtc)).ToArray();
-        await stockMovements.PostAsync(reversals, cancellationToken);
+
+        // No intents: a reversal gives back the persisted value of the entry it cancels, never a
+        // figure recomputed from a price that later purchases may have moved.
+        await stockMovements.PostAsync(reversals, cancellationToken: cancellationToken);
 
         expense.MarkReversed(reversedAtUtc);
         var reversalId = Guid.CreateVersion7();

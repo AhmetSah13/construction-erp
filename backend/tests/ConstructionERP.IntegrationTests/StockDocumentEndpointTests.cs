@@ -48,8 +48,10 @@ public sealed class StockDocumentEndpointTests(PostgresDatabaseFixture database)
                 ReasonCode = StockAdjustmentReasonCode.OpeningBalance,
                 Lines =
                 [
-                    new(first.Product.Id, first.Warehouse.Id, 3.5m, StockMovementDirection.In),
-                    new(second.Product.Id, second.Warehouse.Id, 4.25m, StockMovementDirection.In),
+                    // Opening stock always states its cost: it is a new inbound, so nothing has
+                    // to be invented for it later (ADR-011 INV-06 section 4).
+                    new(first.Product.Id, first.Warehouse.Id, 3.5m, StockMovementDirection.In, 20m),
+                    new(second.Product.Id, second.Warehouse.Id, 4.25m, StockMovementDirection.In, 8m),
                 ],
             });
 
@@ -187,6 +189,10 @@ public sealed class StockDocumentEndpointTests(PostgresDatabaseFixture database)
             Request(masters.Product.Id, masters.Warehouse.Id) with
             {
                 ReasonCode = StockAdjustmentReasonCode.OpeningBalance,
+                Lines =
+                [
+                    new(masters.Product.Id, masters.Warehouse.Id, 1m, StockMovementDirection.In, 5m),
+                ],
             });
 
         using var productArchive = await client.PostEmptyAsync(

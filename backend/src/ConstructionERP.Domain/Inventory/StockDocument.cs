@@ -165,7 +165,8 @@ public sealed class StockDocumentLine
         Guid productId,
         Guid warehouseId,
         decimal quantity,
-        StockMovementDirection direction)
+        StockMovementDirection direction,
+        decimal? unitCost)
     {
         Id = id;
         StockDocumentId = stockDocumentId;
@@ -173,6 +174,7 @@ public sealed class StockDocumentLine
         WarehouseId = warehouseId;
         Quantity = quantity;
         Direction = direction;
+        UnitCost = unitCost;
     }
 
     public Guid Id { get; private set; }
@@ -181,6 +183,17 @@ public sealed class StockDocumentLine
     public Guid WarehouseId { get; private set; }
     public decimal Quantity { get; private set; }
     public StockMovementDirection Direction { get; private set; }
+
+    /// <summary>
+    /// What one base unit of this inbound line costs (ADR-011 INV-06 section 4).
+    /// </summary>
+    /// <remarks>
+    /// Nullable in the database because rows written before valuation existed have no cost and
+    /// are never backfilled. The application requires it on every new opening-stock line and, once
+    /// valuation is active, on every inbound adjustment line at post time. Outbound lines never
+    /// carry one: they consume value at the pair's current average.
+    /// </remarks>
+    public decimal? UnitCost { get; private set; }
 
     public static StockDocumentLine Create(
         Guid id,
@@ -207,13 +220,34 @@ public sealed class StockDocumentLine
 
         StockMovement.ValidateQuantity(details.Quantity, StockMovement.QuantityScale);
 
+        if (details.UnitCost is { } unitCost)
+        {
+            if (details.Direction != StockMovementDirection.In)
+            {
+                throw new DomainRuleViolationException(
+                    "An outbound stock document line cannot carry a unit cost; it consumes the "
+                    + "warehouse average.");
+            }
+
+            GoodsReceiptLine.ValidateUnitPrice(unitCost);
+        }
+        else if (documentType == StockDocumentType.OpeningStock)
+        {
+            // Adjustments may still be drafted without a cost — whether one is required depends on
+            // whether valuation is active at post time, which a draft cannot know. An opening-stock
+            // document is always a new inbound, so its cost is required outright.
+            throw new DomainRuleViolationException(
+                "An opening stock line requires a unit cost.");
+        }
+
         return new StockDocumentLine(
             id,
             stockDocumentId,
             details.ProductId,
             details.WarehouseId,
             details.Quantity,
-            details.Direction);
+            details.Direction,
+            details.UnitCost);
     }
 }
 
@@ -227,4 +261,5 @@ public sealed record StockDocumentLineDetails(
     Guid ProductId,
     Guid WarehouseId,
     decimal Quantity,
-    StockMovementDirection Direction);
+    StockMovementDirection Direction,
+    decimal? UnitCost);

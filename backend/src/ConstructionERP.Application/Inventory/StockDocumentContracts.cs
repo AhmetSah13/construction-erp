@@ -29,7 +29,8 @@ public sealed record StockDocumentLineResponse(
     string WarehouseCode,
     string WarehouseName,
     decimal Quantity,
-    StockMovementDirection Direction);
+    StockMovementDirection Direction,
+    decimal? UnitCost);
 
 public sealed record StockDocumentWriteRequest(
     DateOnly? DocumentDate,
@@ -41,7 +42,8 @@ public sealed record StockDocumentLineWriteRequest(
     Guid? ProductId,
     Guid? WarehouseId,
     decimal? Quantity,
-    StockMovementDirection? Direction);
+    StockMovementDirection? Direction,
+    decimal? UnitCost = null);
 
 public sealed record StockDocumentListQuery(
     StockDocumentStatus? Status = null,

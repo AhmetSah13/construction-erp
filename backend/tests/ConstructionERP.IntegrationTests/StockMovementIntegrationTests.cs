@@ -405,7 +405,8 @@ public sealed class StockMovementIntegrationTests(PostgresDatabaseFixture databa
     private async Task PostAsync(params StockMovement[] movements)
     {
         await using var scope = new TestRepositoryScope(database.ConnectionString);
-        await scope.Repository.PostAsync(movements, TestContext.Current.CancellationToken);
+        await scope.Repository.PostAsync(
+            movements, cancellationToken: TestContext.Current.CancellationToken);
     }
 
     private static StockMovement Movement(

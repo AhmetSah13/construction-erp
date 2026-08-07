@@ -123,6 +123,7 @@ export default function StockDocumentDetailPage({ type }: StockDocumentDetailPag
                 <th className="px-4 py-2.5" scope="col">Depo</th>
                 <th className="px-4 py-2.5" scope="col">Yön</th>
                 <th className="px-4 py-2.5 text-right" scope="col">Miktar</th>
+                <th className="px-4 py-2.5 text-right" scope="col">Birim Maliyet</th>
               </tr>
             </thead>
             <tbody>
@@ -132,6 +133,7 @@ export default function StockDocumentDetailPage({ type }: StockDocumentDetailPag
                   <td className="px-4 py-2.5">{line.warehouseCode} - {line.warehouseName}</td>
                   <td className="px-4 py-2.5">{line.direction === 'In' ? 'Giriş' : 'Çıkış'}</td>
                   <td className="px-4 py-2.5 text-right">{line.quantity} {line.unitOfMeasureCode}</td>
+                  <td className="px-4 py-2.5 text-right">{line.unitCost === null ? '—' : line.unitCost}</td>
                 </tr>
               ))}
             </tbody>
