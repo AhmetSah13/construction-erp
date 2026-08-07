@@ -18,9 +18,10 @@ work log.
   stop conditions may not be bypassed.
 - Completed Projects, Parties, core Finance, Financial Onboarding, supplier and
   customer reversal protections, Inventory master data/UI, INV-03 stock ledger,
-  INV-04 opening stock/adjustments (UI + E2E), INV-05A–C purchasing backend, and
-  root full-stack Docker are foundations, not future work. INV-05D (purchasing
-  frontend) is the current next package; see `docs/ACTIVE_TASK.md`.
+  INV-04 opening stock/adjustments (UI + E2E), INV-05 purchasing A–D (backend +
+  frontend, migration upgrade path), and root full-stack Docker are foundations,
+  not future work. INV-06 (project material issue/return) is the current next
+  package; see `docs/ACTIVE_TASK.md`.
 
 ## Release boundaries
 
@@ -40,8 +41,8 @@ work log.
 |---|---|---|---|
 | 1 | PKG-01 / INV-03 Inventory integrity and stock ledger *(done)* | Pilot | `feature/inventory-core` |
 | 2 | PKG-02 / INV-04 Stock onboarding *(opening/adj done; transfer/count deferred per ADR-011)* | Pilot | `feature/inventory-core` |
-| 3 | PKG-03 / INV-05 Purchasing *(05A–C backend done; **05D frontend next**)* | Pilot | `feature/inventory-core` (trade branch optional later) |
-| 4 | PKG-04 / INV-06 Project material issue and return | Pilot | `feature/inventory-trade` |
+| 3 | PKG-03 / INV-05 Purchasing *(05A–D done)* | Pilot | `feature/inventory-core` |
+| 4 | PKG-04 / INV-06 Project material issue and return *(**next**)* | Pilot | `feature/inventory-trade` |
 | 5 | PKG-05 / INV-07 Material sales and customer returns | Pilot | `feature/inventory-trade` |
 | 6 | PKG-06 / INV-08 Product and opening-stock import | Pilot | `feature/inventory-trade` |
 | 7 | PKG-07 / PILOT-01 Pilot hardening and customer UAT | Pilot | `feature/pilot-readiness` |
@@ -113,44 +114,43 @@ work log.
 - **Delivered:** Draft/Posted/Reversed opening-stock and adjustment documents;
   UI and Inventory Playwright for those two workflows.
 - **Deferred (ADR-011):** Two-sided warehouse transfer; full/partial count sessions.
-- **Exclusions (still):** Purchase UI (see INV-05D), sale, project issue, costing,
-  import and mobile scanning.
+- **Exclusions (still):** Sale, project issue (see INV-06), costing, import and
+  mobile scanning.
 - **Dependencies:** PKG-01.
 - **Branch grouping:** `feature/inventory-core`.
 - **Classification:** Customer-usable pilot.
 
 ## PKG-03 / INV-05: Purchasing, goods receipt and supplier returns
 
-- **Status:** INV-05A foundation, INV-05B Goods Receipt backend and INV-05C
-  Supplier Return backend are **completed** on `feature/inventory-core`
-  (commits include `9d66f2d`, `457ac29`). **INV-05D frontend is the next package**
-  (`docs/ACTIVE_TASK.md`). Purchasing UI/E2E is not done.
+- **Status:** INV-05A–D **completed** on `feature/inventory-core` (backend
+  commits include `9d66f2d`, `457ac29`; frontend, Vitest and critical purchasing
+  Playwright delivered). Legacy Expense upgrade through `AddGoodsReceiptWorkflow`
+  backfills `SourceType.Manual` without volume reset. **Next package is INV-06.**
 - **Business outcome:** A posted receipt increases stock and creates the correct
   supplier obligation; a supplier return reverses quantity and financial effect;
-  operators can run both workflows from Turkish UI (05D).
-- **Delivered (05A–C):** Documents, migrations, post/reverse orchestration across
-  stock and Finance in one database transaction, permissions, and PostgreSQL tests.
-  Rules live in ADR-011 INV-05A/B/C.
-- **Remaining (05D):** Goods Receipt and Supplier Return list/form/detail,
-  lifecycle actions, Vitest and one critical Playwright journey.
+  operators run both workflows from Turkish UI.
+- **Delivered:** Documents, migrations, post/reverse orchestration, permissions,
+  PostgreSQL tests, Goods Receipt / Supplier Return list/form/detail UI, settlement
+  summary display, Vitest and one critical Playwright journey. Rules in ADR-011
+  INV-05A/B/C.
 - **Exclusions:** Purchase orders/approvals, legal invoice generation, unit
   conversions, lot/serial tracking and supplier payment redesign.
 - **Dependencies:** PKG-01 and delivered INV-04 opening/adj; ADR-007/008/011.
-- **Checkpoint commits:** (1) foundation; (2) receipt backend; (3) supplier returns;
-  (4) UI/E2E — **next**.
-- **Branch grouping:** Continues on `feature/inventory-core` until 05D lands;
-  `feature/inventory-trade` remains optional for later INV-06+ work after review.
+- **Branch grouping:** Delivered on `feature/inventory-core`; later INV-06+ may
+  use `feature/inventory-trade` after review.
 - **Classification:** Customer-usable pilot.
 
 ## PKG-04 / INV-06: Project material issue and return
 
+- **Status:** **Next package** (`docs/ACTIVE_TASK.md`). ADR-011 requires an
+  approved cost-valuation method before implementation.
 - **Business outcome:** Warehouse material consumed by a project reduces stock and
   contributes a reproducible project cost; unused material can be returned.
 - **Included work:** Project issue/return documents, approved stock valuation,
   immutable valuation facts on posted lines, Finance/project-cost integration, UI.
 - **Exclusions:** Subcontractor progress payments, requisition/approval workflow,
   labour costing and per-product unit conversion.
-- **Dependencies:** PKG-01 through PKG-03.
+- **Dependencies:** PKG-01 through PKG-03 (purchasing complete).
 - **Decision gates:** Human selection of valuation method (for example moving
   weighted average or FIFO), rounding and negative-cost behavior; treatment of
   returns after later receipts; ownership of the project-cost financial effect.

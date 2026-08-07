@@ -1,88 +1,71 @@
 # Active Task
 
 _This file defines exactly one next task. The backlog and later packages live only
-in `docs/ROADMAP.md`. Business rules for purchasing remain in ADR-011._
+in `docs/ROADMAP.md`. Costing and inventory invariants remain in ADR-011._
 
-## INV-05D — Goods Receipt and Supplier Return frontend
+## INV-06 / PKG-04 — Project material issue and return
 
 ### Objective
 
-Ship Turkish operator UI for goods receipts and supplier returns against the
-existing INV-05B/C APIs so operators can draft, post and reverse purchasing
-documents without calling the API directly.
+Operators can issue warehouse material to a project (stock out + reproducible
+project cost) and return unused material, with Inventory and Finance committed
+atomically and historical cost never rewritten by later purchases.
 
-### In scope
+### Mandatory order of work
 
-**Routes / screens**
+#### 1. Settle the valuation gate before model or migration generation
 
-- `/inventory/goods-receipts` — list, `/new`, `/:id`, `/:id/edit`
-- `/inventory/supplier-returns` — list, `/new`, `/:id`, `/:id/edit`
-- Navigation entries and page titles under Envanter
+Amend ADR-011 (or add a focused ADR) and obtain human approval for:
 
-**Goods Receipt**
+1. cost-valuation method (e.g. moving weighted average or FIFO);
+2. rounding and negative-cost / insufficient-cost behavior;
+3. how returns use original-issue cost after later receipts;
+4. ownership of the project-cost financial effect on the Finance ledger;
+5. Draft → Posted → Reversed lifecycle and one-level reversal;
+6. open-document archive blocking for Product, Warehouse and Project.
 
-- List, form and detail for Draft / Posted / Reversed
-- Draft create/update; Post and Reverse actions with confirm + error display
-- Supplier, warehouse, date, external references, multi-line qty/price
+Stop for human review if a choice changes ADR-011 invariants or cannot be
+represented without mutable on-hand or recomputed historical cost. Generate no
+migration until the decisions are explicit.
 
-**Supplier Return**
+#### 2. Implement the approved workflows
 
-- List, form and detail for Draft / Posted / Reversed
-- Select a posted goods receipt; lines bind by `goodsReceiptLineId` with
-  quantity-only input (product/price inherited)
-- Draft create/update; Post and Reverse actions with confirm + error display
-
-**Money, remaining qty and settlement**
-
-- Use authoritative remaining-returnable quantities from the API (prefer goods-
-  receipt line remaining fields when creating a return)
-- Posted credited totals must come from the server response (`LineTotal` /
-  `TotalAmount` after post). Do not recompute posted credit as qty × unit price
-- When a receipt has `ExpenseId`, show settlement summary: expense amount, posted
-  payments, supplier-return credit and remaining amount
-  (`GET /api/expenses/{id}/settlement-summary`)
-
-**Implementation constraints**
-
-- Reuse the existing design system, stock-document page shape, expense
-  ConfirmDialog pattern and TanStack Query / `api/http` conventions
-- No new shared abstractions unless an existing pattern genuinely cannot support
-  the screen
-- No backend redesign unless a confirmed API blocker is found while building the UI
-- Do not implement transfers, stock counts, project issue, sales or import
-- Do not commit or push; stop for human review when the package is complete
+- Project material issue and return documents with Draft/Posted/Reversed
+- Atomic stock movements through the existing stock repository plus immutable
+  valuation facts on posted lines and Finance/project-cost effects
+- Turkish API errors and operator UI (list/form/detail, loading/empty/validation/
+  conflict states)
+- Playwright coverage for issue and return journeys
 
 ### Acceptance criteria
 
-- Operators can complete goods-receipt and supplier-return Draft → Post → Reverse
-  in Turkish UI with loading, empty, validation, conflict and retry-safe states
-- Remaining returnable quantity comes from the API; over-return is prevented in UX
-  and still enforced by the server
-- Posted credit amounts displayed match server totals, not client recalculation
-- Settlement summary on a posted receipt’s expense shows expense, payments, return
-  credit and remaining
-- Navigation and routes are wired; visual patterns match existing Inventory/Finance
-  screens
+- Issue posting atomically records stock-out and project cost; posting/reversal
+  are idempotent under PostgreSQL constraints
+- Historical unit costs on posted lines do not change when later receipts arrive
+- Returns use the approved original-cost rule and offset stock and Finance
+- Negative stock and archive/open-document rules match ADR-011
+- Turkish UI for issue and return is usable end to end
 
 ### Required verification (order)
 
-1. Focused Vitest for list/form/detail behaviour (status gates, remaining qty,
-   credit display, settlement summary rendering)
-2. Frontend lint and TypeScript/Vite build
-3. One critical Playwright journey: post a goods receipt → partial supplier return
-   → assert statuses, stock effect (via UI/detail) and settlement/remaining credit
-4. Affected backend suites only if an API change was required (otherwise rely on
-   existing INV-05B/C coverage)
-5. `git diff --check`
+1. Valuation examples and domain/lifecycle unit tests
+2. Real PostgreSQL atomicity, concurrency, reversal and project-cost summary tests
+3. Frontend lint, build and focused Vitest
+4. Playwright issue and return journeys
+5. Full affected backend/frontend suites and `git diff --check`
 
 ### Exclusions
 
-- Backend workflow redesign, new migrations, tax/PO/lot-serial scope
-- Warehouse transfers and stock-count sessions (deferred per ADR-011)
+- Warehouse transfers and stock-count sessions (still deferred)
+- Material sales / customer returns (INV-07)
+- Product/opening-stock import (INV-08)
+- Subcontractor progress, requisition/approval, labour costing, unit conversion
 - Commit, push or merge by the implementation agent
 
 ### Human-review stop conditions
 
-- Confirmed API contract blocker that cannot be worked around in the UI
-- Scope expands into INV-06/07 or deferred warehouse operations
-- Agent attempts to commit or push without explicit user approval
+- Valuation method or project-cost ownership remains unresolved
+- Design would recompute historical cost or introduce mutable on-hand quantity
+- Finance and Inventory cannot commit in one database transaction
+- Unit conversion or unrelated INV-07 scope is pulled in
+- Migration drift or an applied-migration edit appears
