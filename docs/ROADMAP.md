@@ -20,9 +20,9 @@ work log.
   customer reversal protections, Inventory master data/UI, INV-03 stock ledger,
   INV-04 opening stock/adjustments (UI + E2E), INV-05 purchasing A–D (backend +
   frontend, migration upgrade path), INV-06A stock value ledger and cutover,
-  INV-06B project material issue/return, and root full-stack Docker are foundations,
-  not future work. INV-07 (material sales/customer returns) is the current next
-  package; see `docs/ACTIVE_TASK.md`.
+  INV-06B project material issue/return, INV-07 material sales/customer returns, and
+  root full-stack Docker are foundations, not future work. INV-08 (product and
+  opening-stock import) is the current next package; see `docs/ACTIVE_TASK.md`.
 
 ## Release boundaries
 
@@ -44,8 +44,8 @@ work log.
 | 2 | PKG-02 / INV-04 Stock onboarding *(opening/adj done; transfer/count deferred per ADR-011)* | Pilot | `feature/inventory-core` |
 | 3 | PKG-03 / INV-05 Purchasing *(05A–D done)* | Pilot | `feature/inventory-core` |
 | 4 | PKG-04 / INV-06 Project material issue and return *(06A–B done)* | Pilot | `feature/inventory-trade` |
-| 5 | PKG-05 / INV-07 Material sales and customer returns *(**next**)* | Pilot | `feature/inventory-trade` |
-| 6 | PKG-06 / INV-08 Product and opening-stock import | Pilot | `feature/inventory-trade` |
+| 5 | PKG-05 / INV-07 Material sales and customer returns *(done)* | Pilot | `feature/inventory-trade` |
+| 6 | PKG-06 / INV-08 Product and opening-stock import *(**next**)* | Pilot | `feature/inventory-trade` |
 | 7 | PKG-07 / PILOT-01 Pilot hardening and customer UAT | Pilot | `feature/pilot-readiness` |
 | 8 | PKG-08 / V1-01 Treasury and negotiable instruments | Production v1 | `feature/production-v1` |
 | 9 | PKG-09 / V1-02 Documents, settings and management reporting | Production v1 | `feature/production-v1` |
@@ -144,7 +144,8 @@ work log.
 ## PKG-04 / INV-06: Project material issue and return
 
 - **Status:** Valuation gate **settled**; **INV-06A and INV-06B complete** on
-  `feature/inventory-core`. Next package is INV-07 (`docs/ACTIVE_TASK.md`).
+  `feature/inventory-core`. INV-07 is also complete; current next package is INV-08
+  (`docs/ACTIVE_TASK.md`).
 - **Business outcome:** Warehouse material consumed by a project reduces stock and
   contributes a reproducible project cost; unused material can be returned.
 - **Delivered (06A):** `StockCostEntry`, `StockValuationOpening`, cutover locking,
@@ -179,8 +180,16 @@ work log.
 
 ## PKG-05 / INV-07: Material sales and customer returns
 
-- **Status:** **Current next package** (`docs/ACTIVE_TASK.md`). Depends on completed
-  PKG-01 through PKG-04 (INV-06A/B).
+- **Status:** **Completed** on `feature/inventory-core` (2026-08-07). The cash-sale
+  Finance composition, mixed-sale split, return-refund and idempotency/transaction-
+  owner decision gates are settled: every sale raises a posted `CustomerReceivable`
+  for the full total, with an immediate posted `CustomerCollection` for the cash
+  portion when greater than zero, both in the same posting transaction; customer
+  returns are credit-only, capped at the sale's outstanding receivable (no cash
+  refund), mirroring INV-05C's supplier-side precedent. Backend domain/persistence/
+  API, migration `20260807172445_AddMaterialSalesAndCustomerReturns`, Turkish UI and
+  Playwright coverage are complete. Depended on completed PKG-01 through PKG-04
+  (INV-06A/B).
 - **Business outcome:** Operators can post cash, credit and mixed-payment material
   sales, then process customer returns, with stock and Finance always agreeing.
 - **Included work:** Sales/return documents, list price and explicit per-line
@@ -211,6 +220,9 @@ work log.
 
 ## PKG-06 / INV-08: Product and opening-stock import
 
+- **Status:** **Current next package** (`docs/ACTIVE_TASK.md`). Depends on completed
+  PKG-02 (opening stock) and PKG-01 (precision/archive decisions); INV-07 is also now
+  complete.
 - **Business outcome:** A pilot customer can migrate product master data and opening
   stock through a previewed, repeatable and auditable import rather than manual entry.
 - **Included work:** CSV first; Excel only if approved without a major dependency;

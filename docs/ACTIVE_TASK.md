@@ -3,82 +3,73 @@
 _This file defines exactly one next task. The backlog and later packages live only
 in `docs/ROADMAP.md`. Costing and inventory invariants remain in ADR-011 / ADR-007._
 
-## INV-07 / PKG-05 — Material sales and customer returns
+## INV-08 / PKG-06 — Product and opening-stock import
 
 ### Prerequisites (complete)
 
-- INV-03 through INV-05 purchasing A–D are complete.
-- **INV-06A is complete:** append-only stock value ledger and valuation cutover.
-- **INV-06B is complete:** project material issue/return with frozen issue cost,
-  residual return allocation, `FinancialPositionType.ProjectCost`, additive project
-  cost summary fields, Turkish UI and Playwright coverage; migration
-  `20260807142644_AddProjectMaterialIssueReturn`.
+- INV-01 through INV-07 are complete, including INV-06A/B valuation and project
+  material issue/return, and INV-07 material sales/customer returns.
+- Product/UnitOfMeasure/Warehouse master data and opening-stock documents (INV-01,
+  INV-02, INV-04) are complete and are the authoritative services import must call.
 
 ### Objective
 
-Operators can post cash, credit and mixed-payment material sales, then process
-customer returns, with stock and Finance always agreeing and historical cost of
-goods sold remaining reproducible after later purchases.
+A pilot customer can migrate product master data and opening stock through a
+previewed, repeatable and auditable import rather than manual entry.
 
 ### Scope
 
 **In scope**
 
-- Material sales and customer-return documents with `Draft -> Posted -> Reversed`
-- List price plus explicit per-line override; cash / credit / mixed payment terms
-- Receivable and collection orchestration consistent with ADR-007 / ADR-009
-- External invoice/dispatch reference fields as required by the approved contract
-- Cost-of-goods effect using the INV-06 valuation / cost-ledger rules (ADR-011)
-- Turkish API errors, operator UI (list/form/detail), Playwright sale and return
-  journeys
-- One additive migration as required by the model
+- CSV first; Excel only if approved without a major dependency
+- Row contracts, template/version, preview, validation, duplicate/idempotency policy
+- Atomic commit through the existing authoritative Product/UnitOfMeasure/Warehouse
+  and opening-stock application services — never a bypass that writes rows directly
+- Result report and operator UI
+- Reconsider the deferred Financial Opening Import boundary and record whether it
+  joins this package, moves to production v1, or remains post-v1
 
 **Out of scope**
 
-- Legal invoice issuance, POS hardware, campaigns, loyalty, online commerce
-- Barcode scanning
-- Warehouse transfers and stock-count sessions (still deferred per ADR-011)
-- Product/opening-stock import (INV-08)
-- Re-opening INV-06 valuation method or project-issue redesign
+- Arbitrary spreadsheet mapping or a general-purpose ETL tool
+- Background job infrastructure without a demonstrated need
+- Bypassing domain/application services for bulk-insert performance
 
 ### Mandatory rules
 
-- Settle the INV-07 decision gates (cash-sale Finance composition, mixed-sale split
-  and rounding, price/tax/discount scope, return refund versus credit, idempotency
-  and transaction owner) before model or migration generation when they change
-  ledger or lifecycle invariants.
-- Sale posting must be atomic across stock, lifecycle, receivable and any
-  collection; retries must not duplicate movements.
-- Returns cannot exceed eligible sold quantity and must offset stock and Finance
-  per the approved decision.
+- Settle the INV-08 decision gates (file formats/dependency, all-or-nothing versus
+  partial success, duplicate matching, idempotency key, product/unit/warehouse
+  mapping, opening date, explicit disposition of the deferred financial-opening
+  import) before model or import-pipeline generation.
+- Preview must write nothing. Commit must use the same authoritative services manual
+  entry uses and must produce the same movements as manual opening stock.
+- A repeat upload must not duplicate committed rows.
 - Do not edit an applied migration.
 - Implement and verify; do **not** commit or push. Commit boundaries are handled
   separately after verification.
 
 ### Acceptance criteria
 
-- Credit, cash and mixed sales post atomically and reconcile exactly to document
-  total
-- Concurrent last-unit sales cannot oversell under ADR-011 lock policy
-- Customer returns respect eligible quantity and approved refund/credit handling
-- Existing party, account, project and inventory summaries remain correct
-- Turkish UI completes Draft → Post → Reverse for sale and return
-- Focused Vitest and Playwright journeys cover the critical sale-to-statement and
-  return paths
+- Preview writes nothing to the database
+- Commit uses authoritative services and produces the same movements as manual
+  opening stock
+- Repeat upload cannot duplicate committed rows
+- Row errors are Turkish and actionable
+- Result is exportable and auditable
 
 ### Required verification (order)
 
 1. Decision-gate / contract clarity (stop for human review if unresolved)
-2. Domain/lifecycle and terms/rounding unit tests
-3. Real PostgreSQL atomicity, concurrency, rollback and summary regression tests
+2. Parser/validation unit tests, including hostile/malformed file tests
+3. Real PostgreSQL preview/no-write, rollback and idempotency tests
 4. Frontend lint, build, focused Vitest
-5. Playwright sale and return journeys
+5. Playwright upload-preview-commit-retry journey
 6. Affected backend/frontend suites and `git diff --check`
 
 ### Human-review stop conditions
 
-- Legal/tax invoice scope enters the package
-- Mixed-sale allocation or refund authority remains ambiguous
-- Finance and Inventory cannot commit atomically
-- Scope expands into import, transfers/counts or valuation redesign
+- A major parsing dependency is requested
+- Partial success lacks recovery semantics
+- Duplicate identity is uncertain
+- Financial-opening import is silently included or abandoned
 - Migration drift or an applied-migration edit

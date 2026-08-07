@@ -53,6 +53,24 @@ the remaining package sequence is authoritative in `docs/ROADMAP.md`._
   Turkish list/form/detail UI, Vitest and Playwright coverage. Migration
   `20260807142644_AddProjectMaterialIssueReturn`. Local Docker rebuilt without volume
   reset; migration applied on existing data.
+- **INV-07 material sales and customer returns:** `MaterialSale` / `CustomerReturn`
+  documents (Draft → Posted → Reversed). Every posted sale raises a posted
+  `CustomerReceivable` for the full total; a cash or mixed sale additionally posts
+  an immediate `CustomerCollection` for the cash portion in the same transaction
+  (both marked inventory-owned via new `CustomerReceivableSourceType`, mirroring how
+  `Expense.SourceType` marks purchase-receipt expenses). Cost of goods sold reuses the
+  ADR-011 INV-06 moving-average mechanism unchanged. Customer returns are
+  credit-only, capped at the sale's outstanding receivable (no cash refund path) —
+  the settled INV-07 return-refund decision gate, mirroring INV-05C's supplier-side
+  precedent — and re-enter stock at the frozen sale-line cost, mirroring
+  `ProjectMaterialReturn`. New `FinancialMovementKind.CustomerReturnCredit` /
+  `CustomerReturnCreditReversal` and `FinancialMovement.CustomerReturnId`. Reversal
+  refuses while an active posted `CustomerReturn` references the sale, or while a
+  posted collection the sale did not create still targets its receivable; the sale's
+  own immediate collection reverses automatically as part of sale reversal. Turkish
+  list/form/detail UI, Vitest and Playwright coverage. Migration
+  `20260807172445_AddMaterialSalesAndCustomerReturns`. Local Docker rebuilt without
+  volume reset; migration applied on existing data.
 - **Local operation:** Root `compose.yaml` supports PostgreSQL-only host development
   and full-stack local Docker with health checks and persistent database volume.
 
@@ -60,29 +78,44 @@ the remaining package sequence is authoritative in `docs/ROADMAP.md`._
 
 The repository is on `feature/inventory-core`. Projects, Parties, Finance/
 onboarding, inventory masters, ledger, opening/adjustments, purchasing, the stock
-**value ledger / cutover** (INV-06A) and **project material issue/return** (INV-06B)
-are implemented. Material sales/customer returns (INV-07), import, transfers/counts
-and treasury are not implemented.
+**value ledger / cutover** (INV-06A), **project material issue/return** (INV-06B) and
+**material sales / customer returns** (INV-07) are implemented. Product/opening-stock
+import (INV-08), transfers/counts and treasury are not implemented.
 
-The INV-06 valuation gate remains **settled** (ADR-011 / ADR-007). INV-06A and
-INV-06B are **complete**. Until an operator posts a valuation opening the system
-stays quantity-only; project material issue continues to refuse until cutover.
+The INV-06 valuation gate remains **settled** (ADR-011 / ADR-007). INV-06A, INV-06B
+and INV-07 are **complete**. Until an operator posts a valuation opening the system
+stays quantity-only; project material issue and material sale both continue to refuse
+until cutover.
 
-The next task is **INV-07 / PKG-05: Material sales and customer returns**.
+The next task is **INV-08 / PKG-06: Product and opening-stock import**.
 `docs/ACTIVE_TASK.md` is the exact next-task contract.
 
 ### Prior verification evidence
 
-Recorded from completed INV-06B work (suites were **not** re-run as part of this
-documentation close):
+Recorded from the completed INV-07 implementation session:
 
-- Backend unit/integration and EF verification for project material issue/return
-  remained valid from the implementation session
-- Frontend ProjectMaterial Vitest **15/15**; lint **0 errors** (known unrelated
-  warning only); frontend build passed
-- Playwright `inventory-project-material.spec.ts` **1/1**
-- Local Docker rebuild without volume reset; migration
-  `20260807142644_AddProjectMaterialIssueReturn` applied
+- Backend: xUnit unit **284/284**, Testcontainers/PostgreSQL integration **340/340**
+  (including the new `MaterialSaleCustomerReturnWorkflowIntegrationTests`: cash,
+  credit and mixed sale reconciliation; concurrent last-unit sale race; return-refund
+  decision-gate refusal on a fully-collected cash sale; atomic reversal of stock,
+  receivable and the sale's own collection; foreign-collection and active-return
+  reversal guards; full return recovering the frozen sale-line cost after an
+  intervening purchase)
+- Frontend: lint **0 errors** (known unrelated warning only); `tsc -b` clean
+  (including `e2e/`); build passed; Vitest **393/393** (12 new MaterialSale/
+  CustomerReturn component tests)
+- Playwright `inventory-material-sales.spec.ts` **1/1**; regression-checked
+  `inventory-project-material.spec.ts` and `inventory-purchasing.spec.ts` **2/2**
+  after the Docker rebuild
+- Local Docker rebuild (`docker compose build api web` +
+  `docker compose up -d --no-deps api web`) without volume reset; migration
+  `20260807172445_AddMaterialSalesAndCustomerReturns` applied on existing data
+- `git diff --check` clean (one benign CRLF-normalization warning on the EF model
+  snapshot, not a whitespace error)
+
+Earlier INV-06B evidence (not re-run in this session): Vitest **15/15** for
+ProjectMaterial; Playwright `inventory-project-material.spec.ts` **1/1**; migration
+`20260807142644_AddProjectMaterialIssueReturn` applied without volume reset.
 
 Earlier INV-06A evidence (also not re-run here): local Docker upgrade applied
 `20260807122120_AddStockValueLedger` without volume reset; zero fabricated
@@ -104,7 +137,10 @@ Playwright **1/1**; goods-receipt Expense upgrade to Manual.
 
 ## Confirmed gaps and risks
 
-- Material sales and customer returns are not implemented (INV-07).
+- Product and opening-stock import is not implemented (INV-08).
+- No cash-refund path exists for a customer return against a fully-collected cash
+  sale; the return-refund decision gate settled this as out of scope for INV-07,
+  mirroring the supplier-side precedent (INV-05C).
 - Warehouse transfers and stock-count sessions remain deferred per ADR-011.
 - Import, treasury, checks/notes and typed application settings are not implemented.
 - The internal stock ledger has no public general-purpose write endpoint by design.
