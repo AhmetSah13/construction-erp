@@ -55,6 +55,10 @@ public sealed class ConstructionErpDbContext(DbContextOptions<ConstructionErpDbC
 
     public DbSet<SupplierReturn> SupplierReturns => Set<SupplierReturn>();
 
+    public DbSet<ProjectMaterialIssue> ProjectMaterialIssues => Set<ProjectMaterialIssue>();
+
+    public DbSet<ProjectMaterialReturn> ProjectMaterialReturns => Set<ProjectMaterialReturn>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         // Configures the ASP.NET Core Identity model first, so assembly configurations below

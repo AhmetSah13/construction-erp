@@ -159,6 +159,28 @@ public static class Permissions
             public const string Post = "Inventory.SupplierReturns.Post";
             public const string Reverse = "Inventory.SupplierReturns.Reverse";
         }
+
+        /// <summary>
+        /// Issuing warehouse material to a project and its return are authorized separately from
+        /// purchasing: they charge a project cost and touch no supplier or payable.
+        /// </summary>
+        public static class ProjectMaterialIssues
+        {
+            public const string Read = "Inventory.ProjectMaterialIssues.Read";
+            public const string Create = "Inventory.ProjectMaterialIssues.Create";
+            public const string Update = "Inventory.ProjectMaterialIssues.Update";
+            public const string Post = "Inventory.ProjectMaterialIssues.Post";
+            public const string Reverse = "Inventory.ProjectMaterialIssues.Reverse";
+        }
+
+        public static class ProjectMaterialReturns
+        {
+            public const string Read = "Inventory.ProjectMaterialReturns.Read";
+            public const string Create = "Inventory.ProjectMaterialReturns.Create";
+            public const string Update = "Inventory.ProjectMaterialReturns.Update";
+            public const string Post = "Inventory.ProjectMaterialReturns.Post";
+            public const string Reverse = "Inventory.ProjectMaterialReturns.Reverse";
+        }
     }
 
     /// <summary>Every permission that must have a registered policy.</summary>
@@ -238,5 +260,15 @@ public static class Permissions
         Inventory.SupplierReturns.Update,
         Inventory.SupplierReturns.Post,
         Inventory.SupplierReturns.Reverse,
+        Inventory.ProjectMaterialIssues.Read,
+        Inventory.ProjectMaterialIssues.Create,
+        Inventory.ProjectMaterialIssues.Update,
+        Inventory.ProjectMaterialIssues.Post,
+        Inventory.ProjectMaterialIssues.Reverse,
+        Inventory.ProjectMaterialReturns.Read,
+        Inventory.ProjectMaterialReturns.Create,
+        Inventory.ProjectMaterialReturns.Update,
+        Inventory.ProjectMaterialReturns.Post,
+        Inventory.ProjectMaterialReturns.Reverse,
     ];
 }

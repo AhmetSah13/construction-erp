@@ -4,6 +4,7 @@ import {
   Building2,
   ClipboardList,
   HandCoins,
+  HardHat,
   LayoutDashboard,
   Package,
   PackageX,
@@ -73,6 +74,18 @@ export const NAVIGATION: readonly NavigationGroup[] = [
       { to: '/inventory/adjustments', label: 'Stok Düzeltmeleri', icon: ClipboardList, end: false },
       { to: '/inventory/goods-receipts', label: 'Mal Girişleri', icon: Truck, end: false },
       { to: '/inventory/supplier-returns', label: 'Tedarikçi İadeleri', icon: PackageX, end: false },
+      {
+        to: '/inventory/project-material-issues',
+        label: 'Proje Malzeme Çıkışları',
+        icon: HardHat,
+        end: false,
+      },
+      {
+        to: '/inventory/project-material-returns',
+        label: 'Proje Malzeme İadeleri',
+        icon: PackageX,
+        end: false,
+      },
     ],
   },
 ];
@@ -94,6 +107,8 @@ const PAGE_TITLES: readonly (readonly [string, string])[] = [
   ['/inventory/adjustments', 'Stok Düzeltmeleri'],
   ['/inventory/goods-receipts', 'Mal Girişleri'],
   ['/inventory/supplier-returns', 'Tedarikçi İadeleri'],
+  ['/inventory/project-material-issues', 'Proje Malzeme Çıkışları'],
+  ['/inventory/project-material-returns', 'Proje Malzeme İadeleri'],
 ];
 
 /**

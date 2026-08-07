@@ -47,7 +47,9 @@ public sealed class FinancialMovement
         DateOnly valueDate,
         DateTime recordedAtUtc,
         Guid? financialOpeningEntryId = null,
-        Guid? supplierReturnId = null)
+        Guid? supplierReturnId = null,
+        Guid? projectMaterialIssueId = null,
+        Guid? projectMaterialReturnId = null)
     {
         if (signedAmount == 0m)
         {
@@ -65,25 +67,59 @@ public sealed class FinancialMovement
             throw new DomainRuleViolationException("An unknown financial movement kind was supplied.");
         }
 
-        // A party position must name its party; an account-only position must not have one.
-        if (positionType == FinancialPositionType.Account)
+        // Every position names exactly the identities ADR-007's table requires, and no others.
+        switch (positionType)
         {
-            if (partyId is not null)
-            {
-                throw new DomainRuleViolationException(
-                    "An account-position movement cannot name a party.");
-            }
+            case FinancialPositionType.Account:
+                if (partyId is not null)
+                {
+                    throw new DomainRuleViolationException(
+                        "An account-position movement cannot name a party.");
+                }
 
-            if (financialAccountId is null)
-            {
-                throw new DomainRuleViolationException(
-                    "An account-position movement must name a financial account.");
-            }
-        }
-        else if (partyId is null || partyId == Guid.Empty)
-        {
-            throw new DomainRuleViolationException(
-                "A payable or receivable movement must name a party.");
+                if (financialAccountId is null)
+                {
+                    throw new DomainRuleViolationException(
+                        "An account-position movement must name a financial account.");
+                }
+
+                break;
+
+            case FinancialPositionType.ProjectCost:
+                if (partyId is not null)
+                {
+                    throw new DomainRuleViolationException(
+                        "A project-cost movement cannot name a party.");
+                }
+
+                if (financialAccountId is not null)
+                {
+                    throw new DomainRuleViolationException(
+                        "A project-cost movement cannot name a financial account.");
+                }
+
+                if (expenseId is not null)
+                {
+                    throw new DomainRuleViolationException(
+                        "A project-cost movement cannot name an expense.");
+                }
+
+                if (projectId is null || projectId == Guid.Empty)
+                {
+                    throw new DomainRuleViolationException(
+                        "A project-cost movement must name a project.");
+                }
+
+                break;
+
+            default:
+                if (partyId is null || partyId == Guid.Empty)
+                {
+                    throw new DomainRuleViolationException(
+                        "A payable or receivable movement must name a party.");
+                }
+
+                break;
         }
 
         Id = id;
@@ -103,6 +139,8 @@ public sealed class FinancialMovement
         RecordedAtUtc = recordedAtUtc;
         FinancialOpeningEntryId = financialOpeningEntryId;
         SupplierReturnId = supplierReturnId;
+        ProjectMaterialIssueId = projectMaterialIssueId;
+        ProjectMaterialReturnId = projectMaterialReturnId;
     }
 
     public Guid Id { get; private set; }
@@ -139,6 +177,18 @@ public sealed class FinancialMovement
     /// identity of a return credit and its reversal; nothing is inferred from the return number.
     /// </summary>
     public Guid? SupplierReturnId { get; private set; }
+
+    /// <summary>
+    /// The project material issue that caused this movement — the authoritative, typed source
+    /// identity of its cost charge and reversal (ADR-007 INV-06 amendment).
+    /// </summary>
+    public Guid? ProjectMaterialIssueId { get; private set; }
+
+    /// <summary>
+    /// The project material return that caused this movement — the authoritative, typed source
+    /// identity of its cost credit and reversal.
+    /// </summary>
+    public Guid? ProjectMaterialReturnId { get; private set; }
 
     public FinancialPositionType PositionType { get; private set; }
 
@@ -314,6 +364,126 @@ public sealed class FinancialMovement
         ? amount
         : throw new DomainRuleViolationException(
             "A supplier return credit amount must be greater than zero.");
+
+    /// <summary>
+    /// The single charge a posted project material issue appends: the frozen cost of the
+    /// material it consumed, with no party, account or expense (ADR-007 INV-06 amendment).
+    /// </summary>
+    public static FinancialMovement ForProjectMaterialIssueCost(
+        Guid projectMaterialIssueId,
+        Guid projectId,
+        string issueNumber,
+        decimal amount,
+        DateOnly valueDate,
+        DateTime recordedAtUtc) =>
+        new(
+            Guid.CreateVersion7(),
+            partyId: null,
+            projectId,
+            financialAccountId: null,
+            paymentId: null,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            FinancialPositionType.ProjectCost,
+            FinancialMovementKind.ProjectMaterialIssueCost,
+            EnsurePositive(amount),
+            Currencies.Try,
+            expenseId: null,
+            $"Proje malzeme çıkışı {issueNumber}",
+            valueDate,
+            recordedAtUtc,
+            financialOpeningEntryId: null,
+            supplierReturnId: null,
+            projectMaterialIssueId);
+
+    /// <summary>The equal and opposite movement a project material issue reversal appends.</summary>
+    public static FinancialMovement ForReversedProjectMaterialIssueCost(
+        Guid projectMaterialIssueId,
+        Guid projectId,
+        string issueNumber,
+        decimal amount,
+        DateOnly valueDate,
+        DateTime recordedAtUtc) =>
+        new(
+            Guid.CreateVersion7(),
+            partyId: null,
+            projectId,
+            financialAccountId: null,
+            paymentId: null,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            FinancialPositionType.ProjectCost,
+            FinancialMovementKind.ProjectMaterialIssueCostReversal,
+            -EnsurePositive(amount),
+            Currencies.Try,
+            expenseId: null,
+            $"Proje malzeme çıkışı iptali {issueNumber}",
+            valueDate,
+            recordedAtUtc,
+            financialOpeningEntryId: null,
+            supplierReturnId: null,
+            projectMaterialIssueId);
+
+    /// <summary>
+    /// The single credit a posted project material return appends: the project's cost falls by
+    /// the amount the return recovered from the frozen issue line.
+    /// </summary>
+    public static FinancialMovement ForProjectMaterialReturnCredit(
+        Guid projectMaterialReturnId,
+        Guid projectId,
+        string returnNumber,
+        decimal amount,
+        DateOnly valueDate,
+        DateTime recordedAtUtc) =>
+        new(
+            Guid.CreateVersion7(),
+            partyId: null,
+            projectId,
+            financialAccountId: null,
+            paymentId: null,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            FinancialPositionType.ProjectCost,
+            FinancialMovementKind.ProjectMaterialReturnCredit,
+            -EnsurePositive(amount),
+            Currencies.Try,
+            expenseId: null,
+            $"Proje malzeme iadesi {returnNumber}",
+            valueDate,
+            recordedAtUtc,
+            financialOpeningEntryId: null,
+            supplierReturnId: null,
+            projectMaterialIssueId: null,
+            projectMaterialReturnId);
+
+    /// <summary>The equal and opposite movement a project material return reversal appends.</summary>
+    public static FinancialMovement ForReversedProjectMaterialReturnCredit(
+        Guid projectMaterialReturnId,
+        Guid projectId,
+        string returnNumber,
+        decimal amount,
+        DateOnly valueDate,
+        DateTime recordedAtUtc) =>
+        new(
+            Guid.CreateVersion7(),
+            partyId: null,
+            projectId,
+            financialAccountId: null,
+            paymentId: null,
+            customerReceivableId: null,
+            customerCollectionId: null,
+            FinancialPositionType.ProjectCost,
+            FinancialMovementKind.ProjectMaterialReturnCreditReversal,
+            EnsurePositive(amount),
+            Currencies.Try,
+            expenseId: null,
+            $"Proje malzeme iadesi iptali {returnNumber}",
+            valueDate,
+            recordedAtUtc,
+            financialOpeningEntryId: null,
+            supplierReturnId: null,
+            projectMaterialIssueId: null,
+            projectMaterialReturnId);
 
     public static FinancialMovement ForPostedPayment(
         SupplierPayment payment,

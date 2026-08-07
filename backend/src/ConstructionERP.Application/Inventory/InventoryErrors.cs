@@ -38,6 +38,13 @@ public static class InventoryErrorCodes
     public const string ValuationInUse = "inventory.valuation_in_use";
     public const string MissingUnitCost = "inventory.missing_unit_cost";
     public const string InsufficientCost = "inventory.insufficient_cost";
+
+    // ADR-011 INV-06 section 15 (project material issue and return).
+    public const string ArchivedProject = "inventory.archived_project";
+    public const string OpenProjectIssue = "inventory.open_project_issue";
+    public const string OpenProjectReturn = "inventory.open_project_return";
+    public const string ActiveProjectReturn = "inventory.active_project_return";
+    public const string SourceIssueNotPosted = "inventory.source_issue_not_posted";
 }
 
 public sealed class InventoryOperationException(

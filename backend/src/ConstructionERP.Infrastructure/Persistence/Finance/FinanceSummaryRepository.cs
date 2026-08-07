@@ -354,6 +354,42 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
         var openingSupplierPayable = totals?.OpeningSupplierPayableAmount ?? 0m;
         var openingSupplierSettled = totals?.OpeningSupplierPayableSettledAmount ?? 0m;
 
+        // Additive material figures (ADR-011 / ADR-007 INV-06 amendment): sourced only from
+        // FinancialPositionType.ProjectCost movements, so they cannot change any Payable-derived
+        // figure above. SignedAmount already carries the correct sign for each kind, so summing
+        // all four kinds together is exactly the net material cost effect.
+        var materialMovements = dbContext.FinancialMovements.AsNoTracking()
+            .Where(movement => movement.ProjectId == projectId
+                && movement.PositionType == FinancialPositionType.ProjectCost);
+
+        if (query.FromDate is { } materialFrom)
+        {
+            materialMovements = materialMovements.Where(movement => movement.ValueDate >= materialFrom);
+        }
+
+        if (query.ToDate is { } materialTo)
+        {
+            materialMovements = materialMovements.Where(movement => movement.ValueDate <= materialTo);
+        }
+
+        var materialTotals = await materialMovements
+            .GroupBy(_ => 1)
+            .Select(group => new
+            {
+                MaterialIssueCostAmount = group
+                    .Where(movement => movement.Kind == FinancialMovementKind.ProjectMaterialIssueCost)
+                    .Sum(movement => movement.SignedAmount),
+                MaterialReturnCreditAmount = group
+                    .Where(movement => movement.Kind == FinancialMovementKind.ProjectMaterialReturnCredit)
+                    .Sum(movement => -movement.SignedAmount),
+                NetMaterialCost = group.Sum(movement => movement.SignedAmount),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var materialIssueCostAmount = materialTotals?.MaterialIssueCostAmount ?? 0m;
+        var materialReturnCreditAmount = materialTotals?.MaterialReturnCreditAmount ?? 0m;
+        var netMaterialCost = materialTotals?.NetMaterialCost ?? 0m;
+
         return new ProjectCostSummaryResponse(
             project.Id,
             project.Code,
@@ -373,7 +409,11 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             // project cost, less everything paid against either. Distinct from NetProjectCost,
             // which stays a pure cost figure that no settlement touches.
             openingSupplierPayable - openingSupplierSettled + netProjectCost - supplierPaymentAmount,
-            openingSupplierSettled);
+            openingSupplierSettled,
+            materialIssueCostAmount,
+            materialReturnCreditAmount,
+            netMaterialCost,
+            netProjectCost + netMaterialCost);
     }
 
     public async Task<FinancialAccountSummaryResponse?> GetFinancialAccountSummaryAsync(

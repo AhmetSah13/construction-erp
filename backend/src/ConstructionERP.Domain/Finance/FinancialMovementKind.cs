@@ -65,4 +65,22 @@ public enum FinancialMovementKind
 
     /// <summary>A supplier-return reversal restored the previously credited payable.</summary>
     SupplierReturnCreditReversal = 16,
+
+    /// <summary>
+    /// A posted project material issue charged the project the frozen cost of the material it
+    /// consumed. No party, no account, no expense (ADR-007 INV-06 amendment).
+    /// </summary>
+    ProjectMaterialIssueCost = 17,
+
+    /// <summary>A project material issue reversal cancelled that project cost charge.</summary>
+    ProjectMaterialIssueCostReversal = 18,
+
+    /// <summary>
+    /// Unused material went back to the warehouse and the project's cost fell by the originally
+    /// frozen amount.
+    /// </summary>
+    ProjectMaterialReturnCredit = 19,
+
+    /// <summary>A project material return reversal restored the previously credited project cost.</summary>
+    ProjectMaterialReturnCreditReversal = 20,
 }

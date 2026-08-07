@@ -146,6 +146,28 @@ internal sealed class UnitOfMeasureRepository(ConstructionErpDbContext dbContext
                 "Açık taslak tedarikçi iadesinde kullanılan ölçü birimi arşivlenemez.");
         }
 
+        if (await dbContext.ProjectMaterialIssues.AsNoTracking()
+                .Where(issue => issue.Status == ProjectMaterialDocumentStatus.Draft)
+                .SelectMany(issue => issue.Lines)
+                .AnyAsync(line => line.UnitOfMeasureId == unitOfMeasure.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenProjectIssue,
+                "Açık proje malzeme çıkışı kaydı bu kaydın arşivlenmesini engelliyor.");
+        }
+
+        if (await dbContext.ProjectMaterialReturns.AsNoTracking()
+                .Where(item => item.Status == ProjectMaterialDocumentStatus.Draft)
+                .SelectMany(item => item.Lines)
+                .AnyAsync(line => line.UnitOfMeasureId == unitOfMeasure.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenProjectReturn,
+                "Açık proje malzeme iadesi bu kaydın arşivlenmesini engelliyor.");
+        }
+
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }

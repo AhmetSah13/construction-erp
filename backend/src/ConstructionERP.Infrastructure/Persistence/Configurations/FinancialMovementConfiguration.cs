@@ -31,13 +31,18 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
                     ("Kind" IN ('FinancialAccountOpeningBalance',
                                 'FinancialAccountOpeningBalanceReversal'))
                         = ("PositionType" = 'Account')
+                    AND ("Kind" IN ('ProjectMaterialIssueCost', 'ProjectMaterialIssueCostReversal',
+                                    'ProjectMaterialReturnCredit',
+                                    'ProjectMaterialReturnCreditReversal'))
+                        = ("PositionType" = 'ProjectCost')
                     """);
 
-                // A party position names its party; an account-only position never does.
+                // A party position names its party; an account-only or project-cost position
+                // never does (ADR-007 INV-06 amendment).
                 table.HasCheckConstraint(
                     "CK_FinancialMovements_PartyId_MatchesPositionType",
                     """
-                    ("PositionType" = 'Account') = ("PartyId" IS NULL)
+                    ("PositionType" IN ('Account', 'ProjectCost')) = ("PartyId" IS NULL)
                     """);
 
                 // An account-position movement must say which account it moved.
@@ -45,6 +50,16 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
                     "CK_FinancialMovements_AccountPosition_RequiresAccount",
                     """
                     "PositionType" <> 'Account' OR "FinancialAccountId" IS NOT NULL
+                    """);
+
+                // A project-cost movement names neither an account nor an expense, and must name
+                // the project it charges (ADR-007 INV-06 amendment).
+                table.HasCheckConstraint(
+                    "CK_FinancialMovements_ProjectCost_Shape",
+                    """
+                    "PositionType" <> 'ProjectCost'
+                        OR ("FinancialAccountId" IS NULL AND "ExpenseId" IS NULL
+                            AND "ProjectId" IS NOT NULL)
                     """);
 
                 // An opening movement must name the opening entry that caused it. A settlement
@@ -94,6 +109,19 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
                         = ("SupplierReturnId" IS NOT NULL)
                     AND ("Kind" NOT IN ('SupplierReturnCredit', 'SupplierReturnCreditReversal')
                         OR "ExpenseId" IS NOT NULL)
+                    """);
+
+                // A project material issue/return cost movement names the document that caused
+                // it, and only that kind may name one — mirroring the supplier-return constraint
+                // above (ADR-007 INV-06 amendment).
+                table.HasCheckConstraint(
+                    "CK_FinancialMovements_ProjectMaterial_MatchesKind",
+                    """
+                    ("Kind" IN ('ProjectMaterialIssueCost', 'ProjectMaterialIssueCostReversal'))
+                        = ("ProjectMaterialIssueId" IS NOT NULL)
+                    AND ("Kind" IN ('ProjectMaterialReturnCredit',
+                                    'ProjectMaterialReturnCreditReversal'))
+                        = ("ProjectMaterialReturnId" IS NOT NULL)
                     """);
             });
 
@@ -178,6 +206,18 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
             .HasFilter(@"""SupplierReturnId"" IS NOT NULL")
             .HasDatabaseName("IX_FinancialMovements_SupplierReturnId_Kind");
 
+        // Exactly one charge and at most one charge reversal per project material issue/return —
+        // the final barrier behind the lifecycle checks, mirroring the supplier-return index.
+        builder.HasIndex(movement => new { movement.ProjectMaterialIssueId, movement.Kind })
+            .IsUnique()
+            .HasFilter(@"""ProjectMaterialIssueId"" IS NOT NULL")
+            .HasDatabaseName("IX_FinancialMovements_ProjectMaterialIssueId_Kind");
+
+        builder.HasIndex(movement => new { movement.ProjectMaterialReturnId, movement.Kind })
+            .IsUnique()
+            .HasFilter(@"""ProjectMaterialReturnId"" IS NOT NULL")
+            .HasDatabaseName("IX_FinancialMovements_ProjectMaterialReturnId_Kind");
+
         builder.HasIndex(movement => new { movement.PartyId, movement.ValueDate })
             .HasDatabaseName("IX_FinancialMovements_PartyId_ValueDate");
 
@@ -232,6 +272,14 @@ internal sealed class FinancialMovementConfiguration : IEntityTypeConfiguration<
 
         builder.HasOne<SupplierReturn>()
             .WithMany().HasForeignKey(movement => movement.SupplierReturnId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ProjectMaterialIssue>()
+            .WithMany().HasForeignKey(movement => movement.ProjectMaterialIssueId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ProjectMaterialReturn>()
+            .WithMany().HasForeignKey(movement => movement.ProjectMaterialReturnId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

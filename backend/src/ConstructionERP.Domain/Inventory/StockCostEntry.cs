@@ -19,6 +19,8 @@ public enum StockCostEntrySource
     Adjustment,
     GoodsReceipt,
     SupplierReturn,
+    ProjectIssue,
+    ProjectReturn,
     Reversal,
 }
 
