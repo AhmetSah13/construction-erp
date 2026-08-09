@@ -58,6 +58,15 @@ public sealed record ProjectCostSummaryQuery(
 /// expense, so it is deliberately excluded from <see cref="PostedExpenseAmount"/> and
 /// <see cref="NetProjectCost"/> and reported separately (ADR-010).
 /// </remarks>
+/// <remarks>
+/// <see cref="MaterialIssueCostAmount"/>, <see cref="MaterialReturnCreditAmount"/> and
+/// <see cref="NetMaterialCost"/> are additive fields from the ADR-011 / ADR-007 INV-06 amendment:
+/// posted, non-reversed project material issue/return cost, sourced from
+/// <c>FinancialPositionType.ProjectCost</c> movements only. They never change the meaning of
+/// <see cref="NetProjectCost"/>, which stays net posted operational supplier expense.
+/// <see cref="TotalProjectCost"/> is the explicit sum of the two: operational expense plus
+/// material cost.
+/// </remarks>
 public sealed record ProjectCostSummaryResponse(
     Guid ProjectId,
     string ProjectCode,
@@ -73,7 +82,11 @@ public sealed record ProjectCostSummaryResponse(
     IReadOnlyList<ProjectCostMonthlyBreakdown> MonthlyBreakdown,
     decimal OpeningSupplierPayableAmount = 0m,
     decimal OutstandingSupplierPosition = 0m,
-    decimal OpeningSupplierPayableSettledAmount = 0m);
+    decimal OpeningSupplierPayableSettledAmount = 0m,
+    decimal MaterialIssueCostAmount = 0m,
+    decimal MaterialReturnCreditAmount = 0m,
+    decimal NetMaterialCost = 0m,
+    decimal TotalProjectCost = 0m);
 
 public sealed record ProjectCostMonthlyBreakdown(
     int Year,

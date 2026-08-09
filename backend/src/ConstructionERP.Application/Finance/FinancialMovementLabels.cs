@@ -28,6 +28,8 @@ public static class FinancialMovementLabels
         FinancialMovementKind.CustomerOpeningReceivableReversal => "Opening balance reversal",
         FinancialMovementKind.FinancialAccountOpeningBalance => "Opening balance",
         FinancialMovementKind.FinancialAccountOpeningBalanceReversal => "Opening balance reversal",
+        FinancialMovementKind.SupplierReturnCredit => "Supplier return",
+        FinancialMovementKind.SupplierReturnCreditReversal => "Supplier return reversal",
         _ => kind.ToString(),
     };
 }

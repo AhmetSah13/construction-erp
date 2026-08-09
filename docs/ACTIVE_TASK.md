@@ -1,78 +1,78 @@
 # Active Task
 
-_Defines only the next task. Do not add a backlog here — that lives in
-`docs/ROADMAP.md`._
+_This file defines exactly one next task. The backlog and later packages live only
+in `docs/ROADMAP.md`. Costing and inventory invariants remain in ADR-011 / ADR-007._
 
-## INV-02: Product and Warehouse Management UI
+## PKG-07 / PILOT-01 — Pilot hardening and customer UAT
 
-### Goal
+### Prerequisites (complete)
 
-Let an administrator create, edit, archive and restore products, units of
-measure and warehouses through the UI, consuming the INV-01 backend
-(`/api/inventory/products`, `/api/inventory/units-of-measure`,
-`/api/inventory/warehouses`). This task's deliverable is frontend screens
-only; the backend it consumes already exists and is not part of this task.
+- PKG-01 through PKG-06 are complete: inventory integrity/ledger, stock onboarding,
+  purchasing, project material issue/return, material sales/customer returns, and
+  product/opening-stock import (INV-08).
 
-### Must cover
+### Objective
 
-1. **Product list/detail/form.** List with search and archived-filter, a
-   create/edit form (code, name, base unit of measure, optional barcode),
-   and archive/restore actions. Follow the existing list/detail/form pattern
-   already established for Projects and Parties.
-2. **Warehouse list/detail/form.** Same shape as Product, without the base
-   unit reference.
-3. **Unit of measure list/detail/form.** Same shape as Warehouse. Needed so a
-   Product form has units of measure to select from.
-4. **Server-side authorization is still authoritative.** The UI hides
-   actions a user's role cannot perform, but this is a convenience only —
-   the backend policies (`Inventory.Products.*`, `Inventory.UnitsOfMeasure.*`,
-   `Inventory.Warehouses.*`) already enforce it (CLAUDE.md "Security").
-5. **Frontend tests.** Vitest component coverage for the list/form
-   interactions, consistent with existing frontend test coverage depth for
-   Projects/Parties.
+Real operators can use the completed flows safely in a supervised pilot, with
+understandable permissions, auditability and support data.
 
-### Explicitly out of scope for this task
+### Scope
 
-- Any backend change (INV-01's contracts, validation and migration are
-  already complete and merged).
-- Stock quantities or stock movements (INV-03).
-- Purchasing, sales, project issues, pricing (INV-05/06/07).
-- Barcode scanning workflow (the barcode field is a plain text input here).
-- CSV/Excel import (INV-10).
-- End-to-end (Playwright) coverage — add only if a task later requires it;
-  not required for this UI-only task unless existing convention says
-  otherwise for a new module's first screens.
+**In scope**
 
-### Relevant context
+- User provisioning and deactivation, roles/permission matrix and UI
+- Server policy consistency (no business endpoint relies on Administrator-only as the
+  final permission model)
+- Append-only audit trail for authentication and all sensitive/financial/stock posting
+  and reversal actions
+- Pilot dashboard and stock/purchase/sales/project reports
+- Turkish error consistency and accessibility-critical fixes
+- Inventory and cross-module E2E; Playwright CI smoke suite
+- Documentation cleanup including stale README/testing docs
+- Customer UAT and migration rehearsal
 
-- `docs/decisions/ADR-011-inventory-and-material-sales.md` — the entity and
-  scope decisions this UI surfaces.
-- The INV-01 backend contracts: `ProductResponse`/`ProductWriteRequest`,
-  `UnitOfMeasureResponse`/`UnitOfMeasureWriteRequest`,
-  `WarehouseResponse`/`WarehouseWriteRequest` in
-  `backend/src/ConstructionERP.Application/Inventory/*Contracts.cs`, and the
-  endpoints in `backend/src/ConstructionERP.Api/Inventory/*Endpoints.cs`.
-- Follow existing frontend conventions for Projects/Parties (list, detail,
-  form, archive/restore actions, shared UI design system) — inspect the
-  equivalent existing frontend module before writing new screens, rather than
-  designing a new pattern from scratch.
+**Out of scope**
 
-### Out of scope (process)
+- Production hosting
+- Legal accounting reports
+- Email invitation until mail transport is approved
+- Broad visual redesign
 
-- Do not read backend implementation beyond the contracts/endpoints listed
-  above; the backend is already built and this task does not change it.
+### Mandatory rules
+
+- Settle the PKG-07 decision gates before permission-model or audit-schema
+  generation: human-approved permission matrix and segregation of duties; audit
+  retention/redaction/export policy; pilot success metrics, customer dataset, support
+  ownership and go/no-go criteria.
+- Do not edit an applied migration.
+- Implement and verify; do **not** commit or push. Commit boundaries are handled
+  separately after verification.
 
 ### Acceptance criteria
 
-- An administrator can create, edit, archive and restore a product, a unit
-  of measure and a warehouse through the UI.
-- A product's base-unit selector is populated from the units-of-measure
-  endpoint and shows a clear error when the backend rejects an archived or
-  unknown unit.
-- Archived records are hidden from the default list and can be revealed via
-  an "include archived" toggle, matching the backend's `includeArchived`
-  query parameter.
-- Frontend component tests cover the list/form interactions for all three
-  screens.
-- No backend code, stock movement, purchasing, sales, pricing or import code
-  is added by this task.
+- No business endpoint relies on Administrator-only as the final permission model
+- UI reflects but does not replace server authorization
+- Sensitive actions produce immutable actor/time/action/entity/correlation records
+  without secrets
+- Dashboards reconcile to ledgers
+- Selected Playwright smoke tests run in CI
+- A clean staging migration and representative import rehearsal succeeds
+- UAT findings are triaged with all P0/P1 and pilot-blocking P2 items resolved
+
+### Required verification (order)
+
+1. Decision-gate / contract clarity (stop for human review if unresolved)
+2. Permission policy matrix integration tests
+3. Audit immutability and sensitive-data tests
+4. Report reconciliation tests
+5. Full backend/frontend suites
+6. Playwright finance, inventory, purchase, project, sales, import and permission
+   journeys; migration rehearsal evidence
+7. `git diff --check`
+
+### Human-review stop conditions
+
+- Permission matrix or segregation-of-duties model not yet approved
+- Audit retention/redaction/export policy undecided
+- Pilot go/no-go criteria undecided
+- Migration rehearsal fails against a representative dataset

@@ -1,121 +1,236 @@
 # Project Status
 
-_Current-state snapshot, not a log. Update in place when state changes; do not append
-dated history here — Git and the ADRs in `docs/decisions/` are the historical record._
+_Current-state snapshot, not a work log. Git and ADRs are the historical record;
+the remaining package sequence is authoritative in `docs/ROADMAP.md`._
 
-## Completed Product Modules
+## Completed and usable foundations
 
-- Identity: cookie authentication, antiforgery, Administrator role, sign-in/out,
-  current-user (ADR-005).
-- Projects and Parties: domain, API and UI (ADR-006).
-- Finance — operational ledger: append-only `FinancialMovement`, no mutable balance
-  columns (ADR-007).
-- Finance — supplier payments and settlement (ADR-008).
-- Finance — customer receivables and collections (ADR-009).
-- Finance — financial opening entries and settlement (Financial Onboarding): lets a
-  company entering the system record supplier, customer and account opening
-  positions as explicit ledger entries; settled through the existing payment and
-  collection workflows (ADR-010). Backend and frontend both complete and merged.
-- Finance — derived summaries (party, project and account balances derived from
-  movements, not stored).
-- Shared UI design system, with Projects, Parties, Financial Accounts, Expenses,
-  Supplier Payments and Customer Finance all built or redesigned on it.
+- **Identity:** Secure cookie authentication, antiforgery, Administrator role,
+  sign-in/out and current-user endpoints/UI (ADR-005). There is no user, role or
+  permission administration UI yet.
+- **Projects and Parties:** Domain, PostgreSQL persistence, API, Turkish UI,
+  archive/restore and tests (ADR-006).
+- **Core Finance:** Append-only `FinancialMovement`; expenses and supplier payments;
+  customer receivables and collections; financial accounts; party, project and
+  account summaries; Draft/Posted/Reversed lifecycle (ADR-007 through ADR-009).
+- **Financial Onboarding:** Supplier, customer and account opening positions,
+  settlement through existing payment/collection flows, UI and tests (ADR-010).
+- **Finance integrity hardening:** Supplier and customer posting/reversal paths use
+  PostgreSQL transactions, row locking and revalidation. Filtered unique indexes
+  prevent duplicate expense, payment, receivable and collection reversal
+  counter-records. Real PostgreSQL concurrency and constraint tests cover these rules.
+- **Shared UI:** Projects, Parties, Finance and Inventory (masters, stock documents,
+  purchasing, project material) use the common design system with component/E2E
+  coverage where packages are UI-complete.
+- **Inventory master data:** Product, UnitOfMeasure and Warehouse domain, API,
+  migration, default `Ana Depo` seed, Turkish management UI, archive/restore and
+  tests are complete (INV-01/INV-02).
+- **Inventory integrity and ledger:** ADR-011 is accepted. Signed stock movements
+  are append-only, source/reversal identities are database-constrained, on-hand is
+  derived by product/warehouse and `PostedAtUtc`, and globally blocked negative
+  stock is serialized with deterministic PostgreSQL locks (INV-03 / PKG-01).
+- **INV-04 opening stock and adjustments:** Opening-stock and manual adjustment
+  documents (Draft → Posted → Reversed), API, Turkish UI, archive blockers and
+  Playwright coverage are complete. Warehouse transfers and stock-count sessions
+  remain deferred per ADR-011.
+- **INV-05 purchasing (A–D):** Foundation, Goods Receipt backend, Supplier Return
+  backend, and Goods Receipt / Supplier Return Turkish frontend are complete on
+  `feature/inventory-core`. Settlement summary surfaces expense, payments, return
+  credit and remaining. The `AddGoodsReceiptWorkflow` upgrade path backfills
+  legacy expenses as `SourceType.Manual` so existing Docker data migrates without
+  reset while `CK_Expenses_SourceIdentity` stays enforced.
+- **INV-06A stock value ledger and cutover:** Append-only `StockCostEntry` ledger,
+  `StockValuationOpening` cutover, global valuation lock, cost entries on post-cutover
+  stock writes, nullable `StockDocumentLine.UnitCost` for new opening/inbound
+  adjustments, value/average read API, migration `20260807122120_AddStockValueLedger`.
+  Legacy movements receive no fabricated cost. Local Docker upgrade preserved existing
+  business data without volume reset.
+- **INV-06B project material issue and return:** `ProjectMaterialIssue` /
+  `ProjectMaterialReturn` documents (Draft → Posted → Reversed), frozen issue-line
+  cost with residual return allocation, `FinancialPositionType.ProjectCost` and the
+  four project-cost movement kinds, additive project cost summary material figures
+  and `TotalProjectCost` (`NetProjectCost` meaning unchanged), archive blockers,
+  Turkish list/form/detail UI, Vitest and Playwright coverage. Migration
+  `20260807142644_AddProjectMaterialIssueReturn`. Local Docker rebuilt without volume
+  reset; migration applied on existing data.
+- **INV-07 material sales and customer returns:** `MaterialSale` / `CustomerReturn`
+  documents (Draft → Posted → Reversed). Every posted sale raises a posted
+  `CustomerReceivable` for the full total; a cash or mixed sale additionally posts
+  an immediate `CustomerCollection` for the cash portion in the same transaction
+  (both marked inventory-owned via new `CustomerReceivableSourceType`, mirroring how
+  `Expense.SourceType` marks purchase-receipt expenses). Cost of goods sold reuses the
+  ADR-011 INV-06 moving-average mechanism unchanged. Customer returns are
+  credit-only, capped at the sale's outstanding receivable (no cash refund path) —
+  the settled INV-07 return-refund decision gate, mirroring INV-05C's supplier-side
+  precedent — and re-enter stock at the frozen sale-line cost, mirroring
+  `ProjectMaterialReturn`. New `FinancialMovementKind.CustomerReturnCredit` /
+  `CustomerReturnCreditReversal` and `FinancialMovement.CustomerReturnId`. Reversal
+  refuses while an active posted `CustomerReturn` references the sale, or while a
+  posted collection the sale did not create still targets its receivable; the sale's
+  own immediate collection reverses automatically as part of sale reversal. Turkish
+  list/form/detail UI, Vitest and Playwright coverage. Migration
+  `20260807172445_AddMaterialSalesAndCustomerReturns`. Local Docker rebuilt without
+  volume reset; migration applied on existing data.
+- **INV-08 product and opening-stock import:** CSV-only preview/commit for two
+  templates. Product import (`Code,Name,UnitCode,Barcode`) creates products through
+  the existing `ProductService`; unit of measure must already exist. Opening-stock
+  import (`ProductCode,WarehouseCode,Quantity,UnitCost`, plus a document-level
+  opening date and note) builds one multi-line `StockDocument` and posts it through
+  the existing `StockDocumentService`, producing the same movements manual bulk
+  entry would. Preview never writes. Commit re-validates the whole file and refuses
+  it entirely if any row is still invalid (all-or-nothing at the validation
+  boundary); once writing starts, a new append-only `ImportBatch` audit/idempotency
+  record (keyed by import kind plus a content hash of the normalised rows) is
+  written only after a full success, so a repeat upload of unchanged content is
+  recognised as already imported rather than duplicated — file granularity for
+  opening stock, natural `Product.Code` uniqueness for products. Warehouse resolves
+  only by the fixed default ID or an explicit code column, never inferred (ADR-011
+  §7). New `ImportEndpoints` (`/api/inventory/import/{products,opening-stock}/
+  {preview,commit}`, multipart upload, `Inventory.Import.Read`/`.Create`
+  permissions), a `FindIdByCodeAsync` lookup added to the Product/UnitOfMeasure/
+  Warehouse repositories, migration `20260807185844_AddImportBatches`. Financial
+  Opening Import remains deferred, unchanged. Turkish UI at `/inventory/import`
+  (upload, preview table with row errors, commit, result summary), Vitest and
+  Playwright coverage. Local Docker rebuilt without volume reset; migration applied
+  on existing data.
+- **Local operation:** Root `compose.yaml` supports PostgreSQL-only host development
+  and full-stack local Docker with health checks and persistent database volume.
 
-- Inventory — Product, UnitOfMeasure and Warehouse domain/backend foundation
-  (INV-01): entities, validation, archive/restore, unique codes, API contracts,
-  the initial migration and its default "Ana Depo" warehouse seed (ADR-011).
-  Backend only; no frontend yet.
-- Infrastructure — Local Full-Stack Docker (INF-01): `docker compose up --build`
-  containerises PostgreSQL, the API and the frontend for local development, in
-  addition to the pre-existing `docker compose up postgres` database-only mode.
-  See "Local Development" below.
+## Current product stage
 
-Not yet started: CashAndBank as a module boundary distinct from Finance,
-ChecksAndNotes, Documents, a dedicated Audit module, Reporting, Settings, and
-every inventory/material-sales capability beyond the INV-01 foundation (stock
-movements, purchasing, sales, project issues, pricing, imports, UI).
+The repository is on `feature/inventory-core`. Projects, Parties, Finance/
+onboarding, inventory masters, ledger, opening/adjustments, purchasing, the stock
+**value ledger / cutover** (INV-06A), **project material issue/return** (INV-06B),
+**material sales / customer returns** (INV-07) and **product/opening-stock import**
+(INV-08) are implemented. Transfers/counts and treasury are not implemented.
 
-## Newly Confirmed Product Requirement
+The INV-06 valuation gate remains **settled** (ADR-011 / ADR-007). INV-06A, INV-06B,
+INV-07 and INV-08 are **complete**. Until an operator posts a valuation opening the
+system stays quantity-only; project material issue and material sale both continue to
+refuse until cutover. Opening-stock import is unaffected by that gate: it always
+carries a unit cost, the same as manual opening-stock entry.
 
-The business is now understood to be a hybrid company: it also purchases and
-stores construction materials, sells them to external customers, and may
-consume warehouse materials in its own projects. Scope and architecture are
-recorded in ADR-011.
+The next task is **PKG-07 / PILOT-01: Pilot hardening and customer UAT**.
+`docs/ACTIVE_TASK.md` is the exact next-task contract.
 
-## Current Product Stage
+### Prior verification evidence
 
-MVP build-out. The core party/project/finance operational loop — expenses,
-payments, receivables, collections, summaries, and opening balances — is
-implemented, tested and merged. The Inventory module has its
-Product/UnitOfMeasure/Warehouse backend foundation (INV-01); the next step is
-its management UI (INV-02), then the stock movement ledger (INV-03). See
-`docs/ACTIVE_TASK.md`. Financial Opening Import (bulk CSV/Excel import of
-opening balances) remains planned but is deferred until it can be
-reconsidered alongside product and opening-stock import (see
-`docs/ROADMAP.md`).
+Recorded from the completed INV-08 implementation session:
 
-## Local Development
+- Backend: xUnit unit **298/298** (14 new `CsvDocumentTests`, including hostile/
+  malformed-file cases: unterminated quote, empty file, oversized row count),
+  Testcontainers/PostgreSQL integration **351/351** (11 new `ImportEndpointTests`:
+  preview writes nothing for both templates; commit creates products/posts one
+  opening-stock document through the existing services; a row error blocks the whole
+  file with per-row Turkish messages; a malformed CSV returns a Turkish file-level
+  error; a repeat upload of unchanged content is recognised as already imported
+  without duplicating products or the stock document; unauthenticated requests
+  rejected)
+- Backend test execution note: the sandboxed dev container's Windows Application
+  Control policy blocks the xUnit v3 apphost `.exe` directly; both suites were run
+  inside a throwaway `mcr.microsoft.com/dotnet/sdk:10.0` container instead (unit
+  tests standalone; integration tests with the host Docker socket mounted so
+  Testcontainers could still reach the real Docker engine). Pre-existing limitation
+  of this environment, not something the import feature introduced.
+- Frontend: lint **0 errors** (same pre-existing unrelated warning only); `tsc -b`
+  clean (including `e2e/`); build passed; Vitest **400/400** (7 new `ImportPage`
+  component tests: preview/commit gating, row-error display, already-imported
+  messaging, commit-time server row errors)
+- Playwright `inventory-import.spec.ts` **2/2** (product upload-preview-commit-
+  retry; opening-stock upload-preview-commit-retry, including on-hand quantity
+  reconciliation); regression-checked `inventory-purchasing.spec.ts`,
+  `inventory-project-material.spec.ts`, `inventory-material-sales.spec.ts` **3/3**
+  after the Docker rebuild
+- Manual live verification beyond the automated suites: signed in as the seeded
+  administrator against the running local Docker stack and drove both
+  preview→commit→repeat-upload flows end to end over the real HTTP API (multipart
+  upload, antiforgery, cookie auth), confirming the posted `StockDocument`,
+  `StockMovement` and product rows in PostgreSQL directly
+- Local Docker rebuild (`docker compose build api web` +
+  `docker compose up -d --no-deps api web`) without volume reset; migration
+  `20260807185844_AddImportBatches` applied on existing data
+- `git diff --check` clean (only the same benign CRLF-normalization warnings seen in
+  prior sessions on Windows-checked-out files, not whitespace errors)
 
-Two supported local startup modes, both from the repository-root `compose.yaml`
-(INF-01; see `infrastructure/README.md` for the full command reference). Every
-command runs from the repository root — no `-f` flag, no directory change:
+Recorded from the completed INV-07 implementation session (not re-run this session):
 
-- **Database-only** (pre-existing): `docker compose up postgres -d` starts
-  PostgreSQL only. The API (`dotnet run`) and frontend (`npm run dev`) still run
-  on the host, unchanged from before INF-01.
-- **Full-stack** (new): `docker compose up --build` additionally containerises
-  the API and the frontend. The frontend
-  container's Nginx serves the built SPA and proxies `/api`, `/openapi`, `/health`
-  and `/scalar` to the API container, so the browser stays same-origin exactly as
-  it does with the Vite dev-server proxy — no CORS configuration exists anywhere in
-  the repository. The containerised API runs in the Development ASP.NET Core
-  environment, which is what applies pending migrations and seeds the
-  Administrator role at startup; this is the same Development-only behaviour host
-  development already relies on, not a new migration mechanism.
+- Backend: xUnit unit **284/284**, Testcontainers/PostgreSQL integration **340/340**
+  (including the new `MaterialSaleCustomerReturnWorkflowIntegrationTests`: cash,
+  credit and mixed sale reconciliation; concurrent last-unit sale race; return-refund
+  decision-gate refusal on a fully-collected cash sale; atomic reversal of stock,
+  receivable and the sale's own collection; foreign-collection and active-return
+  reversal guards; full return recovering the frozen sale-line cost after an
+  intervening purchase)
+- Frontend: lint **0 errors** (known unrelated warning only); `tsc -b` clean
+  (including `e2e/`); build passed; Vitest **393/393** (12 new MaterialSale/
+  CustomerReturn component tests)
+- Playwright `inventory-material-sales.spec.ts` **1/1**; regression-checked
+  `inventory-project-material.spec.ts` and `inventory-purchasing.spec.ts` **2/2**
+  after the Docker rebuild
+- Local Docker rebuild (`docker compose build api web` +
+  `docker compose up -d --no-deps api web`) without volume reset; migration
+  `20260807172445_AddMaterialSalesAndCustomerReturns` applied on existing data
+- `git diff --check` clean (one benign CRLF-normalization warning on the EF model
+  snapshot, not a whitespace error)
 
-## Test Levels
+Earlier INV-06B evidence (not re-run in this session): Vitest **15/15** for
+ProjectMaterial; Playwright `inventory-project-material.spec.ts` **1/1**; migration
+`20260807142644_AddProjectMaterialIssueReturn` applied without volume reset.
 
-Per `docs/testing/test-strategy.md`: backend unit (xUnit), backend integration
-(xUnit + Testcontainers against real PostgreSQL), frontend component (Vitest),
-end-to-end (Playwright). All four layers have coverage for the finance modules
-listed above; see that document for the full per-layer breakdown rather than a
-count duplicated here, since counts go stale immediately.
+Earlier INV-06A evidence (also not re-run here): local Docker upgrade applied
+`20260807122120_AddStockValueLedger` without volume reset; zero fabricated
+`StockCostEntries` on pre-cutover movements.
 
-## Known Limitations and Risks
+Earlier INV-05D evidence (also not re-run here): Vitest **361/361**; purchasing
+Playwright **1/1**; goods-receipt Expense upgrade to Manual.
 
-- `docs/testing/test-strategy.md`'s "Current state" and "Target scenario" sections
-  still describe the bootstrap-era harness and understate what is now covered.
-  Refreshing it is tracked in `docs/ROADMAP.md`.
-- CSV/Excel import of opening balances is not yet built; opening positions must be
-  entered one at a time today.
-- Batch settlement (one payment or collection covering several opening positions)
-  is explicitly not supported (ADR-010 follow-up) and is not currently planned.
-- Audit history is a CLAUDE.md and MVP-scope requirement; no dedicated Audit module
-  exists yet — whether/where security-sensitive actions are currently recorded
-  should be confirmed before assuming coverage.
-- CashAndBank, ChecksAndNotes, Documents, Reporting and Settings have no dedicated
-  module code yet, so those MVP-scope items are unimplemented.
-- Beyond the INV-01 foundation, Inventory has no code yet: no stock quantities
-  or movements, no purchasing, no sales, no project issues, no pricing, no UI.
-  Negative-stock policy and project-issue cost-valuation method are explicit
-  unresolved decisions flagged in ADR-011 that must be settled before
-  purchase/sale/issue posting is implemented (INV-05/06/07).
+## Release targets
 
-## Currently Active Work
+- **Customer-usable pilot:** PKG-01 through PKG-07. Includes stock controls,
+  purchasing, project issues, sales/returns, product/opening-stock import, users/
+  permissions, audit, reports, Turkish/E2E hardening and customer UAT in a supervised
+  environment.
+- **Safe production v1:** PKG-08 through PKG-10 additionally complete treasury,
+  checks/notes, documents/settings/reporting and production deployment operations.
+- **Post-v1:** Advanced inventory and commercial/ERP expansions remain separately
+  approved work; they do not block v1.
 
-INV-01 (Product/UnitOfMeasure/Warehouse domain/backend foundation) is
-complete; the next task is the Product and Warehouse management UI (INV-02).
-See `docs/ACTIVE_TASK.md`.
+## Confirmed gaps and risks
 
-Financial Opening Entries import (CSV/Excel bulk import) remains planned but is
-deferred: its contract design (previously active) is paused until the import
-boundary can be reconsidered alongside product and opening-stock import in the
-Inventory package.
+- Opening-stock import idempotency is whole-file, not per-row: re-uploading a file
+  with some rows changed is treated as a new import rather than merged against the
+  previous one. Documented, accepted limitation for the pilot's one-time migration
+  use case (INV-08); not a general-purpose incremental-import tool.
+- No cash-refund path exists for a customer return against a fully-collected cash
+  sale; the return-refund decision gate settled this as out of scope for INV-07,
+  mirroring the supplier-side precedent (INV-05C).
+- Warehouse transfers and stock-count sessions remain deferred per ADR-011.
+- Treasury, checks/notes and typed application settings are not implemented.
+- The internal stock ledger has no public general-purpose write endpoint by design.
+- Financial-opening CSV/Excel import stays deferred: confirmed, not part of INV-08,
+  disposition unchanged (product/opening-stock import is implemented; financial
+  opening positions are still entered manually per PKG-06's decision gate).
+- No user provisioning/permission administration UI or full SoD matrix yet.
+- No dedicated append-only audit trail for all sensitive financial and stock ops.
+- Dashboard/reporting limited to existing Finance summaries.
+- CI runs backend and frontend unit/component suites, but not a Playwright smoke
+  suite.
+- Root Docker is local Development only; production operations remain open (PKG-10).
 
-## Next Three Planned Tasks
+## Verification model
 
-1. INV-02: Product and warehouse management UI (active task).
-2. INV-03: Append-only stock movement ledger and stock summaries.
-3. INV-04: Opening stock and stock adjustment workflow.
+- Backend: xUnit unit tests plus Testcontainers/Respawn integration tests against
+  real PostgreSQL; never EF InMemory.
+- Frontend: lint, TypeScript/Vite build and Vitest component tests.
+- End to end: Playwright for completed business journeys; the pilot package adds a
+  stable CI smoke subset.
+- Package boundaries require complete affected suites, migration review when
+  applicable and `git diff --check`. Live package counts belong in package reports,
+  not as claims of a fresh run on this status page.
 
-Full breakdown and dependencies: `docs/ROADMAP.md`.
+## Planning authority
+
+- `docs/ROADMAP.md`: single master sequence, release boundaries, gates and branches.
+- `docs/ACTIVE_TASK.md`: exactly one next task.
+- `docs/AI_WORKFLOW.md`: how an approved package can be executed autonomously within
+  its boundaries.

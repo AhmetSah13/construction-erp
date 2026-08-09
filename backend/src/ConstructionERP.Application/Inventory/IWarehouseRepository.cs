@@ -33,7 +33,16 @@ public interface IWarehouseRepository
         Guid? excludedWarehouseId = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Resolves a warehouse code to its identifier, compared case-insensitively. Returns
+    /// <c>null</c> when no warehouse uses that code, archived or not — the caller decides what
+    /// to do with an archived match by loading it through <see cref="FindAsync"/>.
+    /// </summary>
+    Task<Guid?> FindIdByCodeAsync(string code, CancellationToken cancellationToken = default);
+
     void Add(Warehouse warehouse);
+
+    Task SaveArchiveAsync(Warehouse warehouse, CancellationToken cancellationToken = default);
 
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }

@@ -26,27 +26,34 @@ internal static class OperationResultExtensions
         }
 
         var error = result.Error!;
+        Dictionary<string, object?>? extensions = error.Code is null
+            ? null
+            : new(StringComparer.Ordinal) { ["code"] = error.Code };
 
         return error.Kind switch
         {
             OperationErrorKind.NotFound => Results.Problem(
                 title: error.Title,
                 detail: error.Detail,
-                statusCode: StatusCodes.Status404NotFound),
+                statusCode: StatusCodes.Status404NotFound,
+                extensions: extensions),
 
             OperationErrorKind.Conflict => Results.Problem(
                 title: error.Title,
                 detail: error.Detail,
-                statusCode: StatusCodes.Status409Conflict),
+                statusCode: StatusCodes.Status409Conflict,
+                extensions: extensions),
 
             OperationErrorKind.Validation => error.ValidationErrors is { Count: > 0 } errors
                 ? Results.ValidationProblem(
                     errors.ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal),
-                    detail: error.Detail)
+                    detail: error.Detail,
+                    extensions: extensions)
                 : Results.Problem(
                     title: error.Title,
                     detail: error.Detail,
-                    statusCode: StatusCodes.Status400BadRequest),
+                    statusCode: StatusCodes.Status400BadRequest,
+                    extensions: extensions),
 
             _ => throw new ArgumentOutOfRangeException(
                 nameof(result),

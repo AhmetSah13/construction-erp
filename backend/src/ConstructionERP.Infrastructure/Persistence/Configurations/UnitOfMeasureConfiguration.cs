@@ -28,6 +28,9 @@ internal sealed class UnitOfMeasureConfiguration : IEntityTypeConfiguration<Unit
             .IsRequired()
             .HasMaxLength(UnitOfMeasure.NameMaxLength);
 
+        builder.Property(unitOfMeasure => unitOfMeasure.QuantityScale)
+            .IsRequired();
+
         builder.Property(unitOfMeasure => unitOfMeasure.IsArchived).IsRequired();
         builder.Property(unitOfMeasure => unitOfMeasure.CreatedAtUtc).IsRequired();
         builder.Property(unitOfMeasure => unitOfMeasure.UpdatedAtUtc).IsRequired();
@@ -40,5 +43,9 @@ internal sealed class UnitOfMeasureConfiguration : IEntityTypeConfiguration<Unit
 
         builder.HasIndex(unitOfMeasure => unitOfMeasure.IsArchived)
             .HasDatabaseName("IX_UnitsOfMeasure_IsArchived");
+
+        builder.ToTable(table => table.HasCheckConstraint(
+            "CK_UnitsOfMeasure_QuantityScale",
+            $"\"QuantityScale\" BETWEEN {UnitOfMeasure.MinQuantityScale} AND {UnitOfMeasure.MaxQuantityScale}"));
     }
 }

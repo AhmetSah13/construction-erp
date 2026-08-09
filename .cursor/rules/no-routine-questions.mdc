@@ -1,0 +1,34 @@
+---
+description: Work independently and avoid unnecessary clarification
+alwaysApply: true
+---
+
+Work independently by default.
+
+Do not ask routine clarification questions when the answer can be determined from:
+- the repository,
+- ACTIVE_TASK / PROJECT_STATUS / ROADMAP,
+- ADRs,
+- runtime state,
+- logs,
+- existing code patterns,
+- reasonable engineering judgment.
+
+For safe and reversible actions inside the current task scope, decide and continue autonomously.
+
+Only ask the user when:
+- a genuine product/business decision is required,
+- an irreversible or destructive action is required,
+- credentials or unavailable external information are required,
+- two materially different implementations are both valid and the repository gives no basis to choose,
+- continuing could cause data loss or a major architectural mistake.
+
+Do not stop merely to ask whether to:
+- inspect files or logs,
+- run or wait for tests,
+- rebuild a local container without deleting data,
+- choose between equivalent diagnostic approaches,
+- continue after a successful intermediate step.
+
+If clarification is genuinely necessary, ask one concise and meaningful question.
+Never generate placeholder, dummy, or "ignore/continue" questions.

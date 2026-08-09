@@ -146,6 +146,8 @@ public sealed class ExpenseReversalPaymentIntegrityTests
                 item.Amount,
                 item.Currency,
                 item.Status,
+                item.SourceType,
+                item.SourceDocumentId,
                 item.ReversalOfExpenseId,
                 item.CreatedAtUtc,
                 item.UpdatedAtUtc,

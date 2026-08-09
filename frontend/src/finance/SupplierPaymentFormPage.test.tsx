@@ -116,6 +116,7 @@ describe('SupplierPaymentFormPage', () => {
       expenseId,
       expenseAmount: 100_000,
       postedPaymentAmount: 40_000,
+      supplierReturnCreditAmount: 0,
       remainingAmount: 60_000,
       isFullySettled: false,
       currency: 'TRY',

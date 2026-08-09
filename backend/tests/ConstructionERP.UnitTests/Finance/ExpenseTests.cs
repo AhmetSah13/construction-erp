@@ -148,4 +148,25 @@ public sealed class ExpenseTests
         Assert.Equal(-100_000m, movement.SignedAmount);
         Assert.Equal(reversal.Id, movement.ExpenseId);
     }
+
+    [Fact]
+    public void PurchaseReceiptExpense_HasTypedSourceAndNoProjectCost()
+    {
+        var receiptId = Guid.CreateVersion7();
+        var expense = Expense.CreatePostedPurchaseReceipt(
+            Guid.CreateVersion7(), receiptId, SupplierId, new DateOnly(2026, 8, 2),
+            125.45m, "GRN-1", Now);
+
+        Assert.Equal(ExpenseStatus.Posted, expense.Status);
+        Assert.Equal(ExpenseSourceType.PurchaseReceipt, expense.SourceType);
+        Assert.Equal(receiptId, expense.SourceDocumentId);
+        Assert.True(expense.IsInventoryOwned);
+        Assert.Null(expense.ProjectId);
+
+        expense.MarkReversed(Now.AddMinutes(1));
+        var reversal = Expense.CreateReversal(
+            Guid.CreateVersion7(), expense, "EXP-REV-1", Now.AddMinutes(1));
+        Assert.Equal(ExpenseSourceType.PurchaseReceiptReversal, reversal.SourceType);
+        Assert.Equal(receiptId, reversal.SourceDocumentId);
+    }
 }

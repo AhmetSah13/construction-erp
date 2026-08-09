@@ -2,6 +2,7 @@ using ConstructionERP.Application.Common;
 using ConstructionERP.Application.Finance;
 using ConstructionERP.Domain.Finance;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace ConstructionERP.Infrastructure.Persistence.Finance;
 
@@ -17,8 +18,18 @@ namespace ConstructionERP.Infrastructure.Persistence.Finance;
 /// Concurrent posters serialize on that lock and the second overpay fails.
 /// </para>
 /// <para>
+/// Reversal locks the same target row and then the payment row, reloads the payment and
+/// re-decides its lifecycle under those locks, so two concurrent reversals cannot both restore
+/// the money. Locks are always taken target-then-settlement across this module, so payment
+/// reversal, payment posting, expense reversal and opening reversal cannot deadlock.
+/// </para>
+/// <para>
 /// Opening-entry reversal locks the same <c>FinancialOpeningEntries</c> row, so a settlement
 /// cannot post while the opening it settles is being reversed.
+/// </para>
+/// <para>
+/// <c>IX_SupplierPayments_ReversalOfPaymentId</c> is the final barrier: at most one
+/// counter-record may point at any payment, whatever the application checks concluded.
 /// </para>
 /// </remarks>
 internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbContext)
@@ -143,12 +154,14 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
         }
 
         var postedPaymentAmount = await SumPostedPaymentAmountAsync(expenseId, null, cancellationToken);
-        var remaining = expense.Amount - postedPaymentAmount;
+        var supplierReturnCreditAmount = await SumSupplierReturnCreditAsync(expenseId, cancellationToken);
+        var remaining = expense.Amount - postedPaymentAmount - supplierReturnCreditAmount;
 
         return new ExpenseSettlementSummary(
             expense.Id,
             expense.Amount,
             postedPaymentAmount,
+            supplierReturnCreditAmount,
             remaining < 0m ? 0m : remaining,
             remaining <= 0m && expense.Status == ExpenseStatus.Posted,
             expense.Currency);
@@ -207,7 +220,11 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
             excludingPaymentId: payment.Id,
             cancellationToken);
 
-        var remaining = expense.Amount - alreadyPosted;
+        // A posted supplier return credits part of this payable. Ignoring it here would let a
+        // payment drive the derived position below zero, which no reversal could explain.
+        var remaining = expense.Amount
+                        - alreadyPosted
+                        - await SumSupplierReturnCreditAsync(expenseId, cancellationToken);
 
         if (payment.Amount > remaining)
         {
@@ -215,6 +232,20 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
                 $"Payment would overpay the expense. Remaining amount is {remaining} {expense.Currency}.");
         }
     }
+
+    /// <summary>
+    /// Net supplier-return credit against the expense: posted credits less any that a return
+    /// reversal has restored.
+    /// </summary>
+    private async Task<decimal> SumSupplierReturnCreditAsync(
+        Guid expenseId,
+        CancellationToken cancellationToken) =>
+        -await dbContext.FinancialMovements.AsNoTracking()
+            .Where(movement => movement.ExpenseId == expenseId
+                               && (movement.Kind == FinancialMovementKind.SupplierReturnCredit
+                                   || movement.Kind
+                                   == FinancialMovementKind.SupplierReturnCreditReversal))
+            .SumAsync(movement => movement.SignedAmount, cancellationToken);
 
     private async Task LockOpeningEntryAndCheckRemainingAsync(
         SupplierPayment payment,
@@ -282,21 +313,99 @@ internal sealed class SupplierPaymentRepository(ConstructionErpDbContext dbConte
         await using var transaction =
             await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        // Reversing a payment restores the opening payable, so it must serialize against both a
-        // concurrent settlement post and a concurrent reversal of the opening itself. Expense
-        // payments keep their established behaviour and lock nothing extra here.
+        // Target first, then the settlement row. Every supplier-finance path takes the locks in
+        // this order — posting locks only the target, expense reversal locks only the expense —
+        // so no two of them can deadlock.
+        //
+        // Reversing a payment restores the payable position, so it must serialize against a
+        // concurrent settlement post and against a concurrent reversal of the target itself.
         if (original.SupplierOpeningEntryId is { } openingEntryId)
         {
             await dbContext.Database.ExecuteSqlInterpolatedAsync(
                 $"""SELECT 1 FROM "FinancialOpeningEntries" WHERE "Id" = {openingEntryId} FOR UPDATE""",
                 cancellationToken);
         }
+        else
+        {
+            await dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $"""SELECT 1 FROM "Expenses" WHERE "Id" = {original.ExpenseId} FOR UPDATE""",
+                cancellationToken);
+        }
+
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT 1 FROM "SupplierPayments" WHERE "Id" = {original.Id} FOR UPDATE""",
+            cancellationToken);
+
+        // The in-memory status change made by the service is discarded and re-decided from the
+        // locked row, so two concurrent reversals cannot both restore the money.
+        await dbContext.Entry(original).ReloadAsync(cancellationToken);
+
+        if (original.Status != PaymentStatus.Posted || original.ReversalOfPaymentId is not null)
+        {
+            throw new InvalidOperationException(
+                "Only a posted, non-reversed payment can be reversed.");
+        }
+
+        await EnsureTargetStillExistsAsync(original, cancellationToken);
+
+        original.MarkReversed(reversal.CreatedAtUtc);
 
         dbContext.SupplierPayments.Add(reversal);
         dbContext.FinancialMovements.Add(movement);
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (exception.InnerException is PostgresException
+            {
+                SqlState: PostgresErrorCodes.UniqueViolation,
+            })
+        {
+            // IX_SupplierPayments_ReversalOfPaymentId caught a race the checks above could not
+            // see. The caller gets a business explanation, never the constraint name.
+            throw new InvalidOperationException(
+                "This payment has already been reversed. Reload and try again.",
+                exception);
+        }
+
         await transaction.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Re-reads the payable source under the lock taken above. The reversal movement restores
+    /// this position, so a target that disappeared between the service's read and the lock must
+    /// stop the reversal rather than write a movement pointing at nothing.
+    /// </summary>
+    private async Task EnsureTargetStillExistsAsync(
+        SupplierPayment original,
+        CancellationToken cancellationToken)
+    {
+        if (original.SupplierOpeningEntryId is { } openingEntryId)
+        {
+            var entryExists = await dbContext.FinancialOpeningEntries
+                .AsNoTracking()
+                .AnyAsync(entry => entry.Id == openingEntryId, cancellationToken);
+
+            if (!entryExists)
+            {
+                throw new InvalidOperationException(
+                    "The opening entry this payment settles no longer exists.");
+            }
+
+            return;
+        }
+
+        var expenseExists = await dbContext.Expenses
+            .AsNoTracking()
+            .AnyAsync(expense => expense.Id == original.ExpenseId, cancellationToken);
+
+        if (!expenseExists)
+        {
+            throw new InvalidOperationException(
+                "The expense this payment settles no longer exists.");
+        }
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>

@@ -86,7 +86,8 @@ public sealed class UnitOfMeasureEndpointTests(PostgresDatabaseFixture database)
 
         var problem = await response.ReadProblemAsync();
 
-        Assert.Equal("Duplicate unit of measure code.", problem.Title);
+        Assert.Equal("Ölçü birimi kodu kullanılıyor.", problem.Title);
+        Assert.Equal(InventoryErrorCodes.DuplicateCode, problem.Code);
     }
 
     [Fact]

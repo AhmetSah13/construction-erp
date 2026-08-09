@@ -12,7 +12,9 @@ public sealed class CustomerReceivable
     private CustomerReceivable() { ReceivableNumber = Description = Currency = string.Empty; }
 
     private CustomerReceivable(Guid id, string number, CustomerReceivableDetails details,
-        ReceivableStatus status, Guid? reversalOfReceivableId, DateTime utcNow, DateTime? postedAtUtc)
+        ReceivableStatus status, Guid? reversalOfReceivableId, DateTime utcNow, DateTime? postedAtUtc,
+        CustomerReceivableSourceType sourceType = CustomerReceivableSourceType.Manual,
+        Guid? sourceDocumentId = null)
     {
         Id = id;
         ReceivableNumber = TextField.Required(number, ReceivableNumberMaxLength, "Receivable number");
@@ -20,6 +22,8 @@ public sealed class CustomerReceivable
         ReversalOfReceivableId = reversalOfReceivableId;
         CreatedAtUtc = UpdatedAtUtc = utcNow;
         PostedAtUtc = postedAtUtc;
+        SourceType = sourceType;
+        SourceDocumentId = sourceDocumentId;
         Description = Currency = string.Empty;
         Apply(details);
     }
@@ -39,6 +43,16 @@ public sealed class CustomerReceivable
     public DateTime UpdatedAtUtc { get; private set; }
     public DateTime? PostedAtUtc { get; private set; }
     public DateTime? ReversedAtUtc { get; private set; }
+    public CustomerReceivableSourceType SourceType { get; private set; }
+    public Guid? SourceDocumentId { get; private set; }
+
+    /// <summary>
+    /// A receivable a <c>MaterialSale</c> generated. Ordinary Finance receivable edit and
+    /// reversal workflows reject it; only the owning sale's own reversal may correct it,
+    /// mirroring <c>Expense.IsInventoryOwned</c> for purchase-receipt expenses.
+    /// </summary>
+    public bool IsInventoryOwned => SourceType is CustomerReceivableSourceType.MaterialSale
+        or CustomerReceivableSourceType.MaterialSaleReversal;
 
     public static CustomerReceivable CreateDraft(Guid id, CustomerReceivableDetails details,
         string number, DateTime utcNow) => new(id, number, details, ReceivableStatus.Draft, null, utcNow, null);
@@ -54,7 +68,39 @@ public sealed class CustomerReceivable
         return new CustomerReceivable(id, number,
             new CustomerReceivableDetails(original.CustomerPartyId, original.ProjectId,
                 original.ReceivableDate, original.DueDate, text, original.Amount, original.Currency),
-            ReceivableStatus.Posted, original.Id, utcNow, utcNow);
+            ReceivableStatus.Posted, original.Id, utcNow, utcNow,
+            original.IsInventoryOwned
+                ? CustomerReceivableSourceType.MaterialSaleReversal
+                : CustomerReceivableSourceType.Manual,
+            original.SourceDocumentId);
+    }
+
+    /// <summary>
+    /// Builds an already-posted receivable for a posted <c>MaterialSale</c>. The sale, not this
+    /// method's caller, decides the amount and description; this mirrors
+    /// <see cref="Expense.CreatePostedPurchaseReceipt"/> exactly.
+    /// </summary>
+    public static CustomerReceivable CreatePostedMaterialSale(
+        Guid id,
+        Guid materialSaleId,
+        Guid customerPartyId,
+        Guid? projectId,
+        DateOnly saleDate,
+        decimal amount,
+        string saleNumber,
+        DateTime utcNow)
+    {
+        if (materialSaleId == Guid.Empty)
+        {
+            throw new DomainRuleViolationException("Material sale identifier is required.");
+        }
+
+        var details = new CustomerReceivableDetails(
+            customerPartyId, projectId, saleDate, null, $"Malzeme satışı {saleNumber}", amount, Currencies.Try);
+
+        return new CustomerReceivable(
+            id, GenerateReceivableNumber(utcNow, id), details, ReceivableStatus.Posted, null, utcNow, utcNow,
+            CustomerReceivableSourceType.MaterialSale, materialSaleId);
     }
 
     public void Update(CustomerReceivableDetails details, DateTime utcNow)

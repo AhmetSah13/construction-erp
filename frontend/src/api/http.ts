@@ -162,6 +162,47 @@ export async function apiPut<T>(path: string, body?: unknown): Promise<T> {
   return sendUnsafe<T>('PUT', path, body);
 }
 
+/**
+ * Uploads a file (and any accompanying form fields) as `multipart/form-data`. The only other
+ * unsafe request shape in the app: everything else is JSON. Retries once on a stale antiforgery
+ * token, the same as {@link apiPost}.
+ */
+export async function apiPostForm<T>(path: string, formData: FormData): Promise<T> {
+  const token = await getAntiforgeryToken();
+  const response = await sendForm(path, formData, token);
+
+  if (response.ok) {
+    return parseBody<T>(response);
+  }
+
+  const problem = await readProblem(response);
+
+  if (response.status === 400 && problem.title === ANTIFORGERY_PROBLEM_TITLE) {
+    resetAntiforgeryToken();
+
+    const retry = await sendForm(path, formData, await getAntiforgeryToken());
+
+    if (retry.ok) {
+      return parseBody<T>(retry);
+    }
+
+    throw toApiError(retry.status, await readProblem(retry));
+  }
+
+  throw toApiError(response.status, problem);
+}
+
+function sendForm(path: string, formData: FormData, antiforgeryToken: string): Promise<Response> {
+  // No Content-Type header: the browser sets `multipart/form-data` with the correct boundary
+  // itself, which it cannot do if a header value overrides it.
+  return fetch(`${API_BASE_URL}${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { Accept: 'application/json', [ANTIFORGERY_HEADER]: antiforgeryToken },
+    body: formData,
+  });
+}
+
 async function sendUnsafe<T>(method: string, path: string, body: unknown): Promise<T> {
   const response = await send(method, path, body, await getAntiforgeryToken());
 

@@ -19,6 +19,10 @@ internal sealed class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
                 table.HasCheckConstraint(
                     "CK_Expenses_Amount_Positive",
                     $@"""Amount"" > 0");
+                table.HasCheckConstraint(
+                    "CK_Expenses_SourceIdentity",
+                    "((\"SourceType\" = 'Manual' AND \"SourceDocumentId\" IS NULL) " +
+                    "OR (\"SourceType\" <> 'Manual' AND \"SourceDocumentId\" IS NOT NULL))");
             });
 
         builder.HasKey(expense => expense.Id);
@@ -45,6 +49,11 @@ internal sealed class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
             .HasConversion<string>()
             .HasMaxLength(32);
 
+        builder.Property(expense => expense.SourceType)
+            .IsRequired()
+            .HasConversion<string>()
+            .HasMaxLength(40);
+
         builder.Property(expense => expense.ExpenseDate).IsRequired();
         builder.Property(expense => expense.CreatedAtUtc).IsRequired();
         builder.Property(expense => expense.UpdatedAtUtc).IsRequired();
@@ -62,8 +71,18 @@ internal sealed class ExpenseConfiguration : IEntityTypeConfiguration<Expense>
         builder.HasIndex(expense => expense.ProjectId)
             .HasDatabaseName("IX_Expenses_ProjectId");
 
+        // An expense may be reversed once: at most one counter-record may point at it. The
+        // service and the repository both check this, but only the index survives a race
+        // between two concurrent reversals (ADR-007, ADR-008).
         builder.HasIndex(expense => expense.ReversalOfExpenseId)
+            .IsUnique()
+            .HasFilter(@"""ReversalOfExpenseId"" IS NOT NULL")
             .HasDatabaseName("IX_Expenses_ReversalOfExpenseId");
+
+        builder.HasIndex(expense => new { expense.SourceType, expense.SourceDocumentId })
+            .IsUnique()
+            .HasFilter(@"""SourceDocumentId"" IS NOT NULL")
+            .HasDatabaseName("UX_Expenses_SourceType_SourceDocumentId");
 
         builder.HasOne<Party>()
             .WithMany()

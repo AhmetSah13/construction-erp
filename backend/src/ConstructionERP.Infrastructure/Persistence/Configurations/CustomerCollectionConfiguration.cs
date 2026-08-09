@@ -25,7 +25,11 @@ internal sealed class CustomerCollectionConfiguration : IEntityTypeConfiguration
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
         b.HasIndex(x => x.CollectionNumber).IsUnique(); b.HasIndex(x => new { x.Status, x.CollectionDate });
         b.HasIndex(x => x.CustomerReceivableId); b.HasIndex(x => x.CustomerPartyId);
-        b.HasIndex(x => x.FinancialAccountId); b.HasIndex(x => x.ReversalOfCollectionId);
+        b.HasIndex(x => x.FinancialAccountId);
+        b.HasIndex(x => x.ReversalOfCollectionId)
+            .IsUnique()
+            .HasFilter(@"""ReversalOfCollectionId"" IS NOT NULL")
+            .HasDatabaseName("IX_CustomerCollections_ReversalOfCollectionId");
 
         // Serves the outstanding sum for an opening entry directly.
         b.HasIndex(x => new { x.CustomerOpeningEntryId, x.Status, x.ReversalOfCollectionId })

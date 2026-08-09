@@ -1,6 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
-const baseURL = 'http://localhost:5173';
+const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:8080';
+
+loadDockerAdministrator();
 
 // Playwright's bundled Chromium build is unsigned. Windows "App Control for Business" /
 // Smart App Control refuses to launch it ("spawn UNKNOWN"). Setting PLAYWRIGHT_CHANNEL to
@@ -13,11 +17,11 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 2 : 0,
+  retries: 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL,
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
   },
   projects: [
     {
@@ -25,10 +29,39 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'], ...(channel ? { channel } : {}) },
     },
   ],
-  webServer: {
-    command: 'npm run dev',
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
 });
+
+function loadDockerAdministrator(): void {
+  if (process.env.E2E_ADMIN_EMAIL !== undefined && process.env.E2E_ADMIN_PASSWORD !== undefined) {
+    return;
+  }
+
+  const envPath = resolve(import.meta.dirname, '..', '.env');
+  if (!existsSync(envPath)) {
+    return;
+  }
+
+  const values = Object.fromEntries(
+    readFileSync(envPath, 'utf8')
+      .split(/\r?\n/u)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith('#'))
+      .map((line) => {
+        const separator = line.indexOf('=');
+        return separator < 0
+          ? [line, '']
+          : [line.slice(0, separator), line.slice(separator + 1)];
+      }),
+  );
+
+  if (process.env.E2E_ADMIN_EMAIL === undefined && values.BOOTSTRAP_ADMIN_EMAIL !== undefined) {
+    process.env.E2E_ADMIN_EMAIL = values.BOOTSTRAP_ADMIN_EMAIL;
+  }
+
+  if (
+    process.env.E2E_ADMIN_PASSWORD === undefined &&
+    values.BOOTSTRAP_ADMIN_PASSWORD !== undefined
+  ) {
+    process.env.E2E_ADMIN_PASSWORD = values.BOOTSTRAP_ADMIN_PASSWORD;
+  }
+}

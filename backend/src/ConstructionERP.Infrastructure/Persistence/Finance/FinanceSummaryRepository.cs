@@ -212,33 +212,62 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             movements = movements.Where(movement => movement.ValueDate <= toDate);
         }
 
-        var totals = await movements
+        // FinancialMovement has no Expense navigation, so the ownership test is a subquery over
+        // Expenses projected onto each movement. Inventory-owned (PurchaseReceipt) expenses are
+        // reported by the inventory module and must not be counted as operational project cost.
+        var manualExpenseIds = dbContext.Expenses.AsNoTracking()
+            .Where(expense => expense.SourceType == ExpenseSourceType.Manual)
+            .Select(expense => (Guid?)expense.Id);
+
+        var facts = movements.Select(movement => new
+        {
+            movement.Kind,
+            movement.ValueDate,
+            movement.SignedAmount,
+            movement.FinancialOpeningEntryId,
+            IsManualExpense = movement.ExpenseId != null
+                && manualExpenseIds.Contains(movement.ExpenseId),
+
+            // Distinguishes "settles no expense at all" (an opening-payable settlement) from
+            // "settles an inventory-owned expense". Only the latter is excluded here.
+            HasExpense = movement.ExpenseId != null,
+        });
+
+        var totals = await facts
             .GroupBy(_ => 1)
             .Select(group => new
             {
                 PostedExpenseAmount = group
-                    .Where(movement => movement.Kind == FinancialMovementKind.SupplierExpenseLiability)
+                    .Where(movement => movement.Kind == FinancialMovementKind.SupplierExpenseLiability
+                        && movement.IsManualExpense)
                     .Sum(movement => movement.SignedAmount),
                 ReversedExpenseAmount = group
                     .Where(movement =>
-                        movement.Kind == FinancialMovementKind.SupplierExpenseLiabilityReversal)
+                        movement.Kind == FinancialMovementKind.SupplierExpenseLiabilityReversal
+                        && movement.IsManualExpense)
                     .Sum(movement => -movement.SignedAmount),
                 NetProjectCost = group
                     .Where(movement =>
-                        movement.Kind == FinancialMovementKind.SupplierExpenseLiability
-                        || movement.Kind == FinancialMovementKind.SupplierExpenseLiabilityReversal)
+                        (movement.Kind == FinancialMovementKind.SupplierExpenseLiability
+                            || movement.Kind == FinancialMovementKind.SupplierExpenseLiabilityReversal)
+                        && movement.IsManualExpense)
                     .Sum(movement => movement.SignedAmount),
                 // Payments settling project expenses only, so this keeps the meaning it has had
                 // since ADR-008. Payments settling an opening payable are counted separately.
+                // Restricted to Manual expenses for the same reason the cost figures are: a
+                // payment against an inventory-owned liability that never entered NetProjectCost
+                // must not be subtracted from it in OutstandingSupplierPosition.
                 SupplierPaymentAmount = group
                     .Where(movement =>
                         movement.Kind == FinancialMovementKind.SupplierPaymentSettlement
-                        && movement.FinancialOpeningEntryId == null)
+                        && movement.FinancialOpeningEntryId == null
+                        && movement.IsManualExpense)
                     .Sum(movement => -movement.SignedAmount)
                     - group
                         .Where(movement =>
                             movement.Kind == FinancialMovementKind.SupplierPaymentSettlementReversal
-                            && movement.FinancialOpeningEntryId == null)
+                            && movement.FinancialOpeningEntryId == null
+                            && movement.IsManualExpense)
                         .Sum(movement => movement.SignedAmount),
 
                 OpeningSupplierPayableSettledAmount = group
@@ -252,7 +281,8 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
                             && movement.FinancialOpeningEntryId != null)
                         .Sum(movement => movement.SignedAmount),
                 PostedExpenseCount = group.Count(movement =>
-                    movement.Kind == FinancialMovementKind.SupplierExpenseLiability),
+                    movement.Kind == FinancialMovementKind.SupplierExpenseLiability
+                    && movement.IsManualExpense),
 
                 // Deliberately its own figure: a debt the company already owed is not a new
                 // project expense, so it never reaches PostedExpenseAmount or NetProjectCost.
@@ -272,12 +302,23 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             // grouping, and breakdown is an optional, typically date-scoped report.
             // Restricted to the kinds the breakdown reports, so an opening-only month cannot
             // add an all-zero row.
-            var lean = await movements
+            var lean = await facts
                 .Where(movement => ExpenseOrPaymentKinds.Contains(movement.Kind))
-                .Select(movement => new { movement.ValueDate, movement.Kind, movement.SignedAmount })
+                .Select(movement => new
+                {
+                    movement.ValueDate,
+                    movement.Kind,
+                    movement.SignedAmount,
+                    movement.IsManualExpense,
+                    movement.HasExpense,
+                })
                 .ToListAsync(cancellationToken);
 
             breakdown = lean
+                // Drops inventory-owned liabilities and the payments settling them. A movement
+                // with no expense at all (an opening-payable settlement) is unaffected, keeping
+                // the breakdown's established treatment of opening settlements.
+                .Where(movement => !movement.HasExpense || movement.IsManualExpense)
                 .GroupBy(movement => (movement.ValueDate.Year, movement.ValueDate.Month))
                 .OrderBy(group => group.Key.Year)
                 .ThenBy(group => group.Key.Month)
@@ -313,6 +354,42 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
         var openingSupplierPayable = totals?.OpeningSupplierPayableAmount ?? 0m;
         var openingSupplierSettled = totals?.OpeningSupplierPayableSettledAmount ?? 0m;
 
+        // Additive material figures (ADR-011 / ADR-007 INV-06 amendment): sourced only from
+        // FinancialPositionType.ProjectCost movements, so they cannot change any Payable-derived
+        // figure above. SignedAmount already carries the correct sign for each kind, so summing
+        // all four kinds together is exactly the net material cost effect.
+        var materialMovements = dbContext.FinancialMovements.AsNoTracking()
+            .Where(movement => movement.ProjectId == projectId
+                && movement.PositionType == FinancialPositionType.ProjectCost);
+
+        if (query.FromDate is { } materialFrom)
+        {
+            materialMovements = materialMovements.Where(movement => movement.ValueDate >= materialFrom);
+        }
+
+        if (query.ToDate is { } materialTo)
+        {
+            materialMovements = materialMovements.Where(movement => movement.ValueDate <= materialTo);
+        }
+
+        var materialTotals = await materialMovements
+            .GroupBy(_ => 1)
+            .Select(group => new
+            {
+                MaterialIssueCostAmount = group
+                    .Where(movement => movement.Kind == FinancialMovementKind.ProjectMaterialIssueCost)
+                    .Sum(movement => movement.SignedAmount),
+                MaterialReturnCreditAmount = group
+                    .Where(movement => movement.Kind == FinancialMovementKind.ProjectMaterialReturnCredit)
+                    .Sum(movement => -movement.SignedAmount),
+                NetMaterialCost = group.Sum(movement => movement.SignedAmount),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var materialIssueCostAmount = materialTotals?.MaterialIssueCostAmount ?? 0m;
+        var materialReturnCreditAmount = materialTotals?.MaterialReturnCreditAmount ?? 0m;
+        var netMaterialCost = materialTotals?.NetMaterialCost ?? 0m;
+
         return new ProjectCostSummaryResponse(
             project.Id,
             project.Code,
@@ -332,7 +409,11 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             // project cost, less everything paid against either. Distinct from NetProjectCost,
             // which stays a pure cost figure that no settlement touches.
             openingSupplierPayable - openingSupplierSettled + netProjectCost - supplierPaymentAmount,
-            openingSupplierSettled);
+            openingSupplierSettled,
+            materialIssueCostAmount,
+            materialReturnCreditAmount,
+            netMaterialCost,
+            netProjectCost + netMaterialCost);
     }
 
     public async Task<FinancialAccountSummaryResponse?> GetFinancialAccountSummaryAsync(

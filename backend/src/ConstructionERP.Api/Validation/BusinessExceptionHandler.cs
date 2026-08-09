@@ -1,4 +1,5 @@
 using ConstructionERP.Domain.Common;
+using ConstructionERP.Application.Inventory;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,6 +38,16 @@ internal sealed class BusinessExceptionHandler : IExceptionHandler
 
         var problem = exception switch
         {
+            InventoryOperationException inventory => Results.Problem(
+                title: inventory.Kind == Application.Common.OperationErrorKind.Validation
+                    ? "Geçersiz stok işlemi."
+                    : "İşlem gerçekleştirilemedi.",
+                detail: inventory.Message,
+                statusCode: inventory.Kind == Application.Common.OperationErrorKind.Validation
+                    ? StatusCodes.Status400BadRequest
+                    : StatusCodes.Status409Conflict,
+                extensions: new Dictionary<string, object?> { ["code"] = inventory.Code }),
+
             ArchivedRecordModificationException archived => Results.Problem(
                 title: "Record is archived.",
                 detail: archived.Message,

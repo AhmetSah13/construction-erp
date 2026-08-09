@@ -1,76 +1,109 @@
 # AI Workflow
 
-How AI-assisted sessions on this repository stay token-efficient and coherent
-across sessions, without turning documentation into a growing work log.
+This workflow lets an approved roadmap package be executed with a short instruction
+while keeping scope, decisions and repository history under human control.
 
-## Session shape
+## Sources of truth
 
-- **One main task per session.** Work the item in `docs/ACTIVE_TASK.md`, or an
-  explicitly scoped follow-up the user requests in-session. Don't pull in
-  unrelated roadmap items "while you're in there" — record them as a new
-  `docs/ROADMAP.md` task instead.
-- **Read first, in order:** `CLAUDE.md`, `docs/PROJECT_STATUS.md`,
-  `docs/ACTIVE_TASK.md`. These three are the standing context for any task; don't
-  re-derive them by scanning the repo.
-- **Inspect only what's listed.** `docs/ACTIVE_TASK.md` names the relevant files.
-  Read beyond that list only when a direct dependency is discovered while working
-  (a caller, a shared type, a test that exercises the change) — not for general
-  context.
-- **Plan before implementing.** A short, explicit plan, scoped to the active
-  task, before writing code.
+Read in this order:
 
-## Testing during work
+1. `CLAUDE.md` for standing engineering and safety rules.
+2. `docs/PROJECT_STATUS.md` for current reality.
+3. `docs/ROADMAP.md` for package sequence, gates, release boundary and branch group.
+4. `docs/ACTIVE_TASK.md` for the single next task.
+5. Relevant accepted ADRs and only the implementation files directly required by the
+   active package.
 
-- Run focused tests scoped to the files you changed while implementing.
-- Run full suites — backend build + test, frontend lint + build + test + e2e —
-  only at a package or PR boundary, not after every edit.
-- Never weaken, skip or hide a failing test to make a run green.
+Do not create a parallel work log, package roadmap or markdown file per task. Git and
+ADRs hold history; status, roadmap and active task are edited in place.
 
-## Reporting
+## Short-form package approval
 
-- Final reports are concise: what changed, what was run, what passed/failed, what
-  remains. Don't paste long logs — include only the relevant error or failure
-  output.
-- When `git diff --stat` conveys enough (a docs pass, a mechanical rename), don't
-  also enumerate every changed file line by line.
-- Don't narrate the task back before doing it; report results, not intentions.
+After the human has approved a package and its unresolved decision gates, an
+instruction such as **“Execute PKG-03 as approved”** authorizes routine implementation,
+tests and documentation updates inside that package's recorded scope. It does not
+authorize any prohibited action below.
 
-## History lives in Git and ADRs
+Before implementation, the agent must:
 
-- No separate work-log file, and no new markdown file per completed task.
-  Completed work is described by its commit(s) and, for anything that changes a
-  data model, an invariant, or a module boundary, an ADR in `docs/decisions/`.
-- `docs/PROJECT_STATUS.md` and `docs/ROADMAP.md` are snapshots: edit them in
-  place. Don't append dated log entries.
+- confirm the current branch matches the package branch group and preserve unrelated
+  worktree changes;
+- restate the package outcome, exclusions, dependencies, approved gates, checkpoint
+  boundaries and required tests in a short plan;
+- verify dependencies are genuinely complete rather than trusting stale prose;
+- stop if the package's human-review condition is already present.
 
-## Clean handoff at task completion
+Within an approved package the agent may autonomously perform routine internal tasks:
+inspect direct dependencies, implement the agreed backend/frontend/database slice,
+add focused tests, run non-destructive verification, fix in-scope failures, and update
+the four standing planning documents at the package boundary. It does not need new
+approval between mechanical substeps or checkpoint boundaries when behavior remains
+inside the approved contract.
 
-Before ending a session that completed or advanced a task:
+## Decision gates and stops
 
-1. Update `docs/ACTIVE_TASK.md` to the *next* task, not the one just finished.
-2. Update `docs/PROJECT_STATUS.md` to current reality (modules, risks, stage).
-3. Mark the finished item's status in `docs/ROADMAP.md` in place — don't delete or
-   duplicate it.
-4. Leave the repository at a clean, commit-ready checkpoint: no stray debug code,
-   no half-applied edits. Don't commit or push unless the user explicitly asked
-   for it in that session.
-5. Deliver the concise report above, then stop — don't start the next task
-   automatically.
+- Architecture, lifecycle, financial integrity, inventory integrity, security,
+  migration strategy and production-operation gates require explicit human approval.
+- Record a changed invariant or module boundary in an ADR before dependent code or
+  migration generation.
+- Routine implementation may proceed autonomously only after every gate named by the
+  package is settled.
+- Stop and report if evidence contradicts the approved design, a new major product
+  requirement appears, cross-module atomicity cannot be guaranteed, a destructive
+  operation seems necessary, or a human-review stop condition is reached.
+- Never turn an unresolved decision into an implementation default merely to keep
+  moving.
 
-## Model routing
+## Absolute prohibitions without separate explicit approval
 
-Match the model to what the task actually demands; the strongest model is not the
-default choice for every step.
+Package approval never authorizes:
 
-- **Strongest reasoning models:** architecture decisions, financial-integrity
-  design (anything touching the ledger, balances, or the Draft → Posted → Reversed
-  lifecycle), concurrency, security, and critical review of any of the above.
-- **Codex-class models:** backend implementation once the design is settled,
-  database migrations, and focused debugging of a known failure.
-- **Cursor / economical models:** frontend migration work, routine CRUD screens,
-  translation and copy, documentation edits, and targeted test-writing for
-  already-designed behavior.
+- commit, push, merge, tag, release or branch deletion;
+- destructive data operations, production/customer data access or irreversible reset;
+- production deployment or changing live infrastructure;
+- editing, squashing or replacing an applied migration;
+- silently changing or bypassing an ADR decision;
+- adding or materially upgrading a major dependency;
+- expanding product scope beyond package inclusions or absorbing an exclusion;
+- weakening, skipping or hiding tests, constraints, authorization or audit behavior.
 
-Avoid spending the strongest model's budget on mechanical work (renames,
-boilerplate CRUD, formatting) — reserve it for the decisions that are expensive to
-get wrong.
+When a package calls for checkpoint commits, leave a clean, commit-ready checkpoint and
+report the proposed commit boundary. Do not create the commit unless separately asked.
+
+## Implementation and testing cadence
+
+- Work in natural vertical slices; do not split merely to reduce context or tokens.
+- Keep Domain/Application/Infrastructure/API and module ownership boundaries intact.
+- Run focused tests while working. At a package boundary run the complete affected
+  backend build/tests, frontend lint/build/tests, real PostgreSQL integration tests,
+  required Playwright journeys and `git diff --check`.
+- Review every new migration and model snapshot for unrelated operations, unsafe
+  defaults, precision, constraints, indexes, foreign keys and downgrade behavior.
+- Never use EF InMemory for database rules and never substitute mocked concurrency for
+  required PostgreSQL tests.
+
+## Package handoff
+
+At completion:
+
+1. Prove all acceptance criteria and required tests, including failure/rollback paths.
+2. Update `docs/PROJECT_STATUS.md` to current facts.
+3. Update the package status in `docs/ROADMAP.md` without deleting its decisions.
+4. Replace `docs/ACTIVE_TASK.md` with exactly one next package.
+5. Leave only intentional, package-scoped changes and report checkpoint commit groups.
+6. Report what passed, what remains, decision outcomes and any residual risk; then stop.
+
+## Model and reasoning routing
+
+- **Strongest available reasoning:** package design, critical review, ADR decisions,
+  Finance/Inventory ledgers, decimal/valuation rules, concurrency and lock ordering,
+  security/permissions/audit, migrations with production data implications, and
+  deployment/backup/rollback architecture.
+- **High-reasoning Codex-class implementation:** settled domain/application/database
+  work, cross-module orchestration, migrations, PostgreSQL integration tests and hard
+  debugging.
+- **Balanced/economical implementation:** settled CRUD/UI, Turkish copy, component
+  tests, documentation cleanup and mechanical changes with focused verification.
+- Escalate to the strongest reasoning level whenever routine work exposes an unstated
+  invariant, financial/stock mismatch, security ambiguity or migration risk. Model
+  routing never relaxes review gates or safety rules.

@@ -1,5 +1,6 @@
 using ConstructionERP.Application.Common;
 using ConstructionERP.Application.Inventory;
+using ConstructionERP.Domain.Inventory;
 using Microsoft.EntityFrameworkCore;
 using WarehouseEntity = ConstructionERP.Domain.Inventory.Warehouse;
 
@@ -74,7 +75,126 @@ internal sealed class WarehouseRepository(ConstructionErpDbContext dbContext) : 
             cancellationToken);
     }
 
+    public async Task<Guid?> FindIdByCodeAsync(
+        string code,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedCode = WarehouseEntity.NormalizeCode(code);
+
+        return await dbContext.Warehouses.AsNoTracking()
+            .Where(warehouse => warehouse.NormalizedCode == normalizedCode)
+            .Select(warehouse => (Guid?)warehouse.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public void Add(WarehouseEntity warehouse) => dbContext.Warehouses.Add(warehouse);
+
+    public async Task SaveArchiveAsync(
+        WarehouseEntity warehouse,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        await dbContext.Database.ExecuteSqlInterpolatedAsync(
+            $"""SELECT 1 FROM "Warehouses" WHERE "Id" = {warehouse.Id} FOR UPDATE""",
+            cancellationToken);
+
+        var activeCount = await dbContext.Warehouses.AsNoTracking()
+            .CountAsync(candidate => !candidate.IsArchived, cancellationToken);
+        if (activeCount <= 1)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.LastActiveWarehouse,
+                "Son aktif depo arşivlenemez.");
+        }
+
+        var onHand = await dbContext.StockMovements.AsNoTracking()
+            .Where(movement => movement.WarehouseId == warehouse.Id)
+            .SumAsync(movement => movement.SignedQuantity, cancellationToken);
+        if (onHand != 0m)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.NonZeroStock,
+                "Stok miktarı sıfır olmayan depo arşivlenemez.");
+        }
+
+        var hasOpenDraft = await dbContext.StockDocuments.AsNoTracking()
+            .Where(document => document.Status == Domain.Inventory.StockDocumentStatus.Draft)
+            .SelectMany(document => document.Lines)
+            .AnyAsync(line => line.WarehouseId == warehouse.Id, cancellationToken);
+        if (hasOpenDraft)
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenStockDocument,
+                "Açık taslak stok belgesi olan depo arşivlenemez.");
+        }
+
+
+        if (await dbContext.GoodsReceipts.AsNoTracking().AnyAsync(receipt =>
+                receipt.Status == PurchasingDocumentStatus.Draft
+                && receipt.WarehouseId == warehouse.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenGoodsReceipt,
+                "Açık taslak mal kabulü olan depo arşivlenemez.");
+        }
+
+        if (await dbContext.SupplierReturns.AsNoTracking().AnyAsync(supplierReturn =>
+                supplierReturn.Status == PurchasingDocumentStatus.Draft
+                && supplierReturn.WarehouseId == warehouse.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenSupplierReturn,
+                "Açık taslak tedarikçi iadesi olan depo arşivlenemez.");
+        }
+
+        if (await dbContext.ProjectMaterialIssues.AsNoTracking().AnyAsync(issue =>
+                issue.Status == ProjectMaterialDocumentStatus.Draft
+                && issue.WarehouseId == warehouse.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenProjectIssue,
+                "Açık proje malzeme çıkışı kaydı bu kaydın arşivlenmesini engelliyor.");
+        }
+
+        if (await dbContext.ProjectMaterialReturns.AsNoTracking().AnyAsync(item =>
+                item.Status == ProjectMaterialDocumentStatus.Draft
+                && item.WarehouseId == warehouse.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenProjectReturn,
+                "Açık proje malzeme iadesi bu kaydın arşivlenmesini engelliyor.");
+        }
+
+        if (await dbContext.MaterialSales.AsNoTracking().AnyAsync(item =>
+                item.Status == SalesDocumentStatus.Draft
+                && item.WarehouseId == warehouse.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenMaterialSale,
+                "Açık taslak malzeme satışı olan depo arşivlenemez.");
+        }
+
+        if (await dbContext.CustomerReturns.AsNoTracking().AnyAsync(item =>
+                item.Status == SalesDocumentStatus.Draft
+                && item.WarehouseId == warehouse.Id, cancellationToken))
+        {
+            throw new InventoryOperationException(
+                OperationErrorKind.Conflict,
+                InventoryErrorCodes.OpenCustomerReturn,
+                "Açık taslak müşteri iadesi olan depo arşivlenemez.");
+        }
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+    }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken = default) =>
         dbContext.SaveChangesAsync(cancellationToken);

@@ -56,4 +56,41 @@ public enum FinancialMovementKind
 
     /// <summary>An opening reversal cancelled that pre-existing account position.</summary>
     FinancialAccountOpeningBalanceReversal = 14,
+
+    /// <summary>
+    /// A posted supplier return reduced the payable raised by the goods receipt it returns
+    /// against. The credit belongs to that receipt's expense; it is not a refund.
+    /// </summary>
+    SupplierReturnCredit = 15,
+
+    /// <summary>A supplier-return reversal restored the previously credited payable.</summary>
+    SupplierReturnCreditReversal = 16,
+
+    /// <summary>
+    /// A posted project material issue charged the project the frozen cost of the material it
+    /// consumed. No party, no account, no expense (ADR-007 INV-06 amendment).
+    /// </summary>
+    ProjectMaterialIssueCost = 17,
+
+    /// <summary>A project material issue reversal cancelled that project cost charge.</summary>
+    ProjectMaterialIssueCostReversal = 18,
+
+    /// <summary>
+    /// Unused material went back to the warehouse and the project's cost fell by the originally
+    /// frozen amount.
+    /// </summary>
+    ProjectMaterialReturnCredit = 19,
+
+    /// <summary>A project material return reversal restored the previously credited project cost.</summary>
+    ProjectMaterialReturnCreditReversal = 20,
+
+    /// <summary>
+    /// A posted customer return reduced the receivable raised by the material sale it returns
+    /// against, capped at what remained outstanding. The credit belongs to that sale's
+    /// receivable; it is not a cash refund (ADR-011 INV-07 return-refund decision gate).
+    /// </summary>
+    CustomerReturnCredit = 21,
+
+    /// <summary>A customer-return reversal restored the previously credited receivable.</summary>
+    CustomerReturnCreditReversal = 22,
 }

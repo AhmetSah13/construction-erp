@@ -16,6 +16,14 @@ export const FINANCIAL_MOVEMENT_KINDS = [
   'CustomerOpeningReceivableReversal',
   'FinancialAccountOpeningBalance',
   'FinancialAccountOpeningBalanceReversal',
+  'SupplierReturnCredit',
+  'SupplierReturnCreditReversal',
+  'ProjectMaterialIssueCost',
+  'ProjectMaterialIssueCostReversal',
+  'ProjectMaterialReturnCredit',
+  'ProjectMaterialReturnCreditReversal',
+  'CustomerReturnCredit',
+  'CustomerReturnCreditReversal',
 ] as const;
 
 export type FinancialMovementKind = (typeof FINANCIAL_MOVEMENT_KINDS)[number];
@@ -35,6 +43,14 @@ export const FINANCIAL_MOVEMENT_KIND_LABELS: Record<FinancialMovementKind, strin
   CustomerOpeningReceivableReversal: 'Müşteri Açılış Alacağı Ters Kaydı',
   FinancialAccountOpeningBalance: 'Kasa / Banka Açılış Tutarı',
   FinancialAccountOpeningBalanceReversal: 'Açılış Tutarı Ters Kaydı',
+  SupplierReturnCredit: 'Tedarikçi İadesi Kredisi',
+  SupplierReturnCreditReversal: 'Tedarikçi İadesi Kredisi Ters Kaydı',
+  ProjectMaterialIssueCost: 'Proje Malzeme Çıkışı Maliyeti',
+  ProjectMaterialIssueCostReversal: 'Proje Malzeme Çıkışı Maliyeti Ters Kaydı',
+  ProjectMaterialReturnCredit: 'Proje Malzeme İadesi Kredisi',
+  ProjectMaterialReturnCreditReversal: 'Proje Malzeme İadesi Kredisi Ters Kaydı',
+  CustomerReturnCredit: 'Müşteri İadesi Kredisi',
+  CustomerReturnCreditReversal: 'Müşteri İadesi Kredisi Ters Kaydı',
 };
 
 export interface PartyStatementRow {
@@ -106,6 +122,15 @@ export interface ProjectCostSummary {
   readonly openingSupplierPayableAmount?: number;
   readonly openingSupplierPayableSettledAmount?: number;
   readonly outstandingSupplierPosition?: number;
+  /**
+   * Frozen cost of project material issues net of returns (INV-06B), additive to
+   * `netProjectCost` rather than folded into it so the expense-only figure keeps its
+   * existing meaning. `totalProjectCost` is `netProjectCost + netMaterialCost`.
+   */
+  readonly materialIssueCostAmount?: number;
+  readonly materialReturnCreditAmount?: number;
+  readonly netMaterialCost?: number;
+  readonly totalProjectCost?: number;
 }
 
 export interface ProjectCostSummaryParams {

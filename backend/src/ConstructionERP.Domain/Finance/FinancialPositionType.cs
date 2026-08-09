@@ -24,4 +24,10 @@ public enum FinancialPositionType
 
     /// <summary>A cash or bank account position with no party current-account effect.</summary>
     Account,
+
+    /// <summary>
+    /// A project's material cost position: no party, no account, no expense. Project material
+    /// issue and return are internal cost events with no counterparty (ADR-007 INV-06 amendment).
+    /// </summary>
+    ProjectCost,
 }

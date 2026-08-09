@@ -2,12 +2,21 @@ import {
   Banknote,
   BookOpen,
   Building2,
+  ClipboardList,
   HandCoins,
+  HardHat,
   LayoutDashboard,
+  Package,
+  PackageX,
   PiggyBank,
   ReceiptText,
+  Ruler,
+  ShoppingCart,
+  Truck,
+  UploadCloud,
   Users,
   Wallet,
+  Warehouse,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -57,6 +66,44 @@ export const NAVIGATION: readonly NavigationGroup[] = [
       { to: '/opening-entries', label: 'Açılış Kayıtları', icon: BookOpen, end: false },
     ],
   },
+  {
+    title: 'Envanter',
+    items: [
+      { to: '/inventory/products', label: 'Ürünler', icon: Package, end: false },
+      { to: '/inventory/units-of-measure', label: 'Ölçü Birimleri', icon: Ruler, end: false },
+      { to: '/inventory/warehouses', label: 'Depolar', icon: Warehouse, end: false },
+      { to: '/inventory/opening-stock', label: 'Açılış Stoku', icon: BookOpen, end: false },
+      { to: '/inventory/adjustments', label: 'Stok Düzeltmeleri', icon: ClipboardList, end: false },
+      { to: '/inventory/goods-receipts', label: 'Mal Girişleri', icon: Truck, end: false },
+      { to: '/inventory/supplier-returns', label: 'Tedarikçi İadeleri', icon: PackageX, end: false },
+      {
+        to: '/inventory/project-material-issues',
+        label: 'Proje Malzeme Çıkışları',
+        icon: HardHat,
+        end: false,
+      },
+      {
+        to: '/inventory/project-material-returns',
+        label: 'Proje Malzeme İadeleri',
+        icon: PackageX,
+        end: false,
+      },
+      {
+        to: '/inventory/material-sales',
+        label: 'Malzeme Satışları',
+        icon: ShoppingCart,
+        end: false,
+      },
+      {
+        to: '/inventory/customer-returns',
+        label: 'Müşteri İadeleri',
+        icon: PackageX,
+        end: false,
+      },
+      // Import sits last: a one-time or occasional migration tool, not a daily entry.
+      { to: '/inventory/import', label: 'İçe Aktarma', icon: UploadCloud, end: false },
+    ],
+  },
 ];
 
 /** The page title shown in the header, keyed by the route the reader is on. */
@@ -69,6 +116,18 @@ const PAGE_TITLES: readonly (readonly [string, string])[] = [
   ['/customer-receivables', 'Müşteri Alacakları'],
   ['/customer-collections', 'Müşteri Tahsilatları'],
   ['/opening-entries', 'Açılış Kayıtları'],
+  ['/inventory/products', 'Ürünler'],
+  ['/inventory/units-of-measure', 'Ölçü Birimleri'],
+  ['/inventory/warehouses', 'Depolar'],
+  ['/inventory/opening-stock', 'Açılış Stoku'],
+  ['/inventory/adjustments', 'Stok Düzeltmeleri'],
+  ['/inventory/goods-receipts', 'Mal Girişleri'],
+  ['/inventory/supplier-returns', 'Tedarikçi İadeleri'],
+  ['/inventory/project-material-issues', 'Proje Malzeme Çıkışları'],
+  ['/inventory/project-material-returns', 'Proje Malzeme İadeleri'],
+  ['/inventory/material-sales', 'Malzeme Satışları'],
+  ['/inventory/customer-returns', 'Müşteri İadeleri'],
+  ['/inventory/import', 'İçe Aktarma'],
 ];
 
 /**

@@ -43,6 +43,28 @@ public sealed class ConstructionErpDbContext(DbContextOptions<ConstructionErpDbC
 
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
 
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+
+    public DbSet<StockDocument> StockDocuments => Set<StockDocument>();
+
+    public DbSet<StockCostEntry> StockCostEntries => Set<StockCostEntry>();
+
+    public DbSet<StockValuationOpening> StockValuationOpenings => Set<StockValuationOpening>();
+
+    public DbSet<GoodsReceipt> GoodsReceipts => Set<GoodsReceipt>();
+
+    public DbSet<SupplierReturn> SupplierReturns => Set<SupplierReturn>();
+
+    public DbSet<ProjectMaterialIssue> ProjectMaterialIssues => Set<ProjectMaterialIssue>();
+
+    public DbSet<ProjectMaterialReturn> ProjectMaterialReturns => Set<ProjectMaterialReturn>();
+
+    public DbSet<MaterialSale> MaterialSales => Set<MaterialSale>();
+
+    public DbSet<CustomerReturn> CustomerReturns => Set<CustomerReturn>();
+
+    public DbSet<ImportBatch> ImportBatches => Set<ImportBatch>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         // Configures the ASP.NET Core Identity model first, so assembly configurations below

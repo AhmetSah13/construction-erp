@@ -26,6 +26,37 @@ import OpeningEntryFormPage from './finance/OpeningEntryFormPage';
 import SupplierPaymentDetailPage from './finance/SupplierPaymentDetailPage';
 import SupplierPaymentFormPage from './finance/SupplierPaymentFormPage';
 import SupplierPaymentsListPage from './finance/SupplierPaymentsListPage';
+import GoodsReceiptDetailPage from './inventory/GoodsReceiptDetailPage';
+import GoodsReceiptFormPage from './inventory/GoodsReceiptFormPage';
+import GoodsReceiptsListPage from './inventory/GoodsReceiptsListPage';
+import ImportPage from './inventory/ImportPage';
+import CustomerReturnDetailPage from './inventory/CustomerReturnDetailPage';
+import CustomerReturnFormPage from './inventory/CustomerReturnFormPage';
+import CustomerReturnsListPage from './inventory/CustomerReturnsListPage';
+import MaterialSaleDetailPage from './inventory/MaterialSaleDetailPage';
+import MaterialSaleFormPage from './inventory/MaterialSaleFormPage';
+import MaterialSalesListPage from './inventory/MaterialSalesListPage';
+import ProductDetailPage from './inventory/ProductDetailPage';
+import ProductFormPage from './inventory/ProductFormPage';
+import ProductsListPage from './inventory/ProductsListPage';
+import ProjectMaterialIssueDetailPage from './inventory/ProjectMaterialIssueDetailPage';
+import ProjectMaterialIssueFormPage from './inventory/ProjectMaterialIssueFormPage';
+import ProjectMaterialIssuesListPage from './inventory/ProjectMaterialIssuesListPage';
+import ProjectMaterialReturnDetailPage from './inventory/ProjectMaterialReturnDetailPage';
+import ProjectMaterialReturnFormPage from './inventory/ProjectMaterialReturnFormPage';
+import ProjectMaterialReturnsListPage from './inventory/ProjectMaterialReturnsListPage';
+import StockDocumentDetailPage from './inventory/StockDocumentDetailPage';
+import StockDocumentFormPage from './inventory/StockDocumentFormPage';
+import StockDocumentsListPage from './inventory/StockDocumentsListPage';
+import SupplierReturnDetailPage from './inventory/SupplierReturnDetailPage';
+import SupplierReturnFormPage from './inventory/SupplierReturnFormPage';
+import SupplierReturnsListPage from './inventory/SupplierReturnsListPage';
+import UnitOfMeasureDetailPage from './inventory/UnitOfMeasureDetailPage';
+import UnitOfMeasureFormPage from './inventory/UnitOfMeasureFormPage';
+import UnitsOfMeasureListPage from './inventory/UnitsOfMeasureListPage';
+import WarehouseDetailPage from './inventory/WarehouseDetailPage';
+import WarehouseFormPage from './inventory/WarehouseFormPage';
+import WarehousesListPage from './inventory/WarehousesListPage';
 import PartiesListPage from './parties/PartiesListPage';
 import PartyDetailPage from './parties/PartyDetailPage';
 import PartyFormPage from './parties/PartyFormPage';
@@ -136,6 +167,72 @@ export default function App() {
         <Route path="opening-entries/new" element={<OpeningEntryFormPage />} />
         <Route path="opening-entries/:id" element={<OpeningEntryDetailPage />} />
         <Route path="opening-entries/:id/edit" element={<OpeningEntryFormPage />} />
+
+        <Route path="inventory/products" element={<ProductsListPage />} />
+        <Route path="inventory/products/new" element={<ProductFormPage />} />
+        <Route path="inventory/products/:id" element={<ProductDetailPage />} />
+        <Route path="inventory/products/:id/edit" element={<ProductFormPage />} />
+
+        <Route path="inventory/units-of-measure" element={<UnitsOfMeasureListPage />} />
+        <Route path="inventory/units-of-measure/new" element={<UnitOfMeasureFormPage />} />
+        <Route path="inventory/units-of-measure/:id" element={<UnitOfMeasureDetailPage />} />
+        <Route path="inventory/units-of-measure/:id/edit" element={<UnitOfMeasureFormPage />} />
+
+        <Route path="inventory/warehouses" element={<WarehousesListPage />} />
+        <Route path="inventory/warehouses/new" element={<WarehouseFormPage />} />
+        <Route path="inventory/warehouses/:id" element={<WarehouseDetailPage />} />
+        <Route path="inventory/warehouses/:id/edit" element={<WarehouseFormPage />} />
+
+        <Route path="inventory/opening-stock" element={<StockDocumentsListPage type="OpeningStock" />} />
+        <Route path="inventory/opening-stock/new" element={<StockDocumentFormPage type="OpeningStock" />} />
+        <Route path="inventory/opening-stock/:id" element={<StockDocumentDetailPage type="OpeningStock" />} />
+        <Route path="inventory/opening-stock/:id/edit" element={<StockDocumentFormPage type="OpeningStock" />} />
+
+        <Route path="inventory/adjustments" element={<StockDocumentsListPage type="Adjustment" />} />
+        <Route path="inventory/adjustments/new" element={<StockDocumentFormPage type="Adjustment" />} />
+        <Route path="inventory/adjustments/:id" element={<StockDocumentDetailPage type="Adjustment" />} />
+        <Route path="inventory/adjustments/:id/edit" element={<StockDocumentFormPage type="Adjustment" />} />
+
+        <Route path="inventory/goods-receipts" element={<GoodsReceiptsListPage />} />
+        <Route path="inventory/goods-receipts/new" element={<GoodsReceiptFormPage />} />
+        <Route path="inventory/goods-receipts/:id" element={<GoodsReceiptDetailPage />} />
+        <Route path="inventory/goods-receipts/:id/edit" element={<GoodsReceiptFormPage />} />
+
+        <Route path="inventory/supplier-returns" element={<SupplierReturnsListPage />} />
+        <Route path="inventory/supplier-returns/new" element={<SupplierReturnFormPage />} />
+        <Route path="inventory/supplier-returns/:id" element={<SupplierReturnDetailPage />} />
+        <Route path="inventory/supplier-returns/:id/edit" element={<SupplierReturnFormPage />} />
+
+        <Route path="inventory/project-material-issues" element={<ProjectMaterialIssuesListPage />} />
+        <Route path="inventory/project-material-issues/new" element={<ProjectMaterialIssueFormPage />} />
+        <Route path="inventory/project-material-issues/:id" element={<ProjectMaterialIssueDetailPage />} />
+        <Route
+          path="inventory/project-material-issues/:id/edit"
+          element={<ProjectMaterialIssueFormPage />}
+        />
+
+        <Route path="inventory/project-material-returns" element={<ProjectMaterialReturnsListPage />} />
+        <Route path="inventory/project-material-returns/new" element={<ProjectMaterialReturnFormPage />} />
+        <Route
+          path="inventory/project-material-returns/:id"
+          element={<ProjectMaterialReturnDetailPage />}
+        />
+        <Route
+          path="inventory/project-material-returns/:id/edit"
+          element={<ProjectMaterialReturnFormPage />}
+        />
+
+        <Route path="inventory/material-sales" element={<MaterialSalesListPage />} />
+        <Route path="inventory/material-sales/new" element={<MaterialSaleFormPage />} />
+        <Route path="inventory/material-sales/:id" element={<MaterialSaleDetailPage />} />
+        <Route path="inventory/material-sales/:id/edit" element={<MaterialSaleFormPage />} />
+
+        <Route path="inventory/customer-returns" element={<CustomerReturnsListPage />} />
+        <Route path="inventory/customer-returns/new" element={<CustomerReturnFormPage />} />
+        <Route path="inventory/customer-returns/:id" element={<CustomerReturnDetailPage />} />
+        <Route path="inventory/customer-returns/:id/edit" element={<CustomerReturnFormPage />} />
+
+        <Route path="inventory/import" element={<ImportPage />} />
 
         <Route path="*" element={<NotFoundPage />} />
       </Route>

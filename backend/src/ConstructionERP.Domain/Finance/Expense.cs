@@ -36,7 +36,9 @@ public sealed class Expense
         ExpenseStatus status,
         Guid? reversalOfExpenseId,
         DateTime utcNow,
-        DateTime? postedAtUtc)
+        DateTime? postedAtUtc,
+        ExpenseSourceType sourceType = ExpenseSourceType.Manual,
+        Guid? sourceDocumentId = null)
     {
         Id = id;
         ExpenseNumber = TextField.Required(expenseNumber, ExpenseNumberMaxLength, "Expense number");
@@ -45,6 +47,8 @@ public sealed class Expense
         Status = status;
         ReversalOfExpenseId = reversalOfExpenseId;
         PostedAtUtc = postedAtUtc;
+        SourceType = sourceType;
+        SourceDocumentId = sourceDocumentId;
         Description = string.Empty;
         Currency = string.Empty;
 
@@ -81,6 +85,13 @@ public sealed class Expense
     public DateTime? PostedAtUtc { get; private set; }
 
     public DateTime? ReversedAtUtc { get; private set; }
+
+    public ExpenseSourceType SourceType { get; private set; }
+
+    public Guid? SourceDocumentId { get; private set; }
+
+    public bool IsInventoryOwned => SourceType is ExpenseSourceType.PurchaseReceipt
+        or ExpenseSourceType.PurchaseReceiptReversal;
 
     public static Expense CreateDraft(
         ExpenseDetails details,
@@ -140,7 +151,45 @@ public sealed class Expense
             ExpenseStatus.Posted,
             original.Id,
             utcNow,
-            utcNow);
+            utcNow,
+            original.IsInventoryOwned
+                ? ExpenseSourceType.PurchaseReceiptReversal
+                : ExpenseSourceType.Manual,
+            original.SourceDocumentId);
+    }
+
+    public static Expense CreatePostedPurchaseReceipt(
+        Guid id,
+        Guid goodsReceiptId,
+        Guid supplierPartyId,
+        DateOnly receiptDate,
+        decimal amount,
+        string receiptNumber,
+        DateTime utcNow)
+    {
+        if (goodsReceiptId == Guid.Empty)
+        {
+            throw new DomainRuleViolationException("Goods receipt identifier is required.");
+        }
+
+        var details = new ExpenseDetails(
+            supplierPartyId,
+            null,
+            receiptDate,
+            $"Mal kabulü {receiptNumber}",
+            amount,
+            Currencies.Try);
+
+        return new Expense(
+            id,
+            GenerateExpenseNumber(utcNow, id),
+            details,
+            ExpenseStatus.Posted,
+            null,
+            utcNow,
+            utcNow,
+            ExpenseSourceType.PurchaseReceipt,
+            goodsReceiptId);
     }
 
     public void Update(ExpenseDetails details, DateTime utcNow)

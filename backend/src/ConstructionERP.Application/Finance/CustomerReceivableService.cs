@@ -35,6 +35,7 @@ public sealed class CustomerReceivableService(ICustomerReceivableRepository rece
     {
         var item = await receivables.FindAsync(id, ct);
         if (item is null) return OperationResult.Failure<CustomerReceivableResponse>(NotFound(id));
+        if (item.IsInventoryOwned) return InventoryOwnedConflict();
         if (item.Status != ReceivableStatus.Draft) return OperationResult.Failure<CustomerReceivableResponse>(OperationError.Conflict("Receivable is not a draft.", "Only a draft receivable can be modified."));
         var error = await ValidateReferencesAsync(request, ct); if (error is not null) return OperationResult.Failure<CustomerReceivableResponse>(error);
         item.Update(Details(request), timeProvider.GetUtcNow().UtcDateTime); await receivables.SaveChangesAsync(ct);
@@ -45,6 +46,7 @@ public sealed class CustomerReceivableService(ICustomerReceivableRepository rece
     {
         var item = await receivables.FindAsync(id, ct);
         if (item is null) return OperationResult.Failure<CustomerReceivableResponse>(NotFound(id));
+        if (item.IsInventoryOwned) return InventoryOwnedConflict();
         if (item.Status != ReceivableStatus.Draft) return OperationResult.Failure<CustomerReceivableResponse>(OperationError.Conflict("Receivable cannot be posted.", "Only a draft receivable can be posted."));
         var request = new CustomerReceivableWriteRequest(item.CustomerPartyId, item.ProjectId, item.ReceivableDate, item.DueDate, item.Description, item.Amount, item.Currency);
         var error = await ValidateReferencesAsync(request, ct); if (error is not null) return OperationResult.Failure<CustomerReceivableResponse>(error);
@@ -57,6 +59,7 @@ public sealed class CustomerReceivableService(ICustomerReceivableRepository rece
     {
         var item = await receivables.FindAsync(id, ct);
         if (item is null) return OperationResult.Failure<CustomerReceivableResponse>(NotFound(id));
+        if (item.IsInventoryOwned) return InventoryOwnedConflict();
         if (item.Status == ReceivableStatus.Draft) return Conflict("A draft receivable cannot be reversed.");
         if (item.Status == ReceivableStatus.Reversed) return Conflict("This receivable has already been reversed.");
         if (item.ReversalOfReceivableId is not null) return Conflict("A reversal counter-record cannot itself be reversed.");
@@ -83,4 +86,9 @@ public sealed class CustomerReceivableService(ICustomerReceivableRepository rece
     private static CustomerReceivableDetails Details(CustomerReceivableWriteRequest r) => new(r.CustomerPartyId!.Value, r.ProjectId, r.ReceivableDate!.Value, r.DueDate, r.Description, r.Amount!.Value, r.Currency);
     private static OperationError NotFound(Guid id) => OperationError.NotFound($"No customer receivable exists with identifier {id}.");
     private static OperationResult<CustomerReceivableResponse> Conflict(string detail) => OperationResult.Failure<CustomerReceivableResponse>(OperationError.Conflict("Receivable operation conflict.", detail));
+    private static OperationResult<CustomerReceivableResponse> InventoryOwnedConflict() =>
+        OperationResult.Failure<CustomerReceivableResponse>(OperationError.Conflict(
+            "Satış alacağı değiştirilemez.",
+            "Malzeme satışından üretilen alacak yalnızca satış belgesi üzerinden yönetilebilir.",
+            "material_sale_owned_receivable"));
 }

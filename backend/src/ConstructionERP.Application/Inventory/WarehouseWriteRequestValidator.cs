@@ -15,11 +15,11 @@ public sealed class WarehouseWriteRequestValidator : AbstractValidator<Warehouse
     public WarehouseWriteRequestValidator()
     {
         RuleFor(request => request.Code)
-            .NotEmpty().WithMessage("Code is required.")
+            .NotEmpty().WithMessage("Depo kodu zorunludur.")
             .MaximumLength(Warehouse.CodeMaxLength);
 
         RuleFor(request => request.Name)
-            .NotEmpty().WithMessage("Name is required.")
+            .NotEmpty().WithMessage("Depo adı zorunludur.")
             .MaximumLength(Warehouse.NameMaxLength);
     }
 }

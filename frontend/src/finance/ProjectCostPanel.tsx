@@ -100,6 +100,39 @@ export default function ProjectCostPanel({ projectId }: ProjectCostPanelProps) {
                 </div>
               </dl>
 
+              {/* Material issue/return cost (INV-06B) is additive to the expense figures
+                  above, not folded into Net Proje Maliyeti, so that field keeps its
+                  existing meaning; Toplam Proje Maliyeti is the combined headline figure. */}
+              <section className="mt-4" aria-label="Malzeme Maliyeti">
+                <h4 className="text-sm font-semibold text-neutral-800">Malzeme Maliyeti</h4>
+                <dl className="mt-2 grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                    <dt className="text-xs font-medium text-neutral-500">Malzeme Çıkış Maliyeti</dt>
+                    <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                      {formatTry(summary.data.materialIssueCostAmount ?? 0)}
+                    </dd>
+                  </div>
+                  <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                    <dt className="text-xs font-medium text-neutral-500">Malzeme İade Kredisi</dt>
+                    <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                      {formatTry(summary.data.materialReturnCreditAmount ?? 0)}
+                    </dd>
+                  </div>
+                  <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                    <dt className="text-xs font-medium text-neutral-500">Net Malzeme Maliyeti</dt>
+                    <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                      {formatTry(summary.data.netMaterialCost ?? 0)}
+                    </dd>
+                  </div>
+                  <div className="rounded-md border border-border bg-accent-50 px-3 py-2.5">
+                    <dt className="text-xs font-medium text-neutral-500">Toplam Proje Maliyeti</dt>
+                    <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-neutral-900">
+                      {formatTry(summary.data.totalProjectCost ?? summary.data.netProjectCost)}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
               {/* The opening position is reported under its own names, outside the
                   cost figures above, so Net Proje Maliyeti keeps its meaning. */}
               <section

@@ -1,4 +1,5 @@
 using ConstructionERP.Application.Common;
+using ConstructionERP.Application.Inventory;
 using ConstructionERP.Domain.Parties;
 
 namespace ConstructionERP.Application.Parties;
@@ -12,7 +13,11 @@ namespace ConstructionERP.Application.Parties;
 /// filter. What is left here is what validation cannot know on its own: whether the record
 /// exists and whether its current state allows the change.
 /// </remarks>
-public sealed class PartyService(IPartyRepository parties, TimeProvider timeProvider)
+public sealed class PartyService(
+    IPartyRepository parties,
+    IGoodsReceiptRepository goodsReceipts,
+    ISupplierReturnRepository supplierReturns,
+    TimeProvider timeProvider)
 {
     public Task<PagedResult<PartyResponse>> SearchAsync(
         PartyListQuery query,
@@ -111,6 +116,23 @@ public sealed class PartyService(IPartyRepository parties, TimeProvider timeProv
             return OperationResult.Failure<PartyResponse>(OperationError.Conflict(
                 "Already archived.",
                 "This party is already archived."));
+        }
+
+
+        if (await goodsReceipts.HasOpenDraftForSupplierAsync(id, cancellationToken))
+        {
+            return OperationResult.Failure<PartyResponse>(OperationError.Conflict(
+                "Tedarikçi arşivlenemez.",
+                "Açık taslak mal kabulü olan tedarikçi arşivlenemez.",
+                InventoryErrorCodes.OpenGoodsReceipt));
+        }
+
+        if (await supplierReturns.HasOpenDraftForSupplierAsync(id, cancellationToken))
+        {
+            return OperationResult.Failure<PartyResponse>(OperationError.Conflict(
+                "Tedarikçi arşivlenemez.",
+                "Açık taslak tedarikçi iadesi olan tedarikçi arşivlenemez.",
+                InventoryErrorCodes.OpenSupplierReturn));
         }
 
         party.Archive(timeProvider.GetUtcNow().UtcDateTime);
