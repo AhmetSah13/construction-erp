@@ -231,6 +231,17 @@ export default function GoodsReceiptDetailPage() {
             <CardHeader
               title="Ödeme Özeti"
               description="Özet, sunucunun settlement-summary yanıtından gelir; React tarafında hesaplanmaz."
+              action={
+                settlement.isSuccess &&
+                !settlement.data.isFullySettled && (
+                  <ButtonLink
+                    to={`/payments/new?expenseId=${data.expenseId}`}
+                    variant="outline"
+                  >
+                    Ödeme Kaydet
+                  </ButtonLink>
+                )
+              }
             />
             <CardBody>
               {settlement.isPending && <LoadingBlock label="Ödeme özeti yükleniyor…" rows={3} />}

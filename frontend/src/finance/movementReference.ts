@@ -51,5 +51,17 @@ export function movementReferenceHref(row: FinancialAccountMovementRow): string 
 
       return receivableId === null ? null : `/customer-receivables/${receivableId}`;
     }
+    // These kinds settle a party or project position, never a cash/bank account, so
+    // they cannot appear in a financial account's own activity feed; kept here only
+    // so the switch stays exhaustive against the full FinancialMovementKind union.
+    case 'SupplierReturnCredit':
+    case 'SupplierReturnCreditReversal':
+    case 'ProjectMaterialIssueCost':
+    case 'ProjectMaterialIssueCostReversal':
+    case 'ProjectMaterialReturnCredit':
+    case 'ProjectMaterialReturnCreditReversal':
+    case 'CustomerReturnCredit':
+    case 'CustomerReturnCreditReversal':
+      return null;
   }
 }
