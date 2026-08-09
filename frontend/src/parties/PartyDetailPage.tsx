@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import PartyStatementPanel from '../finance/PartyStatementPanel';
@@ -11,6 +11,7 @@ import { Card, CardBody, CardHeader } from '../ui/Card';
 import { cn } from '../ui/cn';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { archiveParty, getParty, restoreParty } from './partiesApi';
 import {
@@ -59,11 +60,7 @@ export default function PartyDetailPage() {
   }
 
   if (party.isError) {
-    return (
-      <Alert tone="danger" title="Cari yüklenemedi">
-        {toMessage(party.error)}
-      </Alert>
-    );
+    return <PageError title="Cari yüklenemedi">{toMessage(party.error)}</PageError>;
   }
 
   const data = party.data;
@@ -229,12 +226,6 @@ export default function PartyDetailPage() {
           gösterilir.
         </Alert>
       )}
-
-      <p className="mt-4">
-        <Link to="/parties" className="text-sm text-accent-700 hover:underline">
-          Carilere dön
-        </Link>
-      </p>
 
       <ConfirmDialog
         open={confirmKind === 'archive'}

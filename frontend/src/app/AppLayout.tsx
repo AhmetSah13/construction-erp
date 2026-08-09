@@ -6,6 +6,7 @@ import { signOut, type AuthenticatedUser } from '../auth/authApi';
 import { cn } from '../ui/cn';
 import Drawer from '../ui/Drawer';
 import { Alert } from '../ui/Feedback';
+import ShellBackNav from '../ui/ShellBackNav';
 import UserMenu from '../ui/UserMenu';
 import { pageTitleFor } from './navigation';
 import SidebarNav, { ProductMark } from './SidebarNav';
@@ -13,6 +14,33 @@ import SidebarNav, { ProductMark } from './SidebarNav';
 interface AppLayoutProps {
   readonly user: AuthenticatedUser;
   readonly onSignedOut: () => void;
+}
+
+/**
+ * Where the reader's choice of rail-or-full sidebar is kept between visits.
+ *
+ * `localStorage` rather than a settings service: this is one boolean about how
+ * one browser looks, it has no meaning on the server, and losing it costs the
+ * reader a single click.
+ */
+const COLLAPSED_KEY = 'construction-erp.sidebar-collapsed';
+
+function readCollapsedPreference(): boolean {
+  try {
+    return window.localStorage.getItem(COLLAPSED_KEY) === 'true';
+  } catch {
+    // Private browsing and blocked storage both throw here. The menu still
+    // works; it just starts open.
+    return false;
+  }
+}
+
+function writeCollapsedPreference(collapsed: boolean): void {
+  try {
+    window.localStorage.setItem(COLLAPSED_KEY, String(collapsed));
+  } catch {
+    // Nothing to recover: the preference simply does not survive the session.
+  }
 }
 
 /**
@@ -27,11 +55,16 @@ export default function AppLayout({ user, onSignedOut }: AppLayoutProps) {
   const { pathname } = useLocation();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(readCollapsedPreference);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+
+  const setCollapsedAndRemember = useCallback((next: boolean) => {
+    setCollapsed(next);
+    writeCollapsedPreference(next);
+  }, []);
 
   async function handleSignOut(): Promise<void> {
     setSigningOut(true);
@@ -58,14 +91,18 @@ export default function AppLayout({ user, onSignedOut }: AppLayoutProps) {
       {/* Desktop sidebar. Hidden below `lg`, where the drawer takes over. */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-30 hidden flex-col bg-surface-inverse transition-[width] lg:flex',
+          'fixed inset-y-0 left-0 z-30 hidden flex-col bg-surface-inverse lg:flex',
+          'transition-[width] duration-200 ease-out',
           collapsed ? 'w-sidebar-collapsed' : 'w-sidebar',
         )}
       >
-        <ProductMark collapsed={collapsed} />
+        <ProductMark
+          collapsed={collapsed}
+          onToggleCollapsed={() => setCollapsedAndRemember(!collapsed)}
+        />
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <SidebarNav collapsed={collapsed} />
+          <SidebarNav collapsed={collapsed} onExpand={() => setCollapsedAndRemember(false)} />
         </div>
 
         <div
@@ -74,10 +111,17 @@ export default function AppLayout({ user, onSignedOut }: AppLayoutProps) {
             collapsed ? 'flex justify-center' : '',
           )}
         >
+          {/* `border-0` and an explicit background: `App.css` paints the bare
+              `button` element white for the pages that predate the design
+              system, which would otherwise show through on the dark rail. */}
           <button
             type="button"
-            onClick={() => setCollapsed((previous) => !previous)}
-            className="focus-ring inline-flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm text-neutral-400 hover:bg-white/5 hover:text-neutral-0"
+            onClick={() => setCollapsedAndRemember(!collapsed)}
+            title={collapsed ? 'Menüyü genişlet' : 'Menüyü daralt'}
+            className={cn(
+              'focus-ring inline-flex h-9 items-center gap-2.5 rounded-md border-0 bg-transparent',
+              'px-2.5 text-sm text-neutral-400 transition-colors hover:bg-white/5 hover:text-neutral-0',
+            )}
             aria-pressed={collapsed}
           >
             {collapsed ? (
@@ -98,7 +142,9 @@ export default function AppLayout({ user, onSignedOut }: AppLayoutProps) {
 
       <div
         className={cn(
-          'flex min-h-dvh flex-col',
+          // The offset animates on the same curve as the sidebar's width, so the
+          // page slides with the menu instead of jumping once it has finished.
+          'flex min-h-dvh flex-col transition-[padding] duration-200 ease-out',
           collapsed ? 'lg:pl-sidebar-collapsed' : 'lg:pl-sidebar',
         )}
       >
@@ -106,19 +152,18 @@ export default function AppLayout({ user, onSignedOut }: AppLayoutProps) {
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
-            className="focus-ring -ml-1 inline-flex size-9 shrink-0 items-center justify-center rounded-md text-neutral-600 hover:bg-neutral-100 lg:hidden"
+            title="Menüyü aç"
+            className="focus-ring -ml-1 inline-flex size-9 shrink-0 items-center justify-center rounded-md border-0 bg-transparent text-neutral-600 transition-colors hover:bg-neutral-100 lg:hidden"
             aria-expanded={drawerOpen}
           >
             <Menu className="size-5" aria-hidden="true" />
             <span className="sr-only">Menüyü aç</span>
           </button>
 
-          {/* The breadcrumb trail belongs here, above the title, once a page has
-              a parent worth naming. */}
+          {/* One left-side slot: back control on deep pages, family title otherwise.
+              Never both — that stacked two rows and looked like a banner. */}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-base font-semibold text-neutral-900">
-              {pageTitleFor(pathname)}
-            </h1>
+            <ShellBackNav title={pageTitleFor(pathname)} />
           </div>
 
           <UserMenu

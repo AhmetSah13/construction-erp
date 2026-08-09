@@ -3,10 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { getExpense, getExpenseSettlementSummary, listExpenses, type Expense } from './expensesApi';
 import { toFinanceErrorMessage } from './financeErrorMessage';
@@ -72,6 +74,9 @@ export default function SupplierPaymentFormPage() {
   const presetOpeningEntryId = searchParams.get('openingEntryId') ?? '';
   const isEdit = id !== undefined;
   const navigate = useNavigate();
+  // "İptal" lands where the back link above the title lands: the record the
+  // reader came from, or the list this form belongs to.
+  const cancelHref = useCancelHref('/payments');
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
   const [selectedExpenseId, setSelectedExpenseId] = useState(presetExpenseId);
@@ -223,16 +228,10 @@ export default function SupplierPaymentFormPage() {
 
   if (isEdit && existing.isPending) return <LoadingBlock label="Ödeme yükleniyor…" rows={5} />;
   if (isEdit && existing.isError)
-    return (
-      <Alert tone="danger" title="Ödeme yüklenemedi">
-        {toFinanceErrorMessage(existing.error)}
-      </Alert>
-    );
+    return <PageError title="Ödeme yüklenemedi">{toFinanceErrorMessage(existing.error)}</PageError>;
   if (isEdit && existing.data?.status !== 'Draft') {
     return (
-      <Alert tone="danger" title="Ödeme düzenlenemez">
-        Yalnızca taslak ödemeler düzenlenebilir.
-      </Alert>
+      <PageError title="Ödeme düzenlenemez">Yalnızca taslak ödemeler düzenlenebilir.</PageError>
     );
   }
 
@@ -470,18 +469,12 @@ export default function SupplierPaymentFormPage() {
               })}
             />
           </CardBody>
-          <CardFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button
-              variant="outline"
-              onClick={() => navigate(isEdit ? `/payments/${id}` : '/payments')}
-              disabled={save.isPending}
-            >
-              İptal
-            </Button>
-            <Button type="submit" variant="primary" disabled={isSubmitting || save.isPending}>
-              {save.isPending ? 'Kaydediliyor…' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions
+            cancelHref={cancelHref}
+            busy={save.isPending}
+            submitDisabled={isSubmitting}
+            sticky
+          />
         </Card>
       </form>
     </section>

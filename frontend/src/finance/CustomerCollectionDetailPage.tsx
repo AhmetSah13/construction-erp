@@ -7,6 +7,7 @@ import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   collectionTargetLabel,
@@ -105,9 +106,7 @@ export default function CustomerCollectionDetailPage() {
 
   if (collection.isError) {
     return (
-      <Alert tone="danger" title="Tahsilat yüklenemedi">
-        {toFinanceErrorMessage(collection.error)}
-      </Alert>
+      <PageError title="Tahsilat yüklenemedi">{toFinanceErrorMessage(collection.error)}</PageError>
     );
   }
 
@@ -361,9 +360,6 @@ export default function CustomerCollectionDetailPage() {
           to={`/financial-accounts/${data.financialAccountId}`}
         >
           İlgili finansal hesaba git
-        </Link>
-        <Link className="text-accent-700 hover:underline" to="/customer-collections">
-          Müşteri tahsilatlarına dön
         </Link>
       </nav>
 

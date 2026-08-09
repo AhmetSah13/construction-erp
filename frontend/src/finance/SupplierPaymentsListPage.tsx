@@ -221,17 +221,17 @@ export default function SupplierPaymentsListPage() {
           {toFinanceErrorMessage(payments.error)}
         </Alert>
       )}
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {payments.isSuccess &&
         (payments.data.items.length === 0 ? (
           <EmptyState
             icon={CreditCard}
             title="Ödeme bulunamadı"
-            description="Bu filtreye uyan tedarikçi ödemesi yok."
-            action={
-              <ButtonLink to="/payments/new" variant="primary">
-                Yeni Ödeme
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan tedarikçi ödemesi yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Ödeme düğmesiyle yeni bir ödeme oluşturabilirsiniz."
           />
         ) : (
           <Card>

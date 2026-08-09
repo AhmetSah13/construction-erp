@@ -7,6 +7,7 @@ import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { toFinanceErrorMessage } from './financeErrorMessage';
 import { formatTry } from './money';
@@ -83,9 +84,7 @@ export default function OpeningEntryDetailPage() {
 
   if (entry.isError) {
     return (
-      <Alert tone="danger" title="Açılış kaydı yüklenemedi">
-        {toFinanceErrorMessage(entry.error)}
-      </Alert>
+      <PageError title="Açılış kaydı yüklenemedi">{toFinanceErrorMessage(entry.error)}</PageError>
     );
   }
 
@@ -375,9 +374,6 @@ export default function OpeningEntryDetailPage() {
             İlgili projeye git
           </Link>
         )}
-        <Link className="text-accent-700 hover:underline" to="/opening-entries">
-          Açılış kayıtlarına dön
-        </Link>
       </nav>
 
       <ConfirmDialog

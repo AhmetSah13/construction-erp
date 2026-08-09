@@ -112,10 +112,12 @@ export default function Drawer({ open, title, onClose, children }: DrawerProps) 
         <div className="flex h-header shrink-0 items-center justify-between border-b border-border-inverse pr-2 pl-4">
           <span className="text-sm font-semibold text-neutral-0">{title}</span>
 
+          {/* `border-0` and an explicit background: the bare `button` rule in
+              `App.css` would otherwise paint this white on the dark panel. */}
           <button
             type="button"
             onClick={onClose}
-            className="focus-ring inline-flex size-9 items-center justify-center rounded-md text-neutral-300 hover:bg-white/10 hover:text-neutral-0"
+            className="focus-ring inline-flex size-9 items-center justify-center rounded-md border-0 bg-transparent text-neutral-300 transition-colors hover:bg-white/10 hover:text-neutral-0"
           >
             <X className="size-5" aria-hidden="true" />
             <span className="sr-only">Menüyü kapat</span>

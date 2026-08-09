@@ -5,10 +5,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { listParties } from '../parties/partiesApi';
 import { listProjects } from '../projects/projectsApi';
-import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { RECEIVABLE_NATURE_NOTE } from './customerFinanceCopy';
 import {
@@ -55,6 +57,9 @@ export default function CustomerReceivableFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = id !== undefined;
   const navigate = useNavigate();
+  // "İptal" lands where the back link above the title lands: the record the
+  // reader came from, or the list this form belongs to.
+  const cancelHref = useCancelHref('/customer-receivables');
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -138,17 +143,15 @@ export default function CustomerReceivableFormPage() {
 
   if (isEdit && existing.isError) {
     return (
-      <Alert tone="danger" title="Alacak yüklenemedi">
-        {toFinanceErrorMessage(existing.error)}
-      </Alert>
+      <PageError title="Alacak yüklenemedi">{toFinanceErrorMessage(existing.error)}</PageError>
     );
   }
 
   if (isEdit && existing.data?.status !== 'Draft') {
     return (
-      <Alert tone="danger" title="Alacak düzenlenemez">
+      <PageError title="Alacak düzenlenemez">
         Yalnızca taslak alacak kayıtları düzenlenebilir.
-      </Alert>
+      </PageError>
     );
   }
 
@@ -269,22 +272,11 @@ export default function CustomerReceivableFormPage() {
               })}
             />
           </CardBody>
-          <CardFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button
-              variant="outline"
-              onClick={() =>
-                navigate(isEdit ? `/customer-receivables/${id}` : '/customer-receivables')
-              }
-              disabled={save.isPending}
-            >
-              İptal
-            </Button>
-            {/* Disabled while a save is in flight: the second click of a double
-                click would otherwise create a second receivable. */}
-            <Button type="submit" variant="primary" disabled={isSubmitting || save.isPending}>
-              {save.isPending ? 'Kaydediliyor…' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions
+            cancelHref={cancelHref}
+            busy={save.isPending}
+            submitDisabled={isSubmitting}
+          />
         </Card>
       </form>
     </section>

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { Card, CardBody, CardHeader } from '../ui/Card';
+import Disclosure from '../ui/Disclosure';
 import { Alert, LoadingBlock } from '../ui/Feedback';
 import { PROJECT_RECEIVABLE_SUMMARY_NOTE } from './customerFinanceCopy';
 import { toFinanceErrorMessage } from './financeErrorMessage';
@@ -28,12 +29,16 @@ export default function ProjectReceivablePanel({ projectId }: ProjectReceivableP
   return (
     <section className="finance-panel mt-4" aria-label="Müşteri Alacak Özeti">
       <Card>
-        <CardHeader
-          title="Müşteri Alacak Özeti"
-          description="Özet, kesinleşmiş alacak hareketlerinden türetilir; React tarafında hesaplanmaz."
-        />
+        <CardHeader title="Müşteri Alacak Özeti" />
         <CardBody>
-          <p className="mb-4 text-sm text-neutral-600">{PROJECT_RECEIVABLE_SUMMARY_NOTE}</p>
+          <p className="mb-1 text-sm text-neutral-600">{PROJECT_RECEIVABLE_SUMMARY_NOTE}</p>
+
+          <Disclosure summary="Nasıl hesaplanır?" className="mb-4">
+            <p>
+              Bu özet, kesinleşmiş (Posted) alacak hareketlerinden otomatik olarak hesaplanır;
+              manuel bir hesaplama veya tahmin içermez.
+            </p>
+          </Disclosure>
 
           {summary.isPending && <LoadingBlock label="Müşteri alacak özeti yükleniyor…" rows={4} />}
           {summary.isError && (
@@ -88,9 +93,9 @@ export default function ProjectReceivablePanel({ projectId }: ProjectReceivableP
                 aria-label="Açılış Müşteri Pozisyonu"
               >
                 <h4 className="text-sm font-semibold text-neutral-800">Açılış Müşteri Pozisyonu</h4>
-                <p className="mt-1 mb-3 text-sm text-neutral-600">
-                  {PROJECT_CUSTOMER_POSITION_NOTE}
-                </p>
+                <Disclosure summary="Nasıl hesaplanır?" className="mt-1 mb-3">
+                  <p>{PROJECT_CUSTOMER_POSITION_NOTE}</p>
+                </Disclosure>
                 <dl className="grid gap-3 sm:grid-cols-3">
                   <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
                     <dt className="text-xs font-medium text-neutral-500">Açılış Müşteri Alacağı</dt>

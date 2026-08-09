@@ -259,17 +259,17 @@ export default function OpeningEntriesListPage() {
           {toFinanceErrorMessage(entries.error)}
         </Alert>
       )}
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {entries.isSuccess &&
         (entries.data.items.length === 0 ? (
           <EmptyState
             icon={BookOpen}
             title="Açılış kaydı bulunamadı"
-            description="Bu filtreye uyan açılış kaydı yok."
-            action={
-              <ButtonLink to="/opening-entries/new" variant="primary">
-                Yeni Açılış Kaydı
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan açılış kaydı yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Açılış Kaydı düğmesiyle yeni bir kayıt oluşturabilirsiniz."
           />
         ) : (
           <Card>

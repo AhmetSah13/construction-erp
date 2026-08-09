@@ -8,9 +8,12 @@ import { listFinancialAccounts } from '../finance/financialAccountsApi';
 import { listParties } from '../parties/partiesApi';
 import { listProjects } from '../projects/projectsApi';
 import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   createMaterialSale,
@@ -89,6 +92,9 @@ function toRequest(form: FormState): MaterialSaleWriteRequest {
 }
 
 export default function MaterialSaleFormPage() {
+  // "İptal" lands where the back link above the title lands.
+  const cancelHref = useCancelHref('/inventory/material-sales');
+
   const { id } = useParams<{ id: string }>();
   const isEdit = id !== undefined;
   const navigate = useNavigate();
@@ -162,7 +168,8 @@ export default function MaterialSaleFormPage() {
   }, [existing.data]);
 
   const save = useMutation({
-    mutationFn: () => (isEdit ? updateMaterialSale(id!, toRequest(form)) : createMaterialSale(toRequest(form))),
+    mutationFn: () =>
+      isEdit ? updateMaterialSale(id!, toRequest(form)) : createMaterialSale(toRequest(form)),
     onSuccess: async (sale) => {
       await queryClient.invalidateQueries({ queryKey: ['material-sales'] });
       await queryClient.invalidateQueries({ queryKey: ['material-sale', sale.id] });
@@ -176,18 +183,14 @@ export default function MaterialSaleFormPage() {
   }
 
   if (isEdit && existing.isError) {
-    return (
-      <Alert tone="danger" title="Malzeme satışı yüklenemedi">
-        {toMessage(existing.error)}
-      </Alert>
-    );
+    return <PageError title="Malzeme satışı yüklenemedi">{toMessage(existing.error)}</PageError>;
   }
 
   if (isEdit && existing.data?.status !== 'Draft') {
     return (
-      <Alert tone="danger" title="Düzenleme kapalı">
+      <PageError title="Düzenleme kapalı">
         Yalnızca taslak malzeme satışları düzenlenebilir.
-      </Alert>
+      </PageError>
     );
   }
 
@@ -195,7 +198,11 @@ export default function MaterialSaleFormPage() {
   const requiresAccount = cashAmountNumber > 0;
 
   const selectorsPending =
-    customers.isPending || projects.isPending || warehouses.isPending || products.isPending || accounts.isPending;
+    customers.isPending ||
+    projects.isPending ||
+    warehouses.isPending ||
+    products.isPending ||
+    accounts.isPending;
   const selectorsUnavailable =
     customers.isError ||
     projects.isError ||
@@ -357,7 +364,10 @@ export default function MaterialSaleFormPage() {
           />
           <CardBody className="space-y-4">
             {form.lines.map((line, index) => (
-              <div key={line.key} className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-5">
+              <div
+                key={line.key}
+                className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-5"
+              >
                 <Select
                   label="Ürün *"
                   className="md:col-span-2"
@@ -395,7 +405,12 @@ export default function MaterialSaleFormPage() {
                     type="button"
                     variant="ghost"
                     disabled={form.lines.length === 1}
-                    onClick={() => setForm({ ...form, lines: form.lines.filter((item) => item.key !== line.key) })}
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        lines: form.lines.filter((item) => item.key !== line.key),
+                      })
+                    }
                   >
                     <Trash2 className="size-4" aria-hidden="true" />
                     Sil
@@ -404,19 +419,21 @@ export default function MaterialSaleFormPage() {
               </div>
             ))}
 
-            <Button type="button" variant="outline" onClick={() => setForm({ ...form, lines: [...form.lines, emptyLine()] })}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setForm({ ...form, lines: [...form.lines, emptyLine()] })}
+            >
               <Plus className="size-4" aria-hidden="true" />
               Satır Ekle
             </Button>
           </CardBody>
-          <CardFooter className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => navigate('/inventory/material-sales')}>
-              İptal
-            </Button>
-            <Button type="submit" variant="primary" disabled={save.isPending || selectorsPending || selectorsUnavailable}>
-              {save.isPending ? 'Kaydediliyor...' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions
+            cancelHref={cancelHref}
+            busy={save.isPending}
+            submitDisabled={selectorsPending || selectorsUnavailable}
+            sticky
+          />
         </Card>
       </form>
     </section>
@@ -425,7 +442,9 @@ export default function MaterialSaleFormPage() {
   function updateLine(index: number, patch: Partial<LineForm>): void {
     setForm({
       ...form,
-      lines: form.lines.map((line, lineIndex) => (lineIndex === index ? { ...line, ...patch } : line)),
+      lines: form.lines.map((line, lineIndex) =>
+        lineIndex === index ? { ...line, ...patch } : line,
+      ),
     });
   }
 }

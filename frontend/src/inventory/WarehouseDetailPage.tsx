@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import { Badge } from '../ui/Badge';
@@ -8,6 +8,7 @@ import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { archiveWarehouse, getWarehouse, restoreWarehouse } from './warehousesApi';
 
@@ -47,11 +48,7 @@ export default function WarehouseDetailPage() {
   }
 
   if (warehouse.isError) {
-    return (
-      <Alert tone="danger" title="Depo yüklenemedi">
-        {toMessage(warehouse.error)}
-      </Alert>
-    );
+    return <PageError title="Depo yüklenemedi">{toMessage(warehouse.error)}</PageError>;
   }
 
   const data = warehouse.data;
@@ -109,12 +106,6 @@ export default function WarehouseDetailPage() {
           </dl>
         </CardBody>
       </Card>
-
-      <p className="mt-4">
-        <Link to="/inventory/warehouses" className="text-sm text-accent-700 hover:underline">
-          Depolara dön
-        </Link>
-      </p>
 
       <ConfirmDialog
         open={confirmKind === 'archive'}

@@ -5,10 +5,12 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { listParties } from '../parties/partiesApi';
 import { listProjects } from '../projects/projectsApi';
-import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { mergeAssignableExpenseParties, expensePartyOptionLabel } from './expenseAssignableParties';
 import { toFinanceErrorMessage } from './financeErrorMessage';
@@ -87,6 +89,9 @@ export default function OpeningEntryFormPage() {
   const isEdit = id !== undefined;
   const isReplacement = !isEdit && replaceId !== '';
   const navigate = useNavigate();
+  // "İptal" lands where the back link above the title lands: the record the
+  // reader came from, or the list this form belongs to.
+  const cancelHref = useCancelHref('/opening-entries');
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -213,18 +218,18 @@ export default function OpeningEntryFormPage() {
 
   if (isEdit && existing.isError) {
     return (
-      <Alert tone="danger" title="Açılış kaydı yüklenemedi">
+      <PageError title="Açılış kaydı yüklenemedi">
         {toFinanceErrorMessage(existing.error)}
-      </Alert>
+      </PageError>
     );
   }
 
   if (isEdit && existing.data?.status !== 'Draft') {
     return (
-      <Alert tone="danger" title="Açılış kaydı düzenlenemez">
+      <PageError title="Açılış kaydı düzenlenemez">
         Yalnızca taslak açılış kayıtları düzenlenebilir. Kesinleşmiş bir kaydı değiştirmek için önce
         ters çevirin, ardından yenisiyle değiştirin.
-      </Alert>
+      </PageError>
     );
   }
 
@@ -403,20 +408,12 @@ export default function OpeningEntryFormPage() {
               })}
             />
           </CardBody>
-          <CardFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button
-              variant="outline"
-              onClick={() => navigate(isEdit ? `/opening-entries/${id}` : '/opening-entries')}
-              disabled={save.isPending}
-            >
-              İptal
-            </Button>
-            {/* Disabled while a save is in flight so a double click cannot create
-                two opening entries for the same position. */}
-            <Button type="submit" variant="primary" disabled={isSubmitting || save.isPending}>
-              {save.isPending ? 'Kaydediliyor…' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions
+            cancelHref={cancelHref}
+            busy={save.isPending}
+            submitDisabled={isSubmitting}
+            sticky
+          />
         </Card>
       </form>
     </section>

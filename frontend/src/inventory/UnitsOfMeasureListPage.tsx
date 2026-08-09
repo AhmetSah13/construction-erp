@@ -128,17 +128,17 @@ export default function UnitsOfMeasureListPage() {
         </Alert>
       )}
 
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {units.isSuccess &&
         (units.data.items.length === 0 ? (
           <EmptyState
             icon={Ruler}
             title="Birim bulunamadı"
-            description="Bu filtreye uyan ölçü birimi yok. Filtreleri temizleyebilir veya yeni bir birim oluşturabilirsiniz."
-            action={
-              <ButtonLink to="/inventory/units-of-measure/new" variant="primary">
-                Yeni Birim
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan ölçü birimi yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Birim düğmesiyle yeni bir birim oluşturabilirsiniz."
           />
         ) : (
           <Card>

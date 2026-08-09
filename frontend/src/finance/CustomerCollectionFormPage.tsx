@@ -4,9 +4,12 @@ import { useForm } from 'react-hook-form';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   createCustomerCollection,
@@ -77,6 +80,9 @@ export default function CustomerCollectionFormPage() {
   const presetOpeningEntryId = searchParams.get('openingEntryId') ?? '';
   const isEdit = id !== undefined;
   const navigate = useNavigate();
+  // "İptal" lands where the back link above the title lands: the record the
+  // reader came from, or the list this form belongs to.
+  const cancelHref = useCancelHref('/customer-collections');
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
   const [selectedReceivableId, setSelectedReceivableId] = useState(presetReceivableId);
@@ -244,17 +250,15 @@ export default function CustomerCollectionFormPage() {
 
   if (isEdit && existing.isError) {
     return (
-      <Alert tone="danger" title="Tahsilat yüklenemedi">
-        {toFinanceErrorMessage(existing.error)}
-      </Alert>
+      <PageError title="Tahsilat yüklenemedi">{toFinanceErrorMessage(existing.error)}</PageError>
     );
   }
 
   if (isEdit && existing.data?.status !== 'Draft') {
     return (
-      <Alert tone="danger" title="Tahsilat düzenlenemez">
+      <PageError title="Tahsilat düzenlenemez">
         Yalnızca taslak tahsilatlar düzenlenebilir.
-      </Alert>
+      </PageError>
     );
   }
 
@@ -528,22 +532,12 @@ export default function CustomerCollectionFormPage() {
               })}
             />
           </CardBody>
-          <CardFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button
-              variant="outline"
-              onClick={() =>
-                navigate(isEdit ? `/customer-collections/${id}` : '/customer-collections')
-              }
-              disabled={save.isPending}
-            >
-              İptal
-            </Button>
-            {/* Disabled while a save is in flight so a double click cannot create
-                two collections against the same receivable. */}
-            <Button type="submit" variant="primary" disabled={isSubmitting || save.isPending}>
-              {save.isPending ? 'Kaydediliyor…' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions
+            cancelHref={cancelHref}
+            busy={save.isPending}
+            submitDisabled={isSubmitting}
+            sticky
+          />
         </Card>
       </form>
     </section>

@@ -122,7 +122,10 @@ export default function GoodsReceiptsListPage() {
       />
 
       <Card className="mb-4">
-        <CardHeader title="Filtreler" description="Tedarikçi, depo, durum veya tarihe göre daraltın." />
+        <CardHeader
+          title="Filtreler"
+          description="Tedarikçi, depo, durum veya tarihe göre daraltın."
+        />
         <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <Select
             label="Tedarikçi"
@@ -188,17 +191,17 @@ export default function GoodsReceiptsListPage() {
         </Alert>
       )}
 
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {receipts.isSuccess &&
         (receipts.data.items.length === 0 ? (
           <EmptyState
             icon={PackageSearch}
             title="Mal girişi bulunamadı"
-            description="Bu filtreye uyan mal girişi yok. Filtreleri temizleyebilir veya yeni bir mal girişi oluşturabilirsiniz."
-            action={
-              <ButtonLink to="/inventory/goods-receipts/new" variant="primary">
-                Yeni Mal Girişi
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan mal girişi yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Mal Girişi düğmesiyle yeni bir mal girişi oluşturabilirsiniz."
           />
         ) : (
           <Card>
@@ -259,7 +262,9 @@ export default function GoodsReceiptsListPage() {
                               <ActionMenuItem to={`/inventory/goods-receipts/${receipt.id}/edit`}>
                                 Düzenle
                               </ActionMenuItem>
-                              <ActionMenuItem onSelect={() => openConfirm({ kind: 'post', receipt })}>
+                              <ActionMenuItem
+                                onSelect={() => openConfirm({ kind: 'post', receipt })}
+                              >
                                 Kesinleştir
                               </ActionMenuItem>
                             </>

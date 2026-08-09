@@ -8,6 +8,7 @@ import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, EmptyState, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { toExpenseActionMessage } from './expenseActionMessage';
 import {
@@ -75,11 +76,7 @@ export default function ExpenseDetailPage() {
   }
 
   if (expense.isError) {
-    return (
-      <Alert tone="danger" title="Gider yüklenemedi">
-        {toMessage(expense.error)}
-      </Alert>
-    );
+    return <PageError title="Gider yüklenemedi">{toMessage(expense.error)}</PageError>;
   }
 
   const data = expense.data;
@@ -344,12 +341,6 @@ export default function ExpenseDetailPage() {
             ))}
         </CardBody>
       </Card>
-
-      <p>
-        <Link to="/expenses" className="text-sm text-accent-700 hover:underline">
-          Giderlere dön
-        </Link>
-      </p>
 
       <ConfirmDialog
         open={confirmKind === 'post'}

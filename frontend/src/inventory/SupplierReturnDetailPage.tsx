@@ -8,13 +8,10 @@ import { Badge, StatusBadge } from '../ui/Badge';
 import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
-import { Alert, LoadingBlock } from '../ui/Feedback';
+import { LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
-import {
-  getSupplierReturn,
-  postSupplierReturn,
-  reverseSupplierReturn,
-} from './supplierReturnsApi';
+import { getSupplierReturn, postSupplierReturn, reverseSupplierReturn } from './supplierReturnsApi';
 
 type ConfirmKind = 'post' | 'reverse' | null;
 
@@ -77,9 +74,7 @@ export default function SupplierReturnDetailPage() {
 
   if (supplierReturn.isError) {
     return (
-      <Alert tone="danger" title="Tedarikçi iadesi yüklenemedi">
-        {toMessage(supplierReturn.error)}
-      </Alert>
+      <PageError title="Tedarikçi iadesi yüklenemedi">{toMessage(supplierReturn.error)}</PageError>
     );
   }
 
@@ -136,7 +131,10 @@ export default function SupplierReturnDetailPage() {
             <div>
               <dt className="text-xs font-medium text-neutral-500">Tedarikçi</dt>
               <dd className="mt-1 text-sm">
-                <Link to={`/parties/${data.supplierPartyId}`} className="text-accent-700 hover:underline">
+                <Link
+                  to={`/parties/${data.supplierPartyId}`}
+                  className="text-accent-700 hover:underline"
+                >
                   {data.supplierDisplayName}
                 </Link>
               </dd>
@@ -178,10 +176,18 @@ export default function SupplierReturnDetailPage() {
           <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                <th className="px-4 py-2.5" scope="col">Ürün</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Alınan Miktar</th>
-                <th className="px-4 py-2.5 text-right" scope="col">İade Miktarı</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Birim Fiyat</th>
+                <th className="px-4 py-2.5" scope="col">
+                  Ürün
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Alınan Miktar
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  İade Miktarı
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Birim Fiyat
+                </th>
                 <th className="px-4 py-2.5 text-right" scope="col">
                   {data.status === 'Draft' ? 'Gösterge Tutar' : 'Kredi Tutarı'}
                 </th>
@@ -190,7 +196,9 @@ export default function SupplierReturnDetailPage() {
             <tbody>
               {data.lines.map((line) => (
                 <tr key={line.id} className="border-b border-border">
-                  <td className="px-4 py-2.5">{line.productCode} - {line.productName}</td>
+                  <td className="px-4 py-2.5">
+                    {line.productCode} - {line.productName}
+                  </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                     {line.receivedQuantity} {line.unitOfMeasureCode}
                   </td>
@@ -210,19 +218,13 @@ export default function SupplierReturnDetailPage() {
         </div>
       </Card>
 
-      <p>
-        <Link to="/inventory/supplier-returns" className="text-sm text-accent-700 hover:underline">
-          Listeye dön
-        </Link>
-      </p>
-
       <ConfirmDialog
         open={confirmKind === 'post'}
         title={`${data.returnNumber} kesinleştirilsin mi?`}
         description={
           <p>
-            Bu tedarikçi iadesi kesinleştirilecek; stok çıkışı yapılacak ve tedarikçi borcuna
-            iade kredisi işlenecek. Kesinleşen belge doğrudan düzenlenemez.
+            Bu tedarikçi iadesi kesinleştirilecek; stok çıkışı yapılacak ve tedarikçi borcuna iade
+            kredisi işlenecek. Kesinleşen belge doğrudan düzenlenemez.
           </p>
         }
         confirmLabel="İadeyi Kesinleştir"

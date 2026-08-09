@@ -5,10 +5,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import { ApiError } from '../api/http';
-import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Checkbox, Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   createParty,
@@ -65,6 +67,9 @@ export default function PartyFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = id !== undefined;
   const navigate = useNavigate();
+  // "İptal" lands where the back link above the title lands: the record the
+  // reader came from, or the list this form belongs to.
+  const cancelHref = useCancelHref('/parties');
   const queryClient = useQueryClient();
 
   const [formError, setFormError] = useState<string | null>(null);
@@ -124,18 +129,12 @@ export default function PartyFormPage() {
   }
 
   if (isEdit && existing.isError) {
-    return (
-      <Alert tone="danger" title="Cari yüklenemedi">
-        {toMessage(existing.error)}
-      </Alert>
-    );
+    return <PageError title="Cari yüklenemedi">{toMessage(existing.error)}</PageError>;
   }
 
   if (isEdit && existing.data?.isArchived === true) {
     return (
-      <Alert tone="danger" title="Düzenleme kapalı">
-        Bu cari arşivlendiği için artık düzenlenemez.
-      </Alert>
+      <PageError title="Düzenleme kapalı">Bu cari arşivlendiği için artık düzenlenemez.</PageError>
     );
   }
 
@@ -249,19 +248,7 @@ export default function PartyFormPage() {
             />
           </CardBody>
 
-          <CardFooter className="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate('/parties')}
-              disabled={busy}
-            >
-              İptal
-            </Button>
-            <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? 'Kaydediliyor…' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions cancelHref={cancelHref} busy={busy} sticky />
         </Card>
       </form>
     </section>

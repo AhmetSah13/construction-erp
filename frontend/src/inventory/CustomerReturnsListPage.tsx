@@ -135,7 +135,9 @@ export default function CustomerReturnsListPage() {
           <Select
             label="Durum"
             value={status}
-            onChange={(event) => replaceFilter(() => setStatus(event.target.value as SalesDocumentStatus | ''))}
+            onChange={(event) =>
+              replaceFilter(() => setStatus(event.target.value as SalesDocumentStatus | ''))
+            }
           >
             <option value="">Tüm Durumlar</option>
             {SALES_DOCUMENT_STATUSES.map((value) => (
@@ -168,17 +170,17 @@ export default function CustomerReturnsListPage() {
         </Alert>
       )}
 
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {returns.isSuccess &&
         (returns.data.items.length === 0 ? (
           <EmptyState
             icon={PackageX}
             title="Müşteri iadesi bulunamadı"
-            description="Bu filtreye uyan iade yok. Filtreleri temizleyebilir veya yeni bir iade oluşturabilirsiniz."
-            action={
-              <ButtonLink to="/inventory/customer-returns/new" variant="primary">
-                Yeni Müşteri İadesi
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan iade yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Müşteri İadesi düğmesiyle yeni bir iade oluşturabilirsiniz."
           />
         ) : (
           <Card>
@@ -186,18 +188,35 @@ export default function CustomerReturnsListPage() {
               <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                    <th scope="col" className="px-4 py-2.5">İade No</th>
-                    <th scope="col" className="px-4 py-2.5">Satış</th>
-                    <th scope="col" className="px-4 py-2.5">Müşteri</th>
-                    <th scope="col" className="px-4 py-2.5">Tarih</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">Alacak Kredisi</th>
-                    <th scope="col" className="px-4 py-2.5">Durum</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">İşlemler</th>
+                    <th scope="col" className="px-4 py-2.5">
+                      İade No
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Satış
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Müşteri
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Tarih
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      Alacak Kredisi
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Durum
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      İşlemler
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {returns.data.items.map((customerReturn) => (
-                    <tr key={customerReturn.id} className="border-b border-border hover:bg-neutral-25">
+                    <tr
+                      key={customerReturn.id}
+                      className="border-b border-border hover:bg-neutral-25"
+                    >
                       <th scope="row" className="px-4 py-2.5 font-medium">
                         <Link
                           to={`/inventory/customer-returns/${customerReturn.id}`}
@@ -229,10 +248,14 @@ export default function CustomerReturnsListPage() {
                           </ActionMenuItem>
                           {customerReturn.status === 'Draft' && (
                             <>
-                              <ActionMenuItem to={`/inventory/customer-returns/${customerReturn.id}/edit`}>
+                              <ActionMenuItem
+                                to={`/inventory/customer-returns/${customerReturn.id}/edit`}
+                              >
                                 Düzenle
                               </ActionMenuItem>
-                              <ActionMenuItem onSelect={() => openConfirm({ kind: 'post', customerReturn })}>
+                              <ActionMenuItem
+                                onSelect={() => openConfirm({ kind: 'post', customerReturn })}
+                              >
                                 Kesinleştir
                               </ActionMenuItem>
                             </>
@@ -289,7 +312,9 @@ export default function CustomerReturnsListPage() {
       <ConfirmDialog
         open={pendingConfirm?.kind === 'reverse'}
         title={`${pendingConfirm?.customerReturn.returnNumber ?? ''} ters çevrilsin mi?`}
-        description={<p>Bu müşteri iadesi için eşit tutarda ters stok ve alacak kaydı oluşturulacak.</p>}
+        description={
+          <p>Bu müşteri iadesi için eşit tutarda ters stok ve alacak kaydı oluşturulacak.</p>
+        }
         confirmLabel="Ters Çevir"
         pendingLabel="Ters çevriliyor…"
         pending={reverse.isPending}

@@ -77,6 +77,12 @@ interface ButtonLinkProps {
   readonly size?: ButtonSize | undefined;
   readonly block?: boolean | undefined;
   readonly className?: string | undefined;
+  /**
+   * Router state carried to the destination — how a page tells the one it opens
+   * where the reader came from, so its back action can return there. See
+   * `app/backTarget.ts`.
+   */
+  readonly state?: unknown;
   readonly children: ReactNode;
 }
 
@@ -93,11 +99,13 @@ export function ButtonLink({
   size = 'md',
   block = false,
   className,
+  state,
   children,
 }: ButtonLinkProps) {
   return (
     <Link
       to={to}
+      state={state}
       className={cn(
         BASE,
         VARIANTS[variant],

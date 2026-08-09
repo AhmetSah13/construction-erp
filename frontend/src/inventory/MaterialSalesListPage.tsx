@@ -152,7 +152,9 @@ export default function MaterialSalesListPage() {
           <Select
             label="Durum"
             value={status}
-            onChange={(event) => replaceFilter(() => setStatus(event.target.value as SalesDocumentStatus | ''))}
+            onChange={(event) =>
+              replaceFilter(() => setStatus(event.target.value as SalesDocumentStatus | ''))
+            }
           >
             <option value="">Tüm Durumlar</option>
             {SALES_DOCUMENT_STATUSES.map((value) => (
@@ -171,17 +173,17 @@ export default function MaterialSalesListPage() {
         </Alert>
       )}
 
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {sales.isSuccess &&
         (sales.data.items.length === 0 ? (
           <EmptyState
             icon={ShoppingCart}
             title="Malzeme satışı bulunamadı"
-            description="Bu filtreye uyan satış yok. Filtreleri temizleyebilir veya yeni bir satış oluşturabilirsiniz."
-            action={
-              <ButtonLink to="/inventory/material-sales/new" variant="primary">
-                Yeni Malzeme Satışı
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan satış yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Malzeme Satışı düğmesiyle yeni bir satış oluşturabilirsiniz."
           />
         ) : (
           <Card>
@@ -189,27 +191,50 @@ export default function MaterialSalesListPage() {
               <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                    <th scope="col" className="px-4 py-2.5">Satış No</th>
-                    <th scope="col" className="px-4 py-2.5">Müşteri</th>
-                    <th scope="col" className="px-4 py-2.5">Depo</th>
-                    <th scope="col" className="px-4 py-2.5">Tarih</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">Toplam</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">Nakit</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">Veresiye</th>
-                    <th scope="col" className="px-4 py-2.5">Durum</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">İşlemler</th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Satış No
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Müşteri
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Depo
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Tarih
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      Toplam
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      Nakit
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      Veresiye
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Durum
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      İşlemler
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {sales.data.items.map((sale) => (
                     <tr key={sale.id} className="border-b border-border hover:bg-neutral-25">
                       <th scope="row" className="px-4 py-2.5 font-medium">
-                        <Link to={`/inventory/material-sales/${sale.id}`} className="text-accent-700 hover:underline">
+                        <Link
+                          to={`/inventory/material-sales/${sale.id}`}
+                          className="text-accent-700 hover:underline"
+                        >
                           {sale.saleNumber}
                         </Link>
                       </th>
                       <td className="px-4 py-2.5">{sale.customerName}</td>
-                      <td className="px-4 py-2.5">{sale.warehouseCode} - {sale.warehouseName}</td>
+                      <td className="px-4 py-2.5">
+                        {sale.warehouseCode} - {sale.warehouseName}
+                      </td>
                       <td className="px-4 py-2.5">{sale.saleDate}</td>
                       <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                         {formatTry(sale.totalAmount)}
@@ -240,10 +265,15 @@ export default function MaterialSalesListPage() {
                           )}
                           {sale.status === 'Posted' && (
                             <>
-                              <ActionMenuItem to={`/inventory/customer-returns/new?materialSaleId=${sale.id}`}>
+                              <ActionMenuItem
+                                to={`/inventory/customer-returns/new?materialSaleId=${sale.id}`}
+                              >
                                 Müşteri İadesi Oluştur
                               </ActionMenuItem>
-                              <ActionMenuItem destructive onSelect={() => openConfirm({ kind: 'reverse', sale })}>
+                              <ActionMenuItem
+                                destructive
+                                onSelect={() => openConfirm({ kind: 'reverse', sale })}
+                              >
                                 Ters Çevir
                               </ActionMenuItem>
                             </>

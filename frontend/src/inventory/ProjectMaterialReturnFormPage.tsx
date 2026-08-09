@@ -5,9 +5,12 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   getProjectMaterialIssue,
@@ -90,6 +93,9 @@ export default function ProjectMaterialReturnFormPage() {
   const presetIssueId = searchParams.get('projectMaterialIssueId') ?? '';
   const isEdit = id !== undefined;
   const navigate = useNavigate();
+  // "İptal" lands where the back link above the title lands: the record the
+  // reader came from, or the list this form belongs to.
+  const cancelHref = useCancelHref('/inventory/project-material-returns');
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FormState>(() => initialState(presetIssueId));
   const [formError, setFormError] = useState<string | null>(null);
@@ -139,7 +145,9 @@ export default function ProjectMaterialReturnFormPage() {
         : createProjectMaterialReturn(toRequest(form)),
     onSuccess: async (projectReturn) => {
       await queryClient.invalidateQueries({ queryKey: ['project-material-returns'] });
-      await queryClient.invalidateQueries({ queryKey: ['project-material-return', projectReturn.id] });
+      await queryClient.invalidateQueries({
+        queryKey: ['project-material-return', projectReturn.id],
+      });
       await queryClient.invalidateQueries({
         queryKey: ['project-material-issue', projectReturn.projectMaterialIssueId],
       });
@@ -154,17 +162,15 @@ export default function ProjectMaterialReturnFormPage() {
 
   if (isEdit && existing.isError) {
     return (
-      <Alert tone="danger" title="Proje malzeme iadesi yüklenemedi">
-        {toMessage(existing.error)}
-      </Alert>
+      <PageError title="Proje malzeme iadesi yüklenemedi">{toMessage(existing.error)}</PageError>
     );
   }
 
   if (isEdit && existing.data?.status !== 'Draft') {
     return (
-      <Alert tone="danger" title="Düzenleme kapalı">
+      <PageError title="Düzenleme kapalı">
         Yalnızca taslak proje malzeme iadeleri düzenlenebilir.
-      </Alert>
+      </PageError>
     );
   }
 
@@ -330,7 +336,10 @@ export default function ProjectMaterialReturnFormPage() {
                           variant="ghost"
                           disabled={form.lines.length === 1}
                           onClick={() =>
-                            setForm({ ...form, lines: form.lines.filter((item) => item.key !== line.key) })
+                            setForm({
+                              ...form,
+                              lines: form.lines.filter((item) => item.key !== line.key),
+                            })
                           }
                         >
                           <Trash2 className="size-4" aria-hidden="true" />
@@ -352,22 +361,12 @@ export default function ProjectMaterialReturnFormPage() {
                 </Button>
               )}
             </CardBody>
-            <CardFooter className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => navigate('/inventory/project-material-returns')}
-              >
-                İptal
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={save.isPending || !issueReady || selectorsUnavailable}
-              >
-                {save.isPending ? 'Kaydediliyor...' : 'Kaydet'}
-              </Button>
-            </CardFooter>
+            <FormActions
+              cancelHref={cancelHref}
+              busy={save.isPending}
+              submitDisabled={!issueReady || selectorsUnavailable}
+              sticky
+            />
           </Card>
         )}
       </form>

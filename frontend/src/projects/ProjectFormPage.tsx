@@ -4,12 +4,15 @@ import { useForm } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
+import { useUnsavedChangesWarning } from '../app/useUnsavedChangesWarning';
 import { ApiError } from '../api/http';
 import { listParties } from '../parties/partiesApi';
-import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   createProject,
@@ -60,6 +63,10 @@ function toRequest(values: ProjectFormValues): ProjectWriteRequest {
 export default function ProjectFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = id !== undefined;
+
+  // "İptal" goes exactly where the back link above the title goes, so the two
+  // can never point the reader at two different places.
+  const cancelHref = useCancelHref('/projects');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -80,7 +87,7 @@ export default function ProjectFormPage() {
     register,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<ProjectFormValues>({ defaultValues: EMPTY_FORM });
 
   useEffect(() => {
@@ -117,6 +124,10 @@ export default function ProjectFormPage() {
     },
   });
 
+  // Only once the reader has actually changed something: an untouched form
+  // that argues about being left is a form nobody trusts.
+  useUnsavedChangesWarning(isDirty && !isSubmitting);
+
   const busy = isSubmitting || save.isPending;
 
   if (isEdit && existing.isPending) {
@@ -124,18 +135,12 @@ export default function ProjectFormPage() {
   }
 
   if (isEdit && existing.isError) {
-    return (
-      <Alert tone="danger" title="Proje yüklenemedi">
-        {toMessage(existing.error)}
-      </Alert>
-    );
+    return <PageError title="Proje yüklenemedi">{toMessage(existing.error)}</PageError>;
   }
 
   if (isEdit && existing.data?.isArchived === true) {
     return (
-      <Alert tone="danger" title="Düzenleme kapalı">
-        Bu proje arşivlendiği için artık düzenlenemez.
-      </Alert>
+      <PageError title="Düzenleme kapalı">Bu proje arşivlendiği için artık düzenlenemez.</PageError>
     );
   }
 
@@ -234,19 +239,7 @@ export default function ProjectFormPage() {
             />
           </CardBody>
 
-          <CardFooter className="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate('/projects')}
-              disabled={busy}
-            >
-              İptal
-            </Button>
-            <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? 'Kaydediliyor…' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions cancelHref={cancelHref} busy={busy} />
         </Card>
       </form>
     </section>

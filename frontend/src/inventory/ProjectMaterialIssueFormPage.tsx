@@ -6,9 +6,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { toMessage } from '../api/errorMessage';
 import { listProjects } from '../projects/projectsApi';
 import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { listProducts } from './productsApi';
 import {
@@ -74,6 +77,9 @@ export default function ProjectMaterialIssueFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = id !== undefined;
   const navigate = useNavigate();
+  // "İptal" lands where the back link above the title lands: the record the
+  // reader came from, or the list this form belongs to.
+  const cancelHref = useCancelHref('/inventory/project-material-issues');
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FormState>(initialState);
   const [formError, setFormError] = useState<string | null>(null);
@@ -139,17 +145,15 @@ export default function ProjectMaterialIssueFormPage() {
 
   if (isEdit && existing.isError) {
     return (
-      <Alert tone="danger" title="Proje malzeme çıkışı yüklenemedi">
-        {toMessage(existing.error)}
-      </Alert>
+      <PageError title="Proje malzeme çıkışı yüklenemedi">{toMessage(existing.error)}</PageError>
     );
   }
 
   if (isEdit && existing.data?.status !== 'Draft') {
     return (
-      <Alert tone="danger" title="Düzenleme kapalı">
+      <PageError title="Düzenleme kapalı">
         Yalnızca taslak proje malzeme çıkışları düzenlenebilir.
-      </Alert>
+      </PageError>
     );
   }
 
@@ -261,7 +265,10 @@ export default function ProjectMaterialIssueFormPage() {
           />
           <CardBody className="space-y-4">
             {form.lines.map((line, index) => (
-              <div key={line.key} className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-4">
+              <div
+                key={line.key}
+                className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-4"
+              >
                 <Select
                   label="Ürün *"
                   className="md:col-span-2"
@@ -291,7 +298,10 @@ export default function ProjectMaterialIssueFormPage() {
                     variant="ghost"
                     disabled={form.lines.length === 1}
                     onClick={() =>
-                      setForm({ ...form, lines: form.lines.filter((item) => item.key !== line.key) })
+                      setForm({
+                        ...form,
+                        lines: form.lines.filter((item) => item.key !== line.key),
+                      })
                     }
                   >
                     <Trash2 className="size-4" aria-hidden="true" />
@@ -310,22 +320,12 @@ export default function ProjectMaterialIssueFormPage() {
               Satır Ekle
             </Button>
           </CardBody>
-          <CardFooter className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate('/inventory/project-material-issues')}
-            >
-              İptal
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={save.isPending || selectorsPending || selectorsUnavailable}
-            >
-              {save.isPending ? 'Kaydediliyor...' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions
+            cancelHref={cancelHref}
+            busy={save.isPending}
+            submitDisabled={selectorsPending || selectorsUnavailable}
+            sticky
+          />
         </Card>
       </form>
     </section>

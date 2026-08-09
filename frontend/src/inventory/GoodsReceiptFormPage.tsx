@@ -6,9 +6,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { toMessage } from '../api/errorMessage';
 import { listParties } from '../parties/partiesApi';
 import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   createGoodsReceipt,
@@ -81,6 +84,9 @@ function toRequest(form: FormState): GoodsReceiptWriteRequest {
 }
 
 export default function GoodsReceiptFormPage() {
+  // "İptal" lands where the back link above the title lands.
+  const cancelHref = useCancelHref('/inventory/goods-receipts');
+
   const { id } = useParams<{ id: string }>();
   const isEdit = id !== undefined;
   const navigate = useNavigate();
@@ -150,18 +156,12 @@ export default function GoodsReceiptFormPage() {
   }
 
   if (isEdit && existing.isError) {
-    return (
-      <Alert tone="danger" title="Mal girişi yüklenemedi">
-        {toMessage(existing.error)}
-      </Alert>
-    );
+    return <PageError title="Mal girişi yüklenemedi">{toMessage(existing.error)}</PageError>;
   }
 
   if (isEdit && existing.data?.status !== 'Draft') {
     return (
-      <Alert tone="danger" title="Düzenleme kapalı">
-        Yalnızca taslak mal girişleri düzenlenebilir.
-      </Alert>
+      <PageError title="Düzenleme kapalı">Yalnızca taslak mal girişleri düzenlenebilir.</PageError>
     );
   }
 
@@ -180,7 +180,9 @@ export default function GoodsReceiptFormPage() {
         description="Tedarikçi, depo ve satırları girin. Kaydettikten sonra kesinleştirme ayrı bir adımdır."
       />
 
-      {selectorsPending && <LoadingBlock label="Tedarikçi, depo ve ürünler yükleniyor..." rows={2} />}
+      {selectorsPending && (
+        <LoadingBlock label="Tedarikçi, depo ve ürünler yükleniyor..." rows={2} />
+      )}
       {suppliers.isError && (
         <Alert tone="danger" className="mb-4" title="Tedarikçiler yüklenemedi">
           {toMessage(suppliers.error)}
@@ -293,7 +295,10 @@ export default function GoodsReceiptFormPage() {
           />
           <CardBody className="space-y-4">
             {form.lines.map((line, index) => (
-              <div key={line.key} className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-4">
+              <div
+                key={line.key}
+                className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-4"
+              >
                 <Select
                   label="Ürün *"
                   value={line.productId}
@@ -331,7 +336,10 @@ export default function GoodsReceiptFormPage() {
                     variant="ghost"
                     disabled={form.lines.length === 1}
                     onClick={() =>
-                      setForm({ ...form, lines: form.lines.filter((item) => item.key !== line.key) })
+                      setForm({
+                        ...form,
+                        lines: form.lines.filter((item) => item.key !== line.key),
+                      })
                     }
                   >
                     <Trash2 className="size-4" aria-hidden="true" />
@@ -350,22 +358,12 @@ export default function GoodsReceiptFormPage() {
               Satır Ekle
             </Button>
           </CardBody>
-          <CardFooter className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate('/inventory/goods-receipts')}
-            >
-              İptal
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={save.isPending || selectorsPending || selectorsUnavailable}
-            >
-              {save.isPending ? 'Kaydediliyor...' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions
+            cancelHref={cancelHref}
+            busy={save.isPending}
+            submitDisabled={selectorsPending || selectorsUnavailable}
+            sticky
+          />
         </Card>
       </form>
     </section>

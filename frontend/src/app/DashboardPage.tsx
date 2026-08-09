@@ -1,29 +1,37 @@
 import { useQuery } from '@tanstack/react-query';
-import { Building2, Info, ReceiptText, Users, Wallet, type LucideIcon } from 'lucide-react';
+import { Building2, Info, Truck, Users, type LucideIcon } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import { listExpenses } from '../finance/expensesApi';
-import { listSupplierPayments } from '../finance/supplierPaymentsApi';
+import { listGoodsReceipts, type GoodsReceipt } from '../inventory/goodsReceiptsApi';
+import { formatTry } from '../finance/money';
 import { listParties } from '../parties/partiesApi';
 import { listProjects, type Project } from '../projects/projectsApi';
+import { StatusBadge } from '../ui/Badge';
+import { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Alert, EmptyState, LoadingBlock, Skeleton } from '../ui/Feedback';
 import PageHeader from '../ui/PageHeader';
-import { StatusBadge } from '../ui/Badge';
-import { ButtonLink } from '../ui/Button';
+import { BACK_TO_DASHBOARD, fromHere } from './backTarget';
 
 /**
  * The landing screen.
  *
- * Every number here is a record count the API already returns as `totalCount` —
- * nothing on this page is computed in the browser. Financial totals (project
- * cost, outstanding liability, cash position) belong to the Reporting module and
- * are not shown yet: an invented figure on a finance dashboard is worse than an
- * absent one, so the gap is stated in words instead of filled in.
+ * Two counts (Proje, Cari) are shown for first-glance orientation — both are
+ * exactly what they say, the API's own `totalCount`. The rest of the page is
+ * recent activity and quick actions rather than more counts: a record count on
+ * its own answers "how many rows exist", not "what should I do next", and one
+ * count here — a manual-only expense count — was actively misleading (it read
+ * 0 even after a real ₺129.500 purchase, because it silently excluded
+ * purchase-linked expenses), so it is gone rather than explained away.
+ *
+ * Financial totals (project cost, outstanding liability, cash position) belong
+ * to the Reporting module and are not shown yet: an invented figure on a
+ * finance dashboard is worse than an absent one, so the gap stays stated in
+ * words instead of being filled in with a client-side sum. In particular nothing
+ * here sums a paginated list to produce a company-wide total — that shape of
+ * number lives here only once the backend hands over an aggregate it computed.
  */
 export default function DashboardPage() {
-  // One record per request: only `totalCount` is read, so a full page would be
-  // payload nobody looks at.
   const countParams = { page: 1, pageSize: 1 } as const;
 
   const projectCount = useQuery({
@@ -36,16 +44,6 @@ export default function DashboardPage() {
     queryFn: () => listParties(countParams),
   });
 
-  const expenseCount = useQuery({
-    queryKey: ['expenses', countParams],
-    queryFn: () => listExpenses(countParams),
-  });
-
-  const paymentCount = useQuery({
-    queryKey: ['payments', countParams],
-    queryFn: () => listSupplierPayments(countParams),
-  });
-
   const recentProjectParams = { page: 1, pageSize: 5 } as const;
 
   const recentProjects = useQuery({
@@ -53,11 +51,18 @@ export default function DashboardPage() {
     queryFn: () => listProjects(recentProjectParams),
   });
 
+  const recentGoodsReceiptParams = { page: 1, pageSize: 5 } as const;
+
+  const recentGoodsReceipts = useQuery({
+    queryKey: ['goods-receipts', recentGoodsReceiptParams],
+    queryFn: () => listGoodsReceipts(recentGoodsReceiptParams),
+  });
+
   return (
     <>
       <PageHeader
         title="Genel Bakış"
-        description="Sistemdeki güncel kayıt sayıları ve son eklenen projeler."
+        description="Projeleriniz ve son işlemleriniz için hızlı bir başlangıç noktası."
         actions={
           <ButtonLink variant="primary" to="/projects/new">
             Yeni proje
@@ -65,7 +70,7 @@ export default function DashboardPage() {
         }
       />
 
-      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <CountTile
           icon={Building2}
           label="Proje"
@@ -80,21 +85,39 @@ export default function DashboardPage() {
           count={partyCount.data?.totalCount}
           failed={partyCount.isError}
         />
-        <CountTile
-          icon={ReceiptText}
-          label="Gider kaydı"
-          to="/expenses"
-          count={expenseCount.data?.totalCount}
-          failed={expenseCount.isError}
-        />
-        <CountTile
-          icon={Wallet}
-          label="Tedarikçi ödemesi"
-          to="/payments"
-          count={paymentCount.data?.totalCount}
-          failed={paymentCount.isError}
-        />
       </div>
+
+      {/* One row, no header rule: the actions are the content. */}
+      <Card className="mb-4">
+        <CardBody className="flex flex-wrap items-center gap-2 p-3">
+          <h3 className="mr-1 text-sm font-semibold text-neutral-800">Hızlı İşlemler</h3>
+
+          <ButtonLink
+            variant="outline"
+            size="sm"
+            to="/inventory/goods-receipts/new"
+            {...fromHere(BACK_TO_DASHBOARD)}
+          >
+            Mal Girişi Kaydet
+          </ButtonLink>
+          <ButtonLink
+            variant="outline"
+            size="sm"
+            to="/expenses/new"
+            {...fromHere(BACK_TO_DASHBOARD)}
+          >
+            Gider Ekle
+          </ButtonLink>
+          <ButtonLink
+            variant="outline"
+            size="sm"
+            to="/parties/new"
+            {...fromHere(BACK_TO_DASHBOARD)}
+          >
+            Yeni Cari Ekle
+          </ButtonLink>
+        </CardBody>
+      </Card>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -144,42 +167,48 @@ export default function DashboardPage() {
         </Card>
 
         <Card>
-          <CardHeader title="Finansal özet" />
+          <CardHeader
+            title="Son mal girişleri"
+            description="En son beş tedarikçi teslimatı."
+            action={
+              <Link
+                to="/inventory/goods-receipts"
+                className="focus-ring rounded-sm text-xs font-medium text-accent-700 hover:underline"
+              >
+                Tümünü gör
+              </Link>
+            }
+          />
 
-          <CardBody>
-            {/* Deliberately not a chart of made-up numbers. */}
-            <Alert tone="info" title="Hazırlanıyor">
-              Proje maliyeti, tedarikçi bakiyesi ve kasa durumu Raporlama modülü tamamlandığında
-              burada gösterilecek. Şimdilik bu değerler proje ve cari detay sayfalarından
-              görüntülenebilir.
-            </Alert>
+          <CardBody className="p-0">
+            {recentGoodsReceipts.isPending && (
+              <LoadingBlock label="Mal girişleri yükleniyor…" rows={4} className="p-4" />
+            )}
 
-            <ul className="mt-4 flex flex-col gap-2 text-sm">
-              <li>
-                <Link
-                  to="/expenses"
-                  className="focus-ring rounded-sm font-medium text-accent-700 hover:underline"
-                >
-                  Giderleri görüntüle
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/payments"
-                  className="focus-ring rounded-sm font-medium text-accent-700 hover:underline"
-                >
-                  Tedarikçi ödemelerini görüntüle
-                </Link>
-              </li>
-              <li>
-                <Link
-                  to="/financial-accounts"
-                  className="focus-ring rounded-sm font-medium text-accent-700 hover:underline"
-                >
-                  Finansal hesapları görüntüle
-                </Link>
-              </li>
-            </ul>
+            {recentGoodsReceipts.isError && (
+              <div className="p-4">
+                <Alert tone="danger">Mal girişleri yüklenemedi.</Alert>
+              </div>
+            )}
+
+            {recentGoodsReceipts.isSuccess &&
+              (recentGoodsReceipts.data.items.length === 0 ? (
+                <div className="p-4">
+                  <EmptyState
+                    icon={Truck}
+                    title="Henüz mal girişi yok"
+                    description="Bir tedarikçiden teslimat aldığınızda burada listelenecek."
+                    action={
+                      <ButtonLink variant="primary" to="/inventory/goods-receipts/new">
+                        Mal girişi kaydet
+                      </ButtonLink>
+                    }
+                    className="border-0"
+                  />
+                </div>
+              ) : (
+                <RecentGoodsReceiptsList receipts={recentGoodsReceipts.data.items} />
+              ))}
           </CardBody>
         </Card>
       </div>
@@ -278,5 +307,32 @@ function RecentProjectsTable({ projects }: { readonly projects: readonly Project
         </tbody>
       </table>
     </div>
+  );
+}
+
+function RecentGoodsReceiptsList({ receipts }: { readonly receipts: readonly GoodsReceipt[] }) {
+  return (
+    <ul className="divide-y divide-border">
+      {receipts.map((receipt) => (
+        <li key={receipt.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+          <div className="min-w-0">
+            <Link
+              to={`/inventory/goods-receipts/${receipt.id}`}
+              className="focus-ring block truncate rounded-sm text-sm font-medium text-accent-700 hover:underline"
+            >
+              {receipt.supplierDisplayName}
+            </Link>
+            <span className="block text-xs text-neutral-500">{receipt.receiptDate}</span>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="font-mono text-sm tabular-nums text-neutral-900">
+              {formatTry(receipt.totalAmount)}
+            </span>
+            <StatusBadge status={receipt.status} />
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

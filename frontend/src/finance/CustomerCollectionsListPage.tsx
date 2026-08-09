@@ -222,17 +222,17 @@ export default function CustomerCollectionsListPage() {
           {toFinanceErrorMessage(collections.error)}
         </Alert>
       )}
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {collections.isSuccess &&
         (collections.data.items.length === 0 ? (
           <EmptyState
             icon={Wallet}
             title="Tahsilat bulunamadı"
-            description="Bu filtreye uyan müşteri tahsilatı yok."
-            action={
-              <ButtonLink to="/customer-collections/new" variant="primary">
-                Yeni Tahsilat
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan müşteri tahsilatı yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Tahsilat düğmesiyle yeni bir tahsilat oluşturabilirsiniz."
           />
         ) : (
           <Card>

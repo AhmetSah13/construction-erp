@@ -8,7 +8,8 @@ import { Badge, StatusBadge } from '../ui/Badge';
 import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
-import { Alert, LoadingBlock } from '../ui/Feedback';
+import { LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   getProjectMaterialIssue,
@@ -70,11 +71,7 @@ export default function ProjectMaterialIssueDetailPage() {
   }
 
   if (issue.isError) {
-    return (
-      <Alert tone="danger" title="Proje malzeme çıkışı yüklenemedi">
-        {toMessage(issue.error)}
-      </Alert>
-    );
+    return <PageError title="Proje malzeme çıkışı yüklenemedi">{toMessage(issue.error)}</PageError>;
   }
 
   const data = issue.data;
@@ -88,7 +85,10 @@ export default function ProjectMaterialIssueDetailPage() {
           <>
             {data.status === 'Draft' && (
               <>
-                <ButtonLink to={`/inventory/project-material-issues/${data.id}/edit`} variant="outline">
+                <ButtonLink
+                  to={`/inventory/project-material-issues/${data.id}/edit`}
+                  variant="outline"
+                >
                   Düzenle
                 </ButtonLink>
                 <Button variant="primary" onClick={() => openConfirm('post')}>
@@ -127,7 +127,10 @@ export default function ProjectMaterialIssueDetailPage() {
             <div>
               <dt className="text-xs font-medium text-neutral-500">Proje</dt>
               <dd className="mt-1 text-sm">
-                <Link to={`/projects/${data.projectId}`} className="text-accent-700 hover:underline">
+                <Link
+                  to={`/projects/${data.projectId}`}
+                  className="text-accent-700 hover:underline"
+                >
                   {data.projectCode} · {data.projectName}
                 </Link>
               </dd>
@@ -165,17 +168,29 @@ export default function ProjectMaterialIssueDetailPage() {
           <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                <th className="px-4 py-2.5" scope="col">Ürün</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Miktar</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Birim Maliyet</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Satır Maliyeti</th>
-                <th className="px-4 py-2.5 text-right" scope="col">İade Edilebilir</th>
+                <th className="px-4 py-2.5" scope="col">
+                  Ürün
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Miktar
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Birim Maliyet
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Satır Maliyeti
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  İade Edilebilir
+                </th>
               </tr>
             </thead>
             <tbody>
               {data.lines.map((line) => (
                 <tr key={line.id} className="border-b border-border">
-                  <td className="px-4 py-2.5">{line.productCode} - {line.productName}</td>
+                  <td className="px-4 py-2.5">
+                    {line.productCode} - {line.productName}
+                  </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                     {line.quantity} {line.unitOfMeasureCode}
                   </td>
@@ -195,19 +210,13 @@ export default function ProjectMaterialIssueDetailPage() {
         </div>
       </Card>
 
-      <p>
-        <Link to="/inventory/project-material-issues" className="text-sm text-accent-700 hover:underline">
-          Listeye dön
-        </Link>
-      </p>
-
       <ConfirmDialog
         open={confirmKind === 'post'}
         title={`${data.issueNumber} kesinleştirilsin mi?`}
         description={
           <p>
-            Bu malzeme çıkışı kesinleştirilecek; stok azalacak ve maliyet, depo ortalaması
-            üzerinden dondurularak projeye işlenecek. Değerleme başlatılmadıysa işlem reddedilir.
+            Bu malzeme çıkışı kesinleştirilecek; stok azalacak ve maliyet, depo ortalaması üzerinden
+            dondurularak projeye işlenecek. Değerleme başlatılmadıysa işlem reddedilir.
           </p>
         }
         confirmLabel="Çıkışı Kesinleştir"

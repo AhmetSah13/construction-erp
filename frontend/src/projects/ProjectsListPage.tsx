@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FolderKanban, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
+import { fromHere } from '../app/backTarget';
+import { useUrlFilters } from '../app/urlFilters';
 import { DEFAULT_PAGE_SIZE } from '../api/pagination';
 import Pager from '../components/Pager';
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu';
@@ -33,10 +35,15 @@ type PendingConfirm =
 export default function ProjectsListPage() {
   const queryClient = useQueryClient();
 
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<ProjectStatus | ''>('');
-  const [includeArchived, setIncludeArchived] = useState(false);
-  const [page, setPage] = useState(1);
+  // Search, filter and page live in the address bar, so returning from a
+  // project lands on the list the reader actually left.
+  const { filters, setFilters, pushFilters } = useUrlFilters(['q', 'durum', 'arsiv', 'sayfa']);
+
+  const search = filters.q;
+  const status = filters.durum as ProjectStatus | '';
+  const includeArchived = filters.arsiv === '1';
+  const page = Number.parseInt(filters.sayfa, 10) || 1;
+
   const [actionError, setActionError] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
 
@@ -73,10 +80,18 @@ export default function ProjectsListPage() {
     onError: (error: unknown) => setActionError(toMessage(error)),
   });
 
-  function replaceFilter(apply: () => void): void {
-    apply();
-    setPage(1);
+  // Narrowing the list always returns to its first page: page 4 of the old
+  // result set means nothing once the filter changed.
+  function replaceFilter(next: Record<string, string>): void {
+    setFilters({ ...next, sayfa: '' });
   }
+
+  const setPage = (next: number) => pushFilters({ sayfa: next === 1 ? '' : String(next) });
+
+  // The list as it stands right now, so a project opened from here knows the
+  // exact address to send the reader back to.
+  const { pathname, search: queryString } = useLocation();
+  const origin = fromHere({ to: `${pathname}${queryString}`, label: 'Projelere dön' });
 
   const confirming = pendingConfirm !== null;
   const confirmPending =
@@ -92,7 +107,7 @@ export default function ProjectsListPage() {
         title="Projeler"
         description="Şantiye ve proje kayıtlarını yönetin."
         actions={
-          <ButtonLink to="/projects/new" variant="primary">
+          <ButtonLink to="/projects/new" variant="primary" {...origin}>
             <Plus className="size-4" aria-hidden="true" />
             Yeni Proje
           </ButtonLink>
@@ -108,16 +123,14 @@ export default function ProjectsListPage() {
             placeholder="Proje kodu, adı veya konum"
             value={search}
             className="min-w-0 flex-1 sm:min-w-56"
-            onChange={(event) => replaceFilter(() => setSearch(event.target.value))}
+            onChange={(event) => replaceFilter({ q: event.target.value })}
           />
 
           <Select
             label="Durum"
             value={status}
             className="min-w-0 sm:w-48"
-            onChange={(event) =>
-              replaceFilter(() => setStatus(event.target.value as ProjectStatus | ''))
-            }
+            onChange={(event) => replaceFilter({ durum: event.target.value })}
           >
             <option value="">Tüm Durumlar</option>
             {PROJECT_STATUSES.map((value) => (
@@ -131,7 +144,7 @@ export default function ProjectsListPage() {
             label="Arşivlenenleri Göster"
             checked={includeArchived}
             className="pb-2"
-            onChange={(event) => replaceFilter(() => setIncludeArchived(event.target.checked))}
+            onChange={(event) => replaceFilter({ arsiv: event.target.checked ? '1' : '' })}
           />
         </CardBody>
       </Card>
@@ -149,17 +162,17 @@ export default function ProjectsListPage() {
         </Alert>
       )}
 
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {projects.isSuccess &&
         (projects.data.items.length === 0 ? (
           <EmptyState
             icon={FolderKanban}
             title="Proje bulunamadı"
-            description="Bu filtreye uyan proje yok. Filtreleri temizleyebilir veya yeni bir proje oluşturabilirsiniz."
-            action={
-              <ButtonLink to="/projects/new" variant="primary">
-                Yeni Proje
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan proje yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Proje düğmesiyle yeni bir proje oluşturabilirsiniz."
           />
         ) : (
           <Card>
@@ -201,6 +214,7 @@ export default function ProjectsListPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             to={`/projects/${project.id}`}
+                            {...origin}
                             className="text-accent-700 hover:underline"
                           >
                             {project.code}
@@ -218,9 +232,11 @@ export default function ProjectsListPage() {
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <ActionMenu label={`${project.code} işlemleri`}>
-                          <ActionMenuItem to={`/projects/${project.id}`}>İncele</ActionMenuItem>
+                          <ActionMenuItem to={`/projects/${project.id}`} {...origin}>
+                            İncele
+                          </ActionMenuItem>
                           {!project.isArchived && (
-                            <ActionMenuItem to={`/projects/${project.id}/edit`}>
+                            <ActionMenuItem to={`/projects/${project.id}/edit`} {...origin}>
                               Düzenle
                             </ActionMenuItem>
                           )}

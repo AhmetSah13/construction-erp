@@ -4,12 +4,15 @@ import { Link, useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import ProjectCostPanel from '../finance/ProjectCostPanel';
+import ProjectHeadlineStats from '../finance/ProjectHeadlineStats';
 import ProjectReceivablePanel from '../finance/ProjectReceivablePanel';
+import { backToProject, fromHere } from '../app/backTarget';
 import { Badge, StatusBadge } from '../ui/Badge';
 import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { archiveProject, getProject, restoreProject } from './projectsApi';
 
@@ -49,11 +52,7 @@ export default function ProjectDetailPage() {
   }
 
   if (project.isError) {
-    return (
-      <Alert tone="danger" title="Proje yüklenemedi">
-        {toMessage(project.error)}
-      </Alert>
-    );
+    return <PageError title="Proje yüklenemedi">{toMessage(project.error)}</PageError>;
   }
 
   const data = project.data;
@@ -67,11 +66,18 @@ export default function ProjectDetailPage() {
         actions={
           <>
             {!data.isArchived ? (
+              // The accent belongs to the daily action below, not to editing
+              // the project's own record — which is done once, at the start.
+              // Archiving is rarer still, and quieter again.
               <>
-                <ButtonLink to={`/projects/${data.id}/edit`} variant="primary">
+                <ButtonLink
+                  to={`/projects/${data.id}/edit`}
+                  variant="outline"
+                  {...fromHere(backToProject(data.id))}
+                >
                   Düzenle
                 </ButtonLink>
-                <Button variant="outline" onClick={() => setConfirmKind('archive')}>
+                <Button variant="ghost" onClick={() => setConfirmKind('archive')}>
                   Arşivle
                 </Button>
               </>
@@ -95,10 +101,51 @@ export default function ProjectDetailPage() {
         </Alert>
       )}
 
+      <ProjectHeadlineStats projectId={data.id} />
+
+      {!data.isArchived && (
+        // One row, no header rule: three short buttons do not need a titled
+        // panel around them, and the space belongs to the figures above.
+        <Card className="mb-4">
+          <CardBody className="flex flex-wrap items-center gap-2 p-3">
+            <h3 className="mr-1 text-sm font-semibold text-neutral-800">Hızlı İşlemler</h3>
+
+            {/* Issuing material to the site is the thing done most days on a
+                live project, so it is the one action carrying the accent. */}
+            <ButtonLink
+              variant="primary"
+              size="sm"
+              to="/inventory/project-material-issues/new"
+              {...fromHere(backToProject(data.id))}
+            >
+              Malzeme Çıkışı Kaydet
+            </ButtonLink>
+            <ButtonLink
+              variant="outline"
+              size="sm"
+              to="/expenses/new"
+              {...fromHere(backToProject(data.id))}
+            >
+              Gider Ekle
+            </ButtonLink>
+            <ButtonLink
+              variant="outline"
+              size="sm"
+              to="/inventory/material-sales/new"
+              {...fromHere(backToProject(data.id))}
+            >
+              Malzeme Satışı Kaydet
+            </ButtonLink>
+          </CardBody>
+        </Card>
+      )}
+
       <Card className="mb-4">
         <CardHeader title="Proje Bilgileri" />
-        <CardBody>
-          <dl className="grid gap-4 sm:grid-cols-2">
+        {/* Five short facts: three columns keeps them to two rows instead of
+            three, without crowding the labels. */}
+        <CardBody className="p-3.5">
+          <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <dt className="text-xs font-medium text-neutral-500">Durum</dt>
               <dd className="mt-1">
@@ -143,12 +190,6 @@ export default function ProjectDetailPage() {
       <ProjectCostPanel projectId={data.id} />
 
       <ProjectReceivablePanel projectId={data.id} />
-
-      <p className="mt-4">
-        <Link to="/projects" className="text-sm text-accent-700 hover:underline">
-          Projelere dön
-        </Link>
-      </p>
 
       <ConfirmDialog
         open={confirmKind === 'archive'}

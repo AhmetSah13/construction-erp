@@ -8,7 +8,8 @@ import { Badge, StatusBadge } from '../ui/Badge';
 import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
-import { Alert, LoadingBlock } from '../ui/Feedback';
+import { LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   getProjectMaterialReturn,
@@ -77,9 +78,9 @@ export default function ProjectMaterialReturnDetailPage() {
 
   if (projectReturn.isError) {
     return (
-      <Alert tone="danger" title="Proje malzeme iadesi yüklenemedi">
+      <PageError title="Proje malzeme iadesi yüklenemedi">
         {toMessage(projectReturn.error)}
-      </Alert>
+      </PageError>
     );
   }
 
@@ -94,7 +95,10 @@ export default function ProjectMaterialReturnDetailPage() {
           <>
             {data.status === 'Draft' && (
               <>
-                <ButtonLink to={`/inventory/project-material-returns/${data.id}/edit`} variant="outline">
+                <ButtonLink
+                  to={`/inventory/project-material-returns/${data.id}/edit`}
+                  variant="outline"
+                >
                   Düzenle
                 </ButtonLink>
                 <Button variant="primary" onClick={() => openConfirm('post')}>
@@ -136,7 +140,10 @@ export default function ProjectMaterialReturnDetailPage() {
             <div>
               <dt className="text-xs font-medium text-neutral-500">Proje</dt>
               <dd className="mt-1 text-sm">
-                <Link to={`/projects/${data.projectId}`} className="text-accent-700 hover:underline">
+                <Link
+                  to={`/projects/${data.projectId}`}
+                  className="text-accent-700 hover:underline"
+                >
                   {data.projectCode} · {data.projectName}
                 </Link>
               </dd>
@@ -174,10 +181,18 @@ export default function ProjectMaterialReturnDetailPage() {
           <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                <th className="px-4 py-2.5" scope="col">Ürün</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Çıkan Miktar</th>
-                <th className="px-4 py-2.5 text-right" scope="col">İade Miktarı</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Birim Maliyet</th>
+                <th className="px-4 py-2.5" scope="col">
+                  Ürün
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Çıkan Miktar
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  İade Miktarı
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Birim Maliyet
+                </th>
                 <th className="px-4 py-2.5 text-right" scope="col">
                   {data.status === 'Draft' ? 'Gösterge Tutar' : 'Kredi Tutarı'}
                 </th>
@@ -186,7 +201,9 @@ export default function ProjectMaterialReturnDetailPage() {
             <tbody>
               {data.lines.map((line) => (
                 <tr key={line.id} className="border-b border-border">
-                  <td className="px-4 py-2.5">{line.productCode} - {line.productName}</td>
+                  <td className="px-4 py-2.5">
+                    {line.productCode} - {line.productName}
+                  </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                     {line.issuedQuantity} {line.unitOfMeasureCode}
                   </td>
@@ -206,19 +223,13 @@ export default function ProjectMaterialReturnDetailPage() {
         </div>
       </Card>
 
-      <p>
-        <Link to="/inventory/project-material-returns" className="text-sm text-accent-700 hover:underline">
-          Listeye dön
-        </Link>
-      </p>
-
       <ConfirmDialog
         open={confirmKind === 'post'}
         title={`${data.returnNumber} kesinleştirilsin mi?`}
         description={
           <p>
-            Bu malzeme iadesi kesinleştirilecek; stok geri girecek ve proje maliyeti, çıkışta
-            donan orijinal tutar kadar azalacak.
+            Bu malzeme iadesi kesinleştirilecek; stok geri girecek ve proje maliyeti, çıkışta donan
+            orijinal tutar kadar azalacak.
           </p>
         }
         confirmLabel="İadeyi Kesinleştir"
