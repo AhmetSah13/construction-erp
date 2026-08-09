@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import { Badge } from '../ui/Badge';
@@ -8,6 +8,7 @@ import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   archiveFinancialAccount,
@@ -46,11 +47,7 @@ export default function FinancialAccountDetailPage() {
   }
 
   if (account.isError) {
-    return (
-      <Alert tone="danger" title="Hesap yüklenemedi">
-        {toMessage(account.error)}
-      </Alert>
-    );
+    return <PageError title="Hesap yüklenemedi">{toMessage(account.error)}</PageError>;
   }
 
   const data = account.data;
@@ -118,12 +115,6 @@ export default function FinancialAccountDetailPage() {
       </Card>
 
       <FinancialAccountActivityPanel accountId={data.id} />
-
-      <p className="mt-4">
-        <Link to="/financial-accounts" className="text-sm text-accent-700 hover:underline">
-          Finansal hesaplara dön
-        </Link>
-      </p>
 
       <ConfirmDialog
         open={confirmArchive}

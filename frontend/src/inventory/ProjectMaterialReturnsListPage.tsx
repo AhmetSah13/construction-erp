@@ -117,7 +117,7 @@ export default function ProjectMaterialReturnsListPage() {
   return (
     <section>
       <PageHeader
-        title="Proje Malzeme İadeleri"
+        title="Projeden Malzeme İadesi"
         description="Kesinleşmiş malzeme çıkışlarına karşı kullanılmayan malzeme iadelerini yönetin."
         actions={
           <ButtonLink to="/inventory/project-material-returns/new" variant="primary">
@@ -160,7 +160,9 @@ export default function ProjectMaterialReturnsListPage() {
             label="Durum"
             value={status}
             onChange={(event) =>
-              replaceFilter(() => setStatus(event.target.value as ProjectMaterialDocumentStatus | ''))
+              replaceFilter(() =>
+                setStatus(event.target.value as ProjectMaterialDocumentStatus | ''),
+              )
             }
           >
             <option value="">Tüm Durumlar</option>
@@ -194,17 +196,17 @@ export default function ProjectMaterialReturnsListPage() {
         </Alert>
       )}
 
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {returns.isSuccess &&
         (returns.data.items.length === 0 ? (
           <EmptyState
             icon={PackageX}
             title="Proje malzeme iadesi bulunamadı"
-            description="Bu filtreye uyan iade yok. Filtreleri temizleyebilir veya yeni bir iade oluşturabilirsiniz."
-            action={
-              <ButtonLink to="/inventory/project-material-returns/new" variant="primary">
-                Yeni Malzeme İadesi
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan iade yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Malzeme İadesi düğmesiyle yeni bir iade oluşturabilirsiniz."
           />
         ) : (
           <Card>
@@ -212,18 +214,35 @@ export default function ProjectMaterialReturnsListPage() {
               <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                    <th scope="col" className="px-4 py-2.5">İade No</th>
-                    <th scope="col" className="px-4 py-2.5">Çıkış</th>
-                    <th scope="col" className="px-4 py-2.5">Proje</th>
-                    <th scope="col" className="px-4 py-2.5">Tarih</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">Tutar</th>
-                    <th scope="col" className="px-4 py-2.5">Durum</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">İşlemler</th>
+                    <th scope="col" className="px-4 py-2.5">
+                      İade No
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Çıkış
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Proje
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Tarih
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      Tutar
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Durum
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      İşlemler
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {returns.data.items.map((projectReturn) => (
-                    <tr key={projectReturn.id} className="border-b border-border hover:bg-neutral-25">
+                    <tr
+                      key={projectReturn.id}
+                      className="border-b border-border hover:bg-neutral-25"
+                    >
                       <th scope="row" className="px-4 py-2.5 font-medium">
                         <Link
                           to={`/inventory/project-material-returns/${projectReturn.id}`}
@@ -252,7 +271,9 @@ export default function ProjectMaterialReturnsListPage() {
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <ActionMenu label={`${projectReturn.returnNumber} işlemleri`}>
-                          <ActionMenuItem to={`/inventory/project-material-returns/${projectReturn.id}`}>
+                          <ActionMenuItem
+                            to={`/inventory/project-material-returns/${projectReturn.id}`}
+                          >
                             İncele
                           </ActionMenuItem>
                           {projectReturn.status === 'Draft' && (
@@ -301,8 +322,8 @@ export default function ProjectMaterialReturnsListPage() {
         title={`${pendingConfirm?.projectReturn.returnNumber ?? ''} kesinleştirilsin mi?`}
         description={
           <p>
-            Bu malzeme iadesi kesinleştirilecek; stok geri girecek ve proje maliyeti, çıkışta
-            donan orijinal tutar kadar azalacak.
+            Bu malzeme iadesi kesinleştirilecek; stok geri girecek ve proje maliyeti, çıkışta donan
+            orijinal tutar kadar azalacak.
           </p>
         }
         confirmLabel="İadeyi Kesinleştir"

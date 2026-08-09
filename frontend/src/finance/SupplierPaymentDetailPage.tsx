@@ -6,7 +6,8 @@ import { Badge, StatusBadge } from '../ui/Badge';
 import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
-import { Alert, LoadingBlock } from '../ui/Feedback';
+import { LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { toFinanceErrorMessage } from './financeErrorMessage';
 import { formatTry } from './money';
@@ -75,11 +76,7 @@ export default function SupplierPaymentDetailPage() {
 
   if (payment.isPending) return <LoadingBlock label="Ödeme yükleniyor…" rows={5} />;
   if (payment.isError)
-    return (
-      <Alert tone="danger" title="Ödeme yüklenemedi">
-        {toFinanceErrorMessage(payment.error)}
-      </Alert>
-    );
+    return <PageError title="Ödeme yüklenemedi">{toFinanceErrorMessage(payment.error)}</PageError>;
 
   const data = payment.data;
   const canEdit = data.status === 'Draft';
@@ -255,9 +252,6 @@ export default function SupplierPaymentDetailPage() {
           to={`/financial-accounts/${data.financialAccountId}`}
         >
           İlgili finansal hesaba git
-        </Link>
-        <Link className="text-accent-700 hover:underline" to="/payments">
-          Tedarikçi ödemelerine dön
         </Link>
       </nav>
 

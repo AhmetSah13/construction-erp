@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import { Badge } from '../ui/Badge';
@@ -8,6 +8,7 @@ import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { archiveUnitOfMeasure, getUnitOfMeasure, restoreUnitOfMeasure } from './unitsOfMeasureApi';
 
@@ -47,11 +48,7 @@ export default function UnitOfMeasureDetailPage() {
   }
 
   if (unit.isError) {
-    return (
-      <Alert tone="danger" title="Ölçü birimi yüklenemedi">
-        {toMessage(unit.error)}
-      </Alert>
-    );
+    return <PageError title="Ölçü birimi yüklenemedi">{toMessage(unit.error)}</PageError>;
   }
 
   const data = unit.data;
@@ -108,17 +105,13 @@ export default function UnitOfMeasureDetailPage() {
             </div>
             <div>
               <dt className="text-xs font-medium text-neutral-500">Miktar Hassasiyeti</dt>
-              <dd className="mt-1 text-sm text-neutral-900">{data.quantityScale} ondalık basamak</dd>
+              <dd className="mt-1 text-sm text-neutral-900">
+                {data.quantityScale} ondalık basamak
+              </dd>
             </div>
           </dl>
         </CardBody>
       </Card>
-
-      <p className="mt-4">
-        <Link to="/inventory/units-of-measure" className="text-sm text-accent-700 hover:underline">
-          Ölçü birimlerine dön
-        </Link>
-      </p>
 
       <ConfirmDialog
         open={confirmKind === 'archive'}

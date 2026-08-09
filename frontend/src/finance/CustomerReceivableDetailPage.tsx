@@ -7,6 +7,7 @@ import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, EmptyState, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   hasActivePostedCollection,
@@ -83,9 +84,7 @@ export default function CustomerReceivableDetailPage() {
 
   if (receivable.isError) {
     return (
-      <Alert tone="danger" title="Alacak yüklenemedi">
-        {toFinanceErrorMessage(receivable.error)}
-      </Alert>
+      <PageError title="Alacak yüklenemedi">{toFinanceErrorMessage(receivable.error)}</PageError>
     );
   }
 
@@ -378,9 +377,6 @@ export default function CustomerReceivableDetailPage() {
             İlgili projeye git
           </Link>
         )}
-        <Link className="text-accent-700 hover:underline" to="/customer-receivables">
-          Müşteri alacaklarına dön
-        </Link>
       </nav>
 
       <ConfirmDialog

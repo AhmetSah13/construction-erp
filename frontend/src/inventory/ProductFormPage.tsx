@@ -5,10 +5,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import { ApiError } from '../api/http';
-import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { listUnitsOfMeasure } from './unitsOfMeasureApi';
 import { createProduct, getProduct, updateProduct, type ProductWriteRequest } from './productsApi';
@@ -44,6 +46,9 @@ export default function ProductFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = id !== undefined;
   const navigate = useNavigate();
+  // "İptal" lands where the back link above the title lands: the record the
+  // reader came from, or the list this form belongs to.
+  const cancelHref = useCancelHref('/inventory/products');
   const queryClient = useQueryClient();
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -105,18 +110,12 @@ export default function ProductFormPage() {
   }
 
   if (isEdit && existing.isError) {
-    return (
-      <Alert tone="danger" title="Ürün yüklenemedi">
-        {toMessage(existing.error)}
-      </Alert>
-    );
+    return <PageError title="Ürün yüklenemedi">{toMessage(existing.error)}</PageError>;
   }
 
   if (isEdit && existing.data?.isArchived === true) {
     return (
-      <Alert tone="danger" title="Düzenleme kapalı">
-        Bu ürün arşivlendiği için artık düzenlenemez.
-      </Alert>
+      <PageError title="Düzenleme kapalı">Bu ürün arşivlendiği için artık düzenlenemez.</PageError>
     );
   }
 
@@ -207,19 +206,7 @@ export default function ProductFormPage() {
             />
           </CardBody>
 
-          <CardFooter className="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate('/inventory/products')}
-              disabled={busy}
-            >
-              İptal
-            </Button>
-            <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? 'Kaydediliyor…' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions cancelHref={cancelHref} busy={busy} />
         </Card>
       </form>
     </section>

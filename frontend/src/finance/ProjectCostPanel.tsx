@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { toMessage } from '../api/errorMessage';
 import { Card, CardBody, CardHeader } from '../ui/Card';
+import Disclosure from '../ui/Disclosure';
 import { Input } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
 import { getProjectCostSummary, type ProjectCostSummaryParams } from './financeSummariesApi';
@@ -32,14 +33,18 @@ export default function ProjectCostPanel({ projectId }: ProjectCostPanelProps) {
   return (
     <section className="finance-panel" aria-label="Proje Maliyeti">
       <Card>
-        <CardHeader
-          title="Proje Maliyeti"
-          description="Özet, kesinleşmiş gider hareketlerinden türetilir; React tarafında hesaplanmaz."
-        />
+        <CardHeader title="Proje Maliyeti" />
         <CardBody>
-          <p className="mb-4 text-sm text-neutral-600">
+          <p className="mb-1 text-sm text-neutral-600">
             Tedarikçi ödemeleri proje maliyetini azaltmaz; yalnızca tedarikçi borcunu kapatır.
           </p>
+
+          <Disclosure summary="Nasıl hesaplanır?" className="mb-4">
+            <p>
+              Bu özet, kesinleşmiş (Posted) gider ve malzeme hareketlerinden otomatik olarak
+              hesaplanır; manuel bir hesaplama veya tahmin içermez.
+            </p>
+          </Disclosure>
 
           <div className="mb-4 grid gap-4 sm:grid-cols-2">
             <Input
@@ -142,9 +147,9 @@ export default function ProjectCostPanel({ projectId }: ProjectCostPanelProps) {
                 <h4 className="text-sm font-semibold text-neutral-800">
                   Açılış Tedarikçi Pozisyonu
                 </h4>
-                <p className="mt-1 mb-3 text-sm text-neutral-600">
-                  {PROJECT_SUPPLIER_POSITION_NOTE}
-                </p>
+                <Disclosure summary="Nasıl hesaplanır?" className="mt-1 mb-3">
+                  <p>{PROJECT_SUPPLIER_POSITION_NOTE}</p>
+                </Disclosure>
                 <dl className="grid gap-3 sm:grid-cols-3">
                   <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
                     <dt className="text-xs font-medium text-neutral-500">Açılış Tedarikçi Borcu</dt>

@@ -26,6 +26,11 @@ interface ActionMenuItemProps {
   readonly destructive?: boolean | undefined;
   /** In-app navigation target; prefer this over a raw href. */
   readonly to?: string | undefined;
+  /**
+   * Router state carried to the destination — how a list tells the record it
+   * opens where the reader came from. See `app/backTarget.ts`.
+   */
+  readonly state?: unknown;
 }
 
 const ActionMenuCloseContext = createContext<(() => void) | null>(null);
@@ -114,6 +119,7 @@ export function ActionMenuItem({
   disabled = false,
   destructive = false,
   to,
+  state,
 }: ActionMenuItemProps) {
   const close = useContext(ActionMenuCloseContext);
 
@@ -128,6 +134,7 @@ export function ActionMenuItem({
       <Link
         role="menuitem"
         to={to}
+        state={state}
         className={className}
         onClick={() => {
           close?.();

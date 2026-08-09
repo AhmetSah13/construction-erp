@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import { Badge } from '../ui/Badge';
 import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   getStockDocument,
@@ -40,18 +41,17 @@ export default function StockDocumentDetailPage({ type }: StockDocumentDetailPag
   };
 
   const post = useMutation({ mutationFn: () => postStockDocument(type, id!), onSuccess: refresh });
-  const reverse = useMutation({ mutationFn: () => reverseStockDocument(type, id!), onSuccess: refresh });
+  const reverse = useMutation({
+    mutationFn: () => reverseStockDocument(type, id!),
+    onSuccess: refresh,
+  });
 
   if (document.isPending) {
     return <LoadingBlock label="Stok belgesi yükleniyor..." rows={6} />;
   }
 
   if (document.isError) {
-    return (
-      <Alert tone="danger" title="Stok belgesi yüklenemedi">
-        {toMessage(document.error)}
-      </Alert>
-    );
+    return <PageError title="Stok belgesi yüklenemedi">{toMessage(document.error)}</PageError>;
   }
 
   const data = document.data;
@@ -74,7 +74,11 @@ export default function StockDocumentDetailPage({ type }: StockDocumentDetailPag
               </>
             )}
             {data.status === 'Posted' && (
-              <Button variant="outline" disabled={reverse.isPending} onClick={() => reverse.mutate()}>
+              <Button
+                variant="outline"
+                disabled={reverse.isPending}
+                onClick={() => reverse.mutate()}
+              >
                 {reverse.isPending ? 'Ters çevriliyor...' : 'Ters Çevir'}
               </Button>
             )}
@@ -89,7 +93,11 @@ export default function StockDocumentDetailPage({ type }: StockDocumentDetailPag
       )}
 
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Badge tone={data.status === 'Draft' ? 'warning' : data.status === 'Posted' ? 'success' : 'neutral'}>
+        <Badge
+          tone={
+            data.status === 'Draft' ? 'warning' : data.status === 'Posted' ? 'success' : 'neutral'
+          }
+        >
           {stockDocumentStatusLabel(data.status)}
         </Badge>
       </div>
@@ -119,33 +127,45 @@ export default function StockDocumentDetailPage({ type }: StockDocumentDetailPag
           <table className="w-full min-w-[48rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                <th className="px-4 py-2.5" scope="col">Ürün</th>
-                <th className="px-4 py-2.5" scope="col">Depo</th>
-                <th className="px-4 py-2.5" scope="col">Yön</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Miktar</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Birim Maliyet</th>
+                <th className="px-4 py-2.5" scope="col">
+                  Ürün
+                </th>
+                <th className="px-4 py-2.5" scope="col">
+                  Depo
+                </th>
+                <th className="px-4 py-2.5" scope="col">
+                  Yön
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Miktar
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Birim Maliyet
+                </th>
               </tr>
             </thead>
             <tbody>
               {data.lines.map((line) => (
                 <tr key={line.id} className="border-b border-border">
-                  <td className="px-4 py-2.5">{line.productCode} - {line.productName}</td>
-                  <td className="px-4 py-2.5">{line.warehouseCode} - {line.warehouseName}</td>
+                  <td className="px-4 py-2.5">
+                    {line.productCode} - {line.productName}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    {line.warehouseCode} - {line.warehouseName}
+                  </td>
                   <td className="px-4 py-2.5">{line.direction === 'In' ? 'Giriş' : 'Çıkış'}</td>
-                  <td className="px-4 py-2.5 text-right">{line.quantity} {line.unitOfMeasureCode}</td>
-                  <td className="px-4 py-2.5 text-right">{line.unitCost === null ? '—' : line.unitCost}</td>
+                  <td className="px-4 py-2.5 text-right">
+                    {line.quantity} {line.unitOfMeasureCode}
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    {line.unitCost === null ? '—' : line.unitCost}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </Card>
-
-      <p className="mt-4">
-        <Link to={basePath} className="text-sm text-accent-700 hover:underline">
-          Listeye dön
-        </Link>
-      </p>
     </section>
   );
 }

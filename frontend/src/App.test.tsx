@@ -15,8 +15,8 @@ vi.mock('./auth/authApi', () => ({
 
 const emptyPage = { items: [], page: 1, pageSize: 1, totalCount: 0, totalPages: 0 };
 
-// The dashboard reads record counts from four list endpoints. They are not what these
-// tests are about, so each one is stubbed to an empty page.
+// The dashboard reads counts and recent activity from three list endpoints. They are
+// not what these tests are about, so each one is stubbed to an empty page.
 vi.mock('./projects/projectsApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./projects/projectsApi')>()),
   listProjects: vi.fn(() => Promise.resolve(emptyPage)),
@@ -27,14 +27,9 @@ vi.mock('./parties/partiesApi', async (importOriginal) => ({
   listParties: vi.fn(() => Promise.resolve(emptyPage)),
 }));
 
-vi.mock('./finance/expensesApi', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./finance/expensesApi')>()),
-  listExpenses: vi.fn(() => Promise.resolve(emptyPage)),
-}));
-
-vi.mock('./finance/supplierPaymentsApi', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./finance/supplierPaymentsApi')>()),
-  listSupplierPayments: vi.fn(() => Promise.resolve(emptyPage)),
+vi.mock('./inventory/goodsReceiptsApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./inventory/goodsReceiptsApi')>()),
+  listGoodsReceipts: vi.fn(() => Promise.resolve(emptyPage)),
 }));
 
 const fetchCurrentUserMock = vi.mocked(fetchCurrentUser);
@@ -45,12 +40,12 @@ const signOutMock = vi.mocked(signOut);
  * `App` is the session gate that sits inside the router and the query client; both are
  * provided by `main.tsx` at runtime and have to be provided here too.
  */
-function renderApp() {
+function renderApp(route = '/') {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/']}>
+      <MemoryRouter initialEntries={[route]}>
         <App />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -107,29 +102,76 @@ describe('App', () => {
   });
 
   it('labels the main navigation in Turkish, grouped as the product describes it', async () => {
+    const user = userEvent.setup();
+
     fetchCurrentUserMock.mockResolvedValue(administrator);
 
     renderApp();
 
     const navigation = await screen.findByRole('navigation', { name: 'Ana menü' });
 
-    for (const label of [
-      'Genel Bakış',
-      'Projeler',
-      'Cariler',
-      'Finansal Hesaplar',
-      'Giderler',
-      'Tedarikçi Ödemeleri',
-    ]) {
+    // Closed, the menu is seven things: three destinations reached in one click,
+    // and four modules holding everything else.
+    for (const label of ['Genel Bakış', 'Projeler', 'Cariler']) {
       expect(within(navigation).getByRole('link', { name: label })).toBeInTheDocument();
     }
 
-    expect(within(navigation).getByRole('heading', { name: 'Finans' })).toBeInTheDocument();
+    for (const label of ['Satın Alma', 'Stok & Depo', 'Finans', 'Satış']) {
+      expect(within(navigation).getByRole('button', { name: label })).toBeInTheDocument();
+    }
+
+    expect(
+      within(navigation).queryByRole('link', { name: 'Tedarikçi Ödemeleri' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(within(navigation).getByRole('button', { name: 'Satın Alma' }));
+
+    expect(
+      within(navigation).getByRole('link', { name: 'Tedarikçi Ödemeleri' }),
+    ).toBeInTheDocument();
 
     // "Party" is the domain model's word, not the user's.
     expect(
       within(navigation).queryByRole('link', { name: /part(y|ies)/i }),
     ).not.toBeInTheDocument();
+  });
+
+  it('keeps one module open at a time', async () => {
+    const user = userEvent.setup();
+
+    fetchCurrentUserMock.mockResolvedValue(administrator);
+
+    renderApp();
+
+    const navigation = await screen.findByRole('navigation', { name: 'Ana menü' });
+
+    await user.click(within(navigation).getByRole('button', { name: 'Satın Alma' }));
+    expect(within(navigation).getByRole('link', { name: 'Mal Girişleri' })).toBeInTheDocument();
+
+    await user.click(within(navigation).getByRole('button', { name: 'Finans' }));
+
+    expect(within(navigation).getByRole('link', { name: 'Giderler' })).toBeInTheDocument();
+    expect(
+      within(navigation).queryByRole('link', { name: 'Mal Girişleri' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('opens the module the reader has landed in', async () => {
+    fetchCurrentUserMock.mockResolvedValue(administrator);
+
+    // Arriving straight at a screen must not leave it hidden behind a closed row.
+    renderApp('/payments');
+
+    const navigation = await screen.findByRole('navigation', { name: 'Ana menü' });
+
+    expect(within(navigation).getByRole('button', { name: 'Satın Alma' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(within(navigation).getByRole('link', { name: 'Tedarikçi Ödemeleri' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
   });
 
   it('marks the route the reader is on as the current page', async () => {
@@ -168,6 +210,7 @@ describe('App', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Genel Bakış');
 
+    await user.click(within(navigation).getByRole('button', { name: 'Satın Alma' }));
     await user.click(within(navigation).getByRole('link', { name: 'Tedarikçi Ödemeleri' }));
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tedarikçi Ödemeleri');

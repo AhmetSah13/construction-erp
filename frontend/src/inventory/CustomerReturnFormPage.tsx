@@ -5,9 +5,12 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import {
   createCustomerReturn,
@@ -75,7 +78,9 @@ function availableLinesFor(
     lines.filter((line) => line.key !== currentKey).map((line) => line.materialSaleLineId),
   );
 
-  return sourceLines.filter((line) => !usedElsewhere.has(line.id) && line.remainingReturnableQuantity > 0);
+  return sourceLines.filter(
+    (line) => !usedElsewhere.has(line.id) && line.remainingReturnableQuantity > 0,
+  );
 }
 
 export default function CustomerReturnFormPage() {
@@ -84,6 +89,9 @@ export default function CustomerReturnFormPage() {
   const presetSaleId = searchParams.get('materialSaleId') ?? '';
   const isEdit = id !== undefined;
   const navigate = useNavigate();
+  // "İptal" lands where the back link above the title lands: the record the
+  // reader came from, or the list this form belongs to.
+  const cancelHref = useCancelHref('/inventory/customer-returns');
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FormState>(() => initialState(presetSaleId));
   const [formError, setFormError] = useState<string | null>(null);
@@ -132,7 +140,9 @@ export default function CustomerReturnFormPage() {
     onSuccess: async (customerReturn) => {
       await queryClient.invalidateQueries({ queryKey: ['customer-returns'] });
       await queryClient.invalidateQueries({ queryKey: ['customer-return', customerReturn.id] });
-      await queryClient.invalidateQueries({ queryKey: ['material-sale', customerReturn.materialSaleId] });
+      await queryClient.invalidateQueries({
+        queryKey: ['material-sale', customerReturn.materialSaleId],
+      });
       navigate(`/inventory/customer-returns/${customerReturn.id}`);
     },
     onError: (error: unknown) => setFormError(toMessage(error)),
@@ -143,26 +153,25 @@ export default function CustomerReturnFormPage() {
   }
 
   if (isEdit && existing.isError) {
-    return (
-      <Alert tone="danger" title="Müşteri iadesi yüklenemedi">
-        {toMessage(existing.error)}
-      </Alert>
-    );
+    return <PageError title="Müşteri iadesi yüklenemedi">{toMessage(existing.error)}</PageError>;
   }
 
   if (isEdit && existing.data?.status !== 'Draft') {
     return (
-      <Alert tone="danger" title="Düzenleme kapalı">
+      <PageError title="Düzenleme kapalı">
         Yalnızca taslak müşteri iadeleri düzenlenebilir.
-      </Alert>
+      </PageError>
     );
   }
 
   const sourceLines = sourceSale.data?.lines ?? [];
   const saleReady = form.materialSaleId !== '' && sourceSale.isSuccess;
-  const selectorsPending = (!isEdit && postedSales.isPending) || (form.materialSaleId !== '' && sourceSale.isPending);
+  const selectorsPending =
+    (!isEdit && postedSales.isPending) || (form.materialSaleId !== '' && sourceSale.isPending);
   const selectorsUnavailable =
-    (!isEdit && postedSales.isError) || sourceSale.isError || (!isEdit && postedSales.data?.items.length === 0);
+    (!isEdit && postedSales.isError) ||
+    sourceSale.isError ||
+    (!isEdit && postedSales.data?.items.length === 0);
 
   return (
     <section>
@@ -208,7 +217,11 @@ export default function CustomerReturnFormPage() {
             {isEdit ? (
               <Input
                 label="Malzeme Satışı"
-                value={existing.data === undefined ? '…' : `${existing.data.saleNumber} · ${existing.data.customerName}`}
+                value={
+                  existing.data === undefined
+                    ? '…'
+                    : `${existing.data.saleNumber} · ${existing.data.customerName}`
+                }
                 readOnly
                 aria-readonly="true"
               />
@@ -216,7 +229,9 @@ export default function CustomerReturnFormPage() {
               <Select
                 label="Malzeme Satışı *"
                 value={form.materialSaleId}
-                onChange={(event) => setForm({ ...form, materialSaleId: event.target.value, lines: [emptyLine()] })}
+                onChange={(event) =>
+                  setForm({ ...form, materialSaleId: event.target.value, lines: [emptyLine()] })
+                }
               >
                 <option value="">Kesinleşmiş malzeme satışı seçin</option>
                 {(postedSales.data?.items ?? []).map((sale) => (
@@ -252,7 +267,9 @@ export default function CustomerReturnFormPage() {
               description="Ürün, fiyat ve birim maliyet kaynak satış satırından gelir; yalnızca miktar girilir."
             />
             <CardBody className="space-y-4">
-              {!saleReady && sourceSale.isPending && <LoadingBlock label="Satış satırları yükleniyor..." rows={2} />}
+              {!saleReady && sourceSale.isPending && (
+                <LoadingBlock label="Satış satırları yükleniyor..." rows={2} />
+              )}
 
               {saleReady &&
                 form.lines.map((line, index) => {
@@ -260,12 +277,17 @@ export default function CustomerReturnFormPage() {
                   const selected = sourceLines.find((item) => item.id === line.materialSaleLineId);
 
                   return (
-                    <div key={line.key} className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-4">
+                    <div
+                      key={line.key}
+                      className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-4"
+                    >
                       <Select
                         label="Satış Satırı *"
                         className="md:col-span-2"
                         value={line.materialSaleLineId}
-                        onChange={(event) => updateLine(index, { materialSaleLineId: event.target.value })}
+                        onChange={(event) =>
+                          updateLine(index, { materialSaleLineId: event.target.value })
+                        }
                       >
                         <option value="">Satır seçin</option>
                         {options.map((option) => (
@@ -297,7 +319,10 @@ export default function CustomerReturnFormPage() {
                           variant="ghost"
                           disabled={form.lines.length === 1}
                           onClick={() =>
-                            setForm({ ...form, lines: form.lines.filter((item) => item.key !== line.key) })
+                            setForm({
+                              ...form,
+                              lines: form.lines.filter((item) => item.key !== line.key),
+                            })
                           }
                         >
                           <Trash2 className="size-4" aria-hidden="true" />
@@ -309,20 +334,22 @@ export default function CustomerReturnFormPage() {
                 })}
 
               {saleReady && (
-                <Button type="button" variant="outline" onClick={() => setForm({ ...form, lines: [...form.lines, emptyLine()] })}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setForm({ ...form, lines: [...form.lines, emptyLine()] })}
+                >
                   <Plus className="size-4" aria-hidden="true" />
                   Satır Ekle
                 </Button>
               )}
             </CardBody>
-            <CardFooter className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => navigate('/inventory/customer-returns')}>
-                İptal
-              </Button>
-              <Button type="submit" variant="primary" disabled={save.isPending || !saleReady || selectorsUnavailable}>
-                {save.isPending ? 'Kaydediliyor...' : 'Kaydet'}
-              </Button>
-            </CardFooter>
+            <FormActions
+              cancelHref={cancelHref}
+              busy={save.isPending}
+              submitDisabled={!saleReady || selectorsUnavailable}
+              sticky
+            />
           </Card>
         )}
       </form>
@@ -332,7 +359,9 @@ export default function CustomerReturnFormPage() {
   function updateLine(index: number, patch: Partial<LineForm>): void {
     setForm({
       ...form,
-      lines: form.lines.map((line, lineIndex) => (lineIndex === index ? { ...line, ...patch } : line)),
+      lines: form.lines.map((line, lineIndex) =>
+        lineIndex === index ? { ...line, ...patch } : line,
+      ),
     });
   }
 }

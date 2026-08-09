@@ -8,7 +8,8 @@ import { Badge, StatusBadge } from '../ui/Badge';
 import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
-import { Alert, LoadingBlock } from '../ui/Feedback';
+import { LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { getCustomerReturn, postCustomerReturn, reverseCustomerReturn } from './customerReturnsApi';
 
@@ -32,7 +33,9 @@ export default function CustomerReturnDetailPage() {
     await queryClient.invalidateQueries({ queryKey: ['customer-return', id] });
     await queryClient.invalidateQueries({ queryKey: ['customer-returns'] });
     if (customerReturn.data !== undefined) {
-      await queryClient.invalidateQueries({ queryKey: ['material-sale', customerReturn.data.materialSaleId] });
+      await queryClient.invalidateQueries({
+        queryKey: ['material-sale', customerReturn.data.materialSaleId],
+      });
     }
     await queryClient.invalidateQueries({ queryKey: ['material-sales'] });
     await queryClient.invalidateQueries({ queryKey: ['stock-on-hand'] });
@@ -71,9 +74,7 @@ export default function CustomerReturnDetailPage() {
 
   if (customerReturn.isError) {
     return (
-      <Alert tone="danger" title="Müşteri iadesi yüklenemedi">
-        {toMessage(customerReturn.error)}
-      </Alert>
+      <PageError title="Müşteri iadesi yüklenemedi">{toMessage(customerReturn.error)}</PageError>
     );
   }
 
@@ -119,7 +120,10 @@ export default function CustomerReturnDetailPage() {
             <div>
               <dt className="text-xs font-medium text-neutral-500">Malzeme Satışı</dt>
               <dd className="mt-1 text-sm">
-                <Link to={`/inventory/material-sales/${data.materialSaleId}`} className="text-accent-700 hover:underline">
+                <Link
+                  to={`/inventory/material-sales/${data.materialSaleId}`}
+                  className="text-accent-700 hover:underline"
+                >
                   {data.saleNumber}
                 </Link>
               </dd>
@@ -169,10 +173,18 @@ export default function CustomerReturnDetailPage() {
           <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                <th className="px-4 py-2.5" scope="col">Ürün</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Satılan Miktar</th>
-                <th className="px-4 py-2.5 text-right" scope="col">İade Miktarı</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Birim Fiyat</th>
+                <th className="px-4 py-2.5" scope="col">
+                  Ürün
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Satılan Miktar
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  İade Miktarı
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Birim Fiyat
+                </th>
                 <th className="px-4 py-2.5 text-right" scope="col">
                   {data.status === 'Draft' ? 'Gösterge Alacak' : 'Alacak Kredisi'}
                 </th>
@@ -184,14 +196,18 @@ export default function CustomerReturnDetailPage() {
             <tbody>
               {data.lines.map((line) => (
                 <tr key={line.id} className="border-b border-border">
-                  <td className="px-4 py-2.5">{line.productCode} - {line.productName}</td>
+                  <td className="px-4 py-2.5">
+                    {line.productCode} - {line.productName}
+                  </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                     {line.soldQuantity} {line.unitOfMeasureCode}
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                     {line.quantity} {line.unitOfMeasureCode}
                   </td>
-                  <td className="px-4 py-2.5 text-right font-mono tabular-nums">{formatTry(line.unitPrice)}</td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                    {formatTry(line.unitPrice)}
+                  </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                     {formatTry(line.creditedAmount ?? line.quantity * line.unitPrice)}
                   </td>
@@ -204,12 +220,6 @@ export default function CustomerReturnDetailPage() {
           </table>
         </div>
       </Card>
-
-      <p>
-        <Link to="/inventory/customer-returns" className="text-sm text-accent-700 hover:underline">
-          Listeye dön
-        </Link>
-      </p>
 
       <ConfirmDialog
         open={confirmKind === 'post'}
@@ -236,7 +246,9 @@ export default function CustomerReturnDetailPage() {
       <ConfirmDialog
         open={confirmKind === 'reverse'}
         title={`${data.returnNumber} ters çevrilsin mi?`}
-        description={<p>Bu müşteri iadesi için eşit tutarda ters stok ve alacak kaydı oluşturulacak.</p>}
+        description={
+          <p>Bu müşteri iadesi için eşit tutarda ters stok ve alacak kaydı oluşturulacak.</p>
+        }
         confirmLabel="Ters Çevir"
         pendingLabel="Ters çevriliyor…"
         pending={reverse.isPending}

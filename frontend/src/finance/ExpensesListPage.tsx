@@ -224,17 +224,17 @@ export default function ExpensesListPage() {
         </Alert>
       )}
 
+      {/* The empty state carries no action of its own: "Yeni Gider" already
+          sits in the page header, a few centimetres above and always present.
+          Two buttons with the same words pointing at the same page is one
+          choice too many, and it made the pair ambiguous to anything selecting
+          them by name. */}
       {expenses.isSuccess &&
         (expenses.data.items.length === 0 ? (
           <EmptyState
             icon={ReceiptText}
             title="Gider bulunamadı"
-            description="Bu filtreye uyan gider yok. Filtreleri temizleyebilir veya yeni bir gider oluşturabilirsiniz."
-            action={
-              <ButtonLink to="/expenses/new" variant="primary">
-                Yeni Gider
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan gider yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Gider düğmesiyle yeni bir gider oluşturabilirsiniz."
           />
         ) : (
           <Card>

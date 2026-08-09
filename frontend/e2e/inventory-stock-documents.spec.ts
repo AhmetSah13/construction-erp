@@ -1,11 +1,15 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
+import { skipIfDemoStack } from './guard';
+
 const email = process.env.E2E_ADMIN_EMAIL;
 const password = process.env.E2E_ADMIN_PASSWORD;
 
 const suffix = Date.now().toString(36).toUpperCase();
 
 test.describe('inventory stock documents', () => {
+  skipIfDemoStack();
+
   test.skip(
     email === undefined || password === undefined,
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',

@@ -46,6 +46,9 @@ function drawer() {
 describe('AppLayout', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    // The sidebar remembers its rail preference here, so one test's click must
+    // not decide how the next one starts.
+    window.localStorage.clear();
   });
 
   describe('mobile drawer', () => {
@@ -160,19 +163,94 @@ describe('AppLayout', () => {
   });
 
   describe('sidebar', () => {
-    it('collapses to an icon rail while keeping every destination named', async () => {
+    // Two controls fold the menu away: the product mark at the top and the
+    // labelled control at the foot. They are the first and last buttons in the
+    // sidebar, which is a steadier handle in a test than a name they partly
+    // share.
+    const sidebar = () => screen.getByRole('complementary');
+    const markToggle = () => within(sidebar()).getAllByRole('button')[0]!;
+    const footerToggle = () => within(sidebar()).getAllByRole('button').at(-1)!;
+
+    it('collapses to a rail of top-level destinations, each still named', async () => {
       const user = userEvent.setup();
 
       renderLayout();
 
-      await user.click(screen.getByRole('button', { name: 'Menüyü daralt' }));
+      await user.click(footerToggle());
 
       const navigation = screen.getByRole('navigation', { name: 'Ana menü' });
 
       // The labels become screen-reader-only, so the rail is still navigable
       // without sight and without hovering every icon.
+      for (const label of ['Genel Bakış', 'Projeler', 'Cariler']) {
+        expect(within(navigation).getByRole('link', { name: label })).toBeInTheDocument();
+      }
+
+      for (const label of ['Satın Alma', 'Stok & Depo', 'Finans', 'Satış']) {
+        expect(within(navigation).getByRole('button', { name: label })).toBeInTheDocument();
+      }
+
+      // A rail of every screen in the ERP would be a column of pictograms
+      // nobody can tell apart, which is the opposite of what collapsing is for.
+      expect(within(navigation).queryByRole('link', { name: 'Giderler' })).not.toBeInTheDocument();
+
+      expect(footerToggle()).toHaveAccessibleName('Menüyü genişlet');
+    });
+
+    it('reopens the rail on the module the reader picked from it', async () => {
+      const user = userEvent.setup();
+
+      renderLayout();
+
+      await user.click(footerToggle());
+
+      const navigation = screen.getByRole('navigation', { name: 'Ana menü' });
+
+      await user.click(within(navigation).getByRole('button', { name: 'Finans' }));
+
+      // One click on an icon lands somewhere readable, rather than somewhere
+      // that still has to be decoded.
+      expect(footerToggle()).toHaveAccessibleName('Menüyü daralt');
       expect(within(navigation).getByRole('link', { name: 'Giderler' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Menüyü genişlet' })).toBeInTheDocument();
+    });
+
+    it('folds the menu away from the product mark, by mouse and by keyboard', async () => {
+      const user = userEvent.setup();
+
+      renderLayout();
+
+      expect(markToggle()).toHaveAccessibleName('Menüyü daralt');
+
+      await user.click(markToggle());
+
+      expect(markToggle()).toHaveAccessibleName('Menüyü aç');
+      expect(footerToggle()).toHaveAccessibleName('Menüyü genişlet');
+
+      // Reachable without a mouse, and it is a button, so Enter activates it.
+      markToggle().focus();
+      await user.keyboard('{Enter}');
+
+      expect(markToggle()).toHaveAccessibleName('Menüyü daralt');
+    });
+
+    it('never navigates from the product mark', () => {
+      renderLayout();
+
+      expect(markToggle().tagName).toBe('BUTTON');
+      expect(markToggle().closest('a')).toBeNull();
+    });
+
+    it('remembers the rail preference for the next visit', async () => {
+      const user = userEvent.setup();
+
+      const first = renderLayout();
+
+      await user.click(footerToggle());
+      first.unmount();
+
+      renderLayout();
+
+      expect(footerToggle()).toHaveAccessibleName('Menüyü genişlet');
     });
   });
 

@@ -6,9 +6,12 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toMessage } from '../api/errorMessage';
 import { formatTry } from '../finance/money';
 import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { getGoodsReceipt, listGoodsReceipts, type GoodsReceiptLine } from './goodsReceiptsApi';
 import {
@@ -90,6 +93,9 @@ export default function SupplierReturnFormPage() {
   const presetGoodsReceiptId = searchParams.get('goodsReceiptId') ?? '';
   const isEdit = id !== undefined;
   const navigate = useNavigate();
+  // "İptal" lands where the back link above the title lands: the record the
+  // reader came from, or the list this form belongs to.
+  const cancelHref = useCancelHref('/inventory/supplier-returns');
   const queryClient = useQueryClient();
   const [form, setForm] = useState<FormState>(() => initialState(presetGoodsReceiptId));
   const [formError, setFormError] = useState<string | null>(null);
@@ -135,13 +141,13 @@ export default function SupplierReturnFormPage() {
 
   const save = useMutation({
     mutationFn: () =>
-      isEdit
-        ? updateSupplierReturn(id!, toRequest(form))
-        : createSupplierReturn(toRequest(form)),
+      isEdit ? updateSupplierReturn(id!, toRequest(form)) : createSupplierReturn(toRequest(form)),
     onSuccess: async (supplierReturn) => {
       await queryClient.invalidateQueries({ queryKey: ['supplier-returns'] });
       await queryClient.invalidateQueries({ queryKey: ['supplier-return', supplierReturn.id] });
-      await queryClient.invalidateQueries({ queryKey: ['goods-receipt', supplierReturn.goodsReceiptId] });
+      await queryClient.invalidateQueries({
+        queryKey: ['goods-receipt', supplierReturn.goodsReceiptId],
+      });
       navigate(`/inventory/supplier-returns/${supplierReturn.id}`);
     },
     onError: (error: unknown) => setFormError(toMessage(error)),
@@ -152,24 +158,22 @@ export default function SupplierReturnFormPage() {
   }
 
   if (isEdit && existing.isError) {
-    return (
-      <Alert tone="danger" title="Tedarikçi iadesi yüklenemedi">
-        {toMessage(existing.error)}
-      </Alert>
-    );
+    return <PageError title="Tedarikçi iadesi yüklenemedi">{toMessage(existing.error)}</PageError>;
   }
 
   if (isEdit && existing.data?.status !== 'Draft') {
     return (
-      <Alert tone="danger" title="Düzenleme kapalı">
+      <PageError title="Düzenleme kapalı">
         Yalnızca taslak tedarikçi iadeleri düzenlenebilir.
-      </Alert>
+      </PageError>
     );
   }
 
   const sourceLines = sourceReceipt.data?.lines ?? [];
   const receiptReady = form.goodsReceiptId !== '' && sourceReceipt.isSuccess;
-  const selectorsPending = (!isEdit && postedReceipts.isPending) || (form.goodsReceiptId !== '' && sourceReceipt.isPending);
+  const selectorsPending =
+    (!isEdit && postedReceipts.isPending) ||
+    (form.goodsReceiptId !== '' && sourceReceipt.isPending);
   const selectorsUnavailable =
     (!isEdit && postedReceipts.isError) ||
     sourceReceipt.isError ||
@@ -242,7 +246,8 @@ export default function SupplierReturnFormPage() {
                 <option value="">Kesinleşmiş mal girişi seçin</option>
                 {(postedReceipts.data?.items ?? []).map((receipt) => (
                   <option key={receipt.id} value={receipt.id}>
-                    {receipt.receiptNumber} · {receipt.supplierDisplayName} · {formatTry(receipt.totalAmount)}
+                    {receipt.receiptNumber} · {receipt.supplierDisplayName} ·{' '}
+                    {formatTry(receipt.totalAmount)}
                   </option>
                 ))}
               </Select>
@@ -297,13 +302,15 @@ export default function SupplierReturnFormPage() {
                         label="Mal Girişi Satırı *"
                         className="md:col-span-2"
                         value={line.goodsReceiptLineId}
-                        onChange={(event) => updateLine(index, { goodsReceiptLineId: event.target.value })}
+                        onChange={(event) =>
+                          updateLine(index, { goodsReceiptLineId: event.target.value })
+                        }
                       >
                         <option value="">Satır seçin</option>
                         {options.map((option) => (
                           <option key={option.id} value={option.id}>
-                            {option.productCode} - {option.productName} · Kalan: {option.remainingReturnableQuantity}{' '}
-                            {option.unitOfMeasureCode}
+                            {option.productCode} - {option.productName} · Kalan:{' '}
+                            {option.remainingReturnableQuantity} {option.unitOfMeasureCode}
                           </option>
                         ))}
                       </Select>
@@ -329,7 +336,10 @@ export default function SupplierReturnFormPage() {
                           variant="ghost"
                           disabled={form.lines.length === 1}
                           onClick={() =>
-                            setForm({ ...form, lines: form.lines.filter((item) => item.key !== line.key) })
+                            setForm({
+                              ...form,
+                              lines: form.lines.filter((item) => item.key !== line.key),
+                            })
                           }
                         >
                           <Trash2 className="size-4" aria-hidden="true" />
@@ -351,22 +361,12 @@ export default function SupplierReturnFormPage() {
                 </Button>
               )}
             </CardBody>
-            <CardFooter className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => navigate('/inventory/supplier-returns')}
-              >
-                İptal
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={save.isPending || !receiptReady || selectorsUnavailable}
-              >
-                {save.isPending ? 'Kaydediliyor...' : 'Kaydet'}
-              </Button>
-            </CardFooter>
+            <FormActions
+              cancelHref={cancelHref}
+              busy={save.isPending}
+              submitDisabled={!receiptReady || selectorsUnavailable}
+              sticky
+            />
           </Card>
         )}
       </form>

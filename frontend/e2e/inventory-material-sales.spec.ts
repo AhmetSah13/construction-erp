@@ -1,5 +1,8 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
+import { skipIfDemoStack } from './guard';
+import { clickNavLink } from './menu';
+
 /**
  * INV-07 critical journey: post a credit material sale after valuation cutover, partially
  * return it, and confirm status + stock + remaining returnable quantity agree across UI and
@@ -13,6 +16,8 @@ const suffix = Date.now().toString(36).toUpperCase();
 const today = new Date().toISOString().slice(0, 10);
 
 test.describe('inventory material sales', () => {
+  skipIfDemoStack();
+
   test.skip(
     email === undefined || password === undefined,
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',
@@ -78,10 +83,7 @@ test.describe('inventory material sales', () => {
     );
     expect(onHandAfterReturn[0]?.onHandQuantity).toBe(4);
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Malzeme Satışları' })
-      .click();
+    await clickNavLink(page, 'Malzeme Satışları');
     await page.getByRole('link', { name: saleNumber }).click();
     await expect(main.getByText('Malzeme Satışı Detayı')).toBeVisible();
     // Remaining returnable after returning 4 of 10 sold units.

@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { skipIfDemoStack } from './guard';
+import { clickNavLink } from './menu';
+
 /**
  * The complete Financial Onboarding flow against the real API and PostgreSQL.
  *
@@ -22,6 +25,8 @@ const accountCode = `OBK-${suffix}`.slice(0, 12);
 const accountName = `E2E Onboarding Bank ${suffix}`;
 
 test.describe('financial onboarding', () => {
+  skipIfDemoStack();
+
   test.skip(
     email === undefined || password === undefined,
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',
@@ -34,13 +39,12 @@ test.describe('financial onboarding', () => {
 
     await signIn(page, email!, password!);
     const main = page.getByRole('main');
-    const menu = page.getByRole('navigation', { name: 'Ana menü' });
 
     // 2. A Supplier Cari, a Customer Cari, a project and a Banka account.
     await createParty(page, supplierName, 'Tedarikçi');
     await createParty(page, customerName, 'Müşteri');
 
-    await menu.getByRole('link', { name: 'Projeler' }).click();
+    await clickNavLink(page, 'Projeler');
     await page.getByRole('link', { name: 'Yeni Proje' }).click();
     await page.getByLabel(/Proje Kodu/).fill(projectCode);
     await page.getByLabel(/Proje Adı/).fill(projectName);
@@ -49,7 +53,7 @@ test.describe('financial onboarding', () => {
       main.getByRole('heading', { level: 2, name: new RegExp(projectCode) }),
     ).toBeVisible();
 
-    await menu.getByRole('link', { name: 'Finansal Hesaplar' }).click();
+    await clickNavLink(page, 'Finansal Hesaplar');
     await page.getByRole('link', { name: 'Yeni Hesap' }).click();
     await page.getByLabel(/Hesap Kodu/).fill(accountCode);
     await page.getByLabel(/Hesap Adı/).fill(accountName);
@@ -60,7 +64,7 @@ test.describe('financial onboarding', () => {
     ).toBeVisible();
 
     // 3. A 100,000 TRY supplier opening payable, posted.
-    await menu.getByRole('link', { name: 'Açılış Kayıtları' }).click();
+    await clickNavLink(page, 'Açılış Kayıtları');
     await expect(main.getByRole('heading', { level: 2, name: 'Açılış Kayıtları' })).toBeVisible();
     await expect(
       main.getByText(
@@ -127,7 +131,7 @@ test.describe('financial onboarding', () => {
     await expect(main.getByText('Tedarikçi Ödemesi').first()).toBeVisible();
 
     // 6. The project position is separate from Net Proje Maliyeti.
-    await menu.getByRole('link', { name: 'Projeler' }).click();
+    await clickNavLink(page, 'Projeler');
     await page.getByLabel('Ara').fill(projectCode);
     await page.getByRole('link', { name: projectCode }).first().click();
     await expect(main.getByRole('heading', { name: 'Proje Maliyeti' })).toBeVisible();
@@ -158,7 +162,7 @@ test.describe('financial onboarding', () => {
     await expect(blocked).toBeHidden();
 
     // 8. Reverse the payment, then the opening.
-    await menu.getByRole('link', { name: 'Tedarikçi Ödemeleri' }).click();
+    await clickNavLink(page, 'Tedarikçi Ödemeleri');
     await page.getByLabel('Ara').fill(paymentNumber);
     await page.getByRole('link', { name: paymentNumber }).first().click();
     await page.getByRole('button', { name: 'Ters Çevir' }).click();
@@ -184,7 +188,7 @@ test.describe('financial onboarding', () => {
     );
 
     // 9. A 100,000 TRY customer opening receivable, posted.
-    await menu.getByRole('link', { name: 'Açılış Kayıtları' }).click();
+    await clickNavLink(page, 'Açılış Kayıtları');
     const customerOpeningNumber = await createOpening(page, {
       type: 'Müşteri Açılış Alacağı',
       partyLabel: 'Müşteri *',
@@ -235,7 +239,7 @@ test.describe('financial onboarding', () => {
     await expect(main.getByText('Müşteri Açılış Alacağı').first()).toBeVisible();
 
     // 12. Reverse the collection, then the customer opening.
-    await menu.getByRole('link', { name: 'Müşteri Tahsilatları' }).click();
+    await clickNavLink(page, 'Müşteri Tahsilatları');
     await page.getByLabel('Ara').fill(collectionNumber);
     await page.getByRole('link', { name: collectionNumber }).first().click();
     await page.getByRole('button', { name: 'Ters Çevir' }).click();
@@ -254,7 +258,7 @@ test.describe('financial onboarding', () => {
     await expect(page.getByText('Ters Çevrildi', { exact: true }).first()).toBeVisible();
 
     // 13. A 50,000 TRY financial-account opening, posted.
-    await menu.getByRole('link', { name: 'Açılış Kayıtları' }).click();
+    await clickNavLink(page, 'Açılış Kayıtları');
     const accountOpeningNumber = await createOpening(page, {
       type: 'Kasa / Banka Açılış Tutarı',
       accountLabel: `${accountCode} · ${accountName} (Banka)`,
@@ -290,7 +294,7 @@ test.describe('financial onboarding', () => {
     await expect(main.getByRole('link', { name: accountOpeningNumber })).toBeVisible();
 
     // 15. A second active opening for the same account is refused with guidance.
-    await menu.getByRole('link', { name: 'Açılış Kayıtları' }).click();
+    await clickNavLink(page, 'Açılış Kayıtları');
     await createOpening(page, {
       type: 'Kasa / Banka Açılış Tutarı',
       accountLabel: `${accountCode} · ${accountName} (Banka)`,
@@ -393,12 +397,7 @@ async function postOpening(page: Page): Promise<void> {
 }
 
 async function openOpening(page: Page, openingNumber: string): Promise<void> {
-  await page
-    .getByRole('navigation', { name: 'Ana menü' })
-    .getByRole('link', {
-      name: 'Açılış Kayıtları',
-    })
-    .click();
+  await clickNavLink(page, 'Açılış Kayıtları');
   await page.getByLabel('Ara').fill(openingNumber);
   await page.getByRole('link', { name: openingNumber }).first().click();
   await expect(page.getByRole('main').getByText('Açılış Kaydı Detayı')).toBeVisible();
@@ -407,10 +406,7 @@ async function openOpening(page: Page, openingNumber: string): Promise<void> {
 async function createParty(page: Page, displayName: string, role: string): Promise<void> {
   const main = page.getByRole('main');
 
-  await page
-    .getByRole('navigation', { name: 'Ana menü' })
-    .getByRole('link', { name: 'Cariler' })
-    .click();
+  await clickNavLink(page, 'Cariler');
   await page.getByRole('link', { name: 'Yeni Cari' }).click();
   await page.getByLabel(/Cari Adı \/ Unvanı/).fill(displayName);
   await page.getByLabel('Cari Türü').selectOption('Organization');

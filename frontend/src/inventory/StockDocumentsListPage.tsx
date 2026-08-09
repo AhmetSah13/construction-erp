@@ -66,17 +66,17 @@ export default function StockDocumentsListPage({ type }: StockDocumentsListPageP
         </Alert>
       )}
 
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {documents.isSuccess &&
         (documents.data.items.length === 0 ? (
           <EmptyState
             icon={ClipboardList}
             title="Belge bulunamadı"
-            description="Bu akışta henüz stok belgesi yok."
-            action={
-              <ButtonLink to={`${basePath}/new`} variant="primary">
-                Yeni Belge
-              </ButtonLink>
-            }
+            description="Bu akışta henüz stok belgesi yok. Yukarıdaki Yeni Belge düğmesiyle bir belge oluşturabilirsiniz."
           />
         ) : (
           <Card>
@@ -105,13 +105,24 @@ export default function StockDocumentsListPage({ type }: StockDocumentsListPageP
                   {documents.data.items.map((document) => (
                     <tr key={document.id} className="border-b border-border hover:bg-neutral-25">
                       <th className="px-4 py-2.5 font-medium" scope="row">
-                        <Link to={`${basePath}/${document.id}`} className="text-accent-700 hover:underline">
+                        <Link
+                          to={`${basePath}/${document.id}`}
+                          className="text-accent-700 hover:underline"
+                        >
                           {document.documentNumber}
                         </Link>
                       </th>
                       <td className="px-4 py-2.5">{document.documentDate}</td>
                       <td className="px-4 py-2.5">
-                        <Badge tone={document.status === 'Draft' ? 'warning' : document.status === 'Posted' ? 'success' : 'neutral'}>
+                        <Badge
+                          tone={
+                            document.status === 'Draft'
+                              ? 'warning'
+                              : document.status === 'Posted'
+                                ? 'success'
+                                : 'neutral'
+                          }
+                        >
                           {stockDocumentStatusLabel(document.status)}
                         </Badge>
                       </td>

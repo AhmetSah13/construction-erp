@@ -128,17 +128,17 @@ export default function WarehousesListPage() {
         </Alert>
       )}
 
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {warehouses.isSuccess &&
         (warehouses.data.items.length === 0 ? (
           <EmptyState
             icon={WarehouseIcon}
             title="Depo bulunamadı"
-            description="Bu filtreye uyan depo yok. Filtreleri temizleyebilir veya yeni bir depo oluşturabilirsiniz."
-            action={
-              <ButtonLink to="/inventory/warehouses/new" variant="primary">
-                Yeni Depo
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan depo yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Depo düğmesiyle yeni bir depo oluşturabilirsiniz."
           />
         ) : (
           <Card>

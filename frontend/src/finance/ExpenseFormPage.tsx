@@ -4,13 +4,16 @@ import { useForm } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
+import { useUnsavedChangesWarning } from '../app/useUnsavedChangesWarning';
 import { ApiError } from '../api/http';
 import { listParties } from '../parties/partiesApi';
 import { listProjects } from '../projects/projectsApi';
-import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { expensePartyOptionLabel, mergeAssignableExpenseParties } from './expenseAssignableParties';
 import { createExpense, getExpense, updateExpense, type ExpenseWriteRequest } from './expensesApi';
@@ -58,6 +61,9 @@ function toRequest(values: ExpenseFormValues): ExpenseWriteRequest {
 }
 
 export default function ExpenseFormPage() {
+  // "İptal" lands where the back link above the title lands.
+  const cancelHref = useCancelHref('/expenses');
+
   const { id } = useParams<{ id: string }>();
   const isEdit = id !== undefined;
   const navigate = useNavigate();
@@ -94,7 +100,7 @@ export default function ExpenseFormPage() {
     register,
     handleSubmit,
     reset,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<ExpenseFormValues>({ defaultValues: EMPTY_FORM });
 
   useEffect(() => {
@@ -128,6 +134,10 @@ export default function ExpenseFormPage() {
     },
   });
 
+  // Only once the reader has actually changed something: an untouched form
+  // that argues about being left is a form nobody trusts.
+  useUnsavedChangesWarning(isDirty && !isSubmitting);
+
   const busy = isSubmitting || save.isPending;
   const lookupsPending = suppliers.isPending || subcontractors.isPending || projects.isPending;
 
@@ -136,19 +146,11 @@ export default function ExpenseFormPage() {
   }
 
   if (isEdit && existing.isError) {
-    return (
-      <Alert tone="danger" title="Gider yüklenemedi">
-        {toMessage(existing.error)}
-      </Alert>
-    );
+    return <PageError title="Gider yüklenemedi">{toMessage(existing.error)}</PageError>;
   }
 
   if (isEdit && existing.data !== undefined && existing.data.status !== 'Draft') {
-    return (
-      <Alert tone="danger" title="Düzenleme kapalı">
-        Yalnızca taslak giderler düzenlenebilir.
-      </Alert>
-    );
+    return <PageError title="Düzenleme kapalı">Yalnızca taslak giderler düzenlenebilir.</PageError>;
   }
 
   return (
@@ -252,19 +254,7 @@ export default function ExpenseFormPage() {
             />
           </CardBody>
 
-          <CardFooter className="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => navigate('/expenses')}
-              disabled={busy}
-            >
-              İptal
-            </Button>
-            <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? 'Kaydediliyor…' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions cancelHref={cancelHref} busy={busy} />
         </Card>
       </form>
     </section>

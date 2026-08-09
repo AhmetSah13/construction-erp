@@ -8,7 +8,8 @@ import { Badge, StatusBadge } from '../ui/Badge';
 import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
-import { Alert, LoadingBlock } from '../ui/Feedback';
+import { LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { getMaterialSale, postMaterialSale, reverseMaterialSale } from './materialSalesApi';
 
@@ -67,11 +68,7 @@ export default function MaterialSaleDetailPage() {
   }
 
   if (sale.isError) {
-    return (
-      <Alert tone="danger" title="Malzeme satışı yüklenemedi">
-        {toMessage(sale.error)}
-      </Alert>
-    );
+    return <PageError title="Malzeme satışı yüklenemedi">{toMessage(sale.error)}</PageError>;
   }
 
   const data = sale.data;
@@ -95,7 +92,10 @@ export default function MaterialSaleDetailPage() {
             )}
             {data.status === 'Posted' && (
               <>
-                <ButtonLink to={`/inventory/customer-returns/new?materialSaleId=${data.id}`} variant="outline">
+                <ButtonLink
+                  to={`/inventory/customer-returns/new?materialSaleId=${data.id}`}
+                  variant="outline"
+                >
                   Müşteri İadesi Oluştur
                 </ButtonLink>
                 <Button variant="destructive" onClick={() => openConfirm('reverse')}>
@@ -126,7 +126,10 @@ export default function MaterialSaleDetailPage() {
               <div>
                 <dt className="text-xs font-medium text-neutral-500">Proje</dt>
                 <dd className="mt-1 text-sm">
-                  <Link to={`/projects/${data.projectId}`} className="text-accent-700 hover:underline">
+                  <Link
+                    to={`/projects/${data.projectId}`}
+                    className="text-accent-700 hover:underline"
+                  >
                     {data.projectCode} · {data.projectName}
                   </Link>
                 </dd>
@@ -162,7 +165,9 @@ export default function MaterialSaleDetailPage() {
             )}
             <div>
               <dt className="text-xs font-medium text-neutral-500">
-                {data.status === 'Draft' ? 'Satış Maliyeti (henüz belirlenmedi)' : 'Toplam Satış Maliyeti'}
+                {data.status === 'Draft'
+                  ? 'Satış Maliyeti (henüz belirlenmedi)'
+                  : 'Toplam Satış Maliyeti'}
               </dt>
               <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
                 {data.status === 'Draft' ? '—' : formatTry(data.totalCost)}
@@ -189,23 +194,41 @@ export default function MaterialSaleDetailPage() {
           <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                <th className="px-4 py-2.5" scope="col">Ürün</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Miktar</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Birim Fiyat</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Satır Tutarı</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Satış Maliyeti</th>
-                <th className="px-4 py-2.5 text-right" scope="col">İade Edilebilir</th>
+                <th className="px-4 py-2.5" scope="col">
+                  Ürün
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Miktar
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Birim Fiyat
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Satır Tutarı
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Satış Maliyeti
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  İade Edilebilir
+                </th>
               </tr>
             </thead>
             <tbody>
               {data.lines.map((line) => (
                 <tr key={line.id} className="border-b border-border">
-                  <td className="px-4 py-2.5">{line.productCode} - {line.productName}</td>
+                  <td className="px-4 py-2.5">
+                    {line.productCode} - {line.productName}
+                  </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                     {line.quantity} {line.unitOfMeasureCode}
                   </td>
-                  <td className="px-4 py-2.5 text-right font-mono tabular-nums">{formatTry(line.unitPrice)}</td>
-                  <td className="px-4 py-2.5 text-right font-mono tabular-nums">{formatTry(line.lineTotal)}</td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                    {formatTry(line.unitPrice)}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums">
+                    {formatTry(line.lineTotal)}
+                  </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                     {line.lineCost === null ? '—' : formatTry(line.lineCost)}
                   </td>
@@ -218,12 +241,6 @@ export default function MaterialSaleDetailPage() {
           </table>
         </div>
       </Card>
-
-      <p>
-        <Link to="/inventory/material-sales" className="text-sm text-accent-700 hover:underline">
-          Listeye dön
-        </Link>
-      </p>
 
       <ConfirmDialog
         open={confirmKind === 'post'}

@@ -10,12 +10,9 @@ import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, EmptyState, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
-import {
-  getGoodsReceipt,
-  postGoodsReceipt,
-  reverseGoodsReceipt,
-} from './goodsReceiptsApi';
+import { getGoodsReceipt, postGoodsReceipt, reverseGoodsReceipt } from './goodsReceiptsApi';
 import { listSupplierReturns, SUPPLIER_RETURN_STATUS_LABELS } from './supplierReturnsApi';
 
 type ConfirmKind = 'post' | 'reverse' | null;
@@ -86,11 +83,7 @@ export default function GoodsReceiptDetailPage() {
   }
 
   if (receipt.isError) {
-    return (
-      <Alert tone="danger" title="Mal girişi yüklenemedi">
-        {toMessage(receipt.error)}
-      </Alert>
-    );
+    return <PageError title="Mal girişi yüklenemedi">{toMessage(receipt.error)}</PageError>;
   }
 
   const data = receipt.data;
@@ -143,7 +136,10 @@ export default function GoodsReceiptDetailPage() {
             <div>
               <dt className="text-xs font-medium text-neutral-500">Tedarikçi</dt>
               <dd className="mt-1 text-sm">
-                <Link to={`/parties/${data.supplierPartyId}`} className="text-accent-700 hover:underline">
+                <Link
+                  to={`/parties/${data.supplierPartyId}`}
+                  className="text-accent-700 hover:underline"
+                >
                   {data.supplierDisplayName}
                 </Link>
               </dd>
@@ -170,11 +166,15 @@ export default function GoodsReceiptDetailPage() {
             </div>
             <div>
               <dt className="text-xs font-medium text-neutral-500">İrsaliye No</dt>
-              <dd className="mt-1 text-sm text-neutral-900">{data.externalDispatchNumber ?? '—'}</dd>
+              <dd className="mt-1 text-sm text-neutral-900">
+                {data.externalDispatchNumber ?? '—'}
+              </dd>
             </div>
             <div>
               <dt className="text-xs font-medium text-neutral-500">Sipariş Referansı</dt>
-              <dd className="mt-1 text-sm text-neutral-900">{data.externalOrderReference ?? '—'}</dd>
+              <dd className="mt-1 text-sm text-neutral-900">
+                {data.externalOrderReference ?? '—'}
+              </dd>
             </div>
             {data.note !== null && data.note !== '' && (
               <div className="sm:col-span-2">
@@ -191,18 +191,32 @@ export default function GoodsReceiptDetailPage() {
           <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                <th className="px-4 py-2.5" scope="col">Ürün</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Miktar</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Birim Fiyat</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Satır Toplamı</th>
-                <th className="px-4 py-2.5 text-right" scope="col">İade Edilen</th>
-                <th className="px-4 py-2.5 text-right" scope="col">Kalan İade Edilebilir</th>
+                <th className="px-4 py-2.5" scope="col">
+                  Ürün
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Miktar
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Birim Fiyat
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Satır Toplamı
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  İade Edilen
+                </th>
+                <th className="px-4 py-2.5 text-right" scope="col">
+                  Kalan İade Edilebilir
+                </th>
               </tr>
             </thead>
             <tbody>
               {data.lines.map((line) => (
                 <tr key={line.id} className="border-b border-border">
-                  <td className="px-4 py-2.5">{line.productCode} - {line.productName}</td>
+                  <td className="px-4 py-2.5">
+                    {line.productCode} - {line.productName}
+                  </td>
                   <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                     {line.quantity} {line.unitOfMeasureCode}
                   </td>
@@ -234,10 +248,7 @@ export default function GoodsReceiptDetailPage() {
               action={
                 settlement.isSuccess &&
                 !settlement.data.isFullySettled && (
-                  <ButtonLink
-                    to={`/payments/new?expenseId=${data.expenseId}`}
-                    variant="outline"
-                  >
+                  <ButtonLink to={`/payments/new?expenseId=${data.expenseId}`} variant="outline">
                     Ödeme Kaydet
                   </ButtonLink>
                 )
@@ -315,10 +326,18 @@ export default function GoodsReceiptDetailPage() {
                 <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
                   <thead>
                     <tr className="border-b border-border text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                      <th scope="col" className="py-2 pr-3">İade Numarası</th>
-                      <th scope="col" className="py-2 pr-3">Tarih</th>
-                      <th scope="col" className="py-2 pr-3 text-right">Tutar</th>
-                      <th scope="col" className="py-2">Durum</th>
+                      <th scope="col" className="py-2 pr-3">
+                        İade Numarası
+                      </th>
+                      <th scope="col" className="py-2 pr-3">
+                        Tarih
+                      </th>
+                      <th scope="col" className="py-2 pr-3 text-right">
+                        Tutar
+                      </th>
+                      <th scope="col" className="py-2">
+                        Durum
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -350,12 +369,6 @@ export default function GoodsReceiptDetailPage() {
             ))}
         </CardBody>
       </Card>
-
-      <p>
-        <Link to="/inventory/goods-receipts" className="text-sm text-accent-700 hover:underline">
-          Listeye dön
-        </Link>
-      </p>
 
       <ConfirmDialog
         open={confirmKind === 'post'}

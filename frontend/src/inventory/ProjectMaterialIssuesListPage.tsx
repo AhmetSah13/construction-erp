@@ -113,7 +113,7 @@ export default function ProjectMaterialIssuesListPage() {
   return (
     <section>
       <PageHeader
-        title="Proje Malzeme Çıkışları"
+        title="Projeye Malzeme Çıkışı"
         description="Depodan projeye çıkan malzemeyi kaydedin; maliyet, post edilirken depo ortalamasından donar."
         actions={
           <ButtonLink to="/inventory/project-material-issues/new" variant="primary">
@@ -156,7 +156,9 @@ export default function ProjectMaterialIssuesListPage() {
             label="Durum"
             value={status}
             onChange={(event) =>
-              replaceFilter(() => setStatus(event.target.value as ProjectMaterialDocumentStatus | ''))
+              replaceFilter(() =>
+                setStatus(event.target.value as ProjectMaterialDocumentStatus | ''),
+              )
             }
           >
             <option value="">Tüm Durumlar</option>
@@ -190,17 +192,17 @@ export default function ProjectMaterialIssuesListPage() {
         </Alert>
       )}
 
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {issues.isSuccess &&
         (issues.data.items.length === 0 ? (
           <EmptyState
             icon={HardHat}
             title="Proje malzeme çıkışı bulunamadı"
-            description="Bu filtreye uyan çıkış yok. Filtreleri temizleyebilir veya yeni bir çıkış oluşturabilirsiniz."
-            action={
-              <ButtonLink to="/inventory/project-material-issues/new" variant="primary">
-                Yeni Malzeme Çıkışı
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan çıkış yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Malzeme Çıkışı düğmesiyle yeni bir çıkış oluşturabilirsiniz."
           />
         ) : (
           <Card>
@@ -208,13 +210,27 @@ export default function ProjectMaterialIssuesListPage() {
               <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                    <th scope="col" className="px-4 py-2.5">Çıkış No</th>
-                    <th scope="col" className="px-4 py-2.5">Proje</th>
-                    <th scope="col" className="px-4 py-2.5">Depo</th>
-                    <th scope="col" className="px-4 py-2.5">Tarih</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">Maliyet</th>
-                    <th scope="col" className="px-4 py-2.5">Durum</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">İşlemler</th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Çıkış No
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Proje
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Depo
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Tarih
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      Maliyet
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Durum
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      İşlemler
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -229,11 +245,16 @@ export default function ProjectMaterialIssuesListPage() {
                         </Link>
                       </th>
                       <td className="px-4 py-2.5">
-                        <Link to={`/projects/${issue.projectId}`} className="text-accent-700 hover:underline">
+                        <Link
+                          to={`/projects/${issue.projectId}`}
+                          className="text-accent-700 hover:underline"
+                        >
                           {issue.projectCode} · {issue.projectName}
                         </Link>
                       </td>
-                      <td className="px-4 py-2.5">{issue.warehouseCode} - {issue.warehouseName}</td>
+                      <td className="px-4 py-2.5">
+                        {issue.warehouseCode} - {issue.warehouseName}
+                      </td>
                       <td className="px-4 py-2.5">{issue.issueDate}</td>
                       <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                         {formatTry(issue.totalCost)}
@@ -253,9 +274,7 @@ export default function ProjectMaterialIssuesListPage() {
                               >
                                 Düzenle
                               </ActionMenuItem>
-                              <ActionMenuItem
-                                onSelect={() => openConfirm({ kind: 'post', issue })}
-                              >
+                              <ActionMenuItem onSelect={() => openConfirm({ kind: 'post', issue })}>
                                 Kesinleştir
                               </ActionMenuItem>
                             </>
@@ -292,8 +311,8 @@ export default function ProjectMaterialIssuesListPage() {
         title={`${pendingConfirm?.issue.issueNumber ?? ''} kesinleştirilsin mi?`}
         description={
           <p>
-            Bu malzeme çıkışı kesinleştirilecek; stok azalacak ve maliyet, depo ortalaması
-            üzerinden dondurularak projeye işlenecek. Değerleme başlatılmadıysa işlem reddedilir.
+            Bu malzeme çıkışı kesinleştirilecek; stok azalacak ve maliyet, depo ortalaması üzerinden
+            dondurularak projeye işlenecek. Değerleme başlatılmadıysa işlem reddedilir.
           </p>
         }
         confirmLabel="Çıkışı Kesinleştir"

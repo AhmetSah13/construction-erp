@@ -125,7 +125,10 @@ export default function SupplierReturnsListPage() {
       />
 
       <Card className="mb-4">
-        <CardHeader title="Filtreler" description="Tedarikçi, depo, durum veya tarihe göre daraltın." />
+        <CardHeader
+          title="Filtreler"
+          description="Tedarikçi, depo, durum veya tarihe göre daraltın."
+        />
         <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           <Select
             label="Tedarikçi"
@@ -191,17 +194,17 @@ export default function SupplierReturnsListPage() {
         </Alert>
       )}
 
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {returns.isSuccess &&
         (returns.data.items.length === 0 ? (
           <EmptyState
             icon={PackageX}
             title="Tedarikçi iadesi bulunamadı"
-            description="Bu filtreye uyan iade yok. Filtreleri temizleyebilir veya yeni bir iade oluşturabilirsiniz."
-            action={
-              <ButtonLink to="/inventory/supplier-returns/new" variant="primary">
-                Yeni Tedarikçi İadesi
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan iade yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Tedarikçi İadesi düğmesiyle yeni bir iade oluşturabilirsiniz."
           />
         ) : (
           <Card>
@@ -209,18 +212,35 @@ export default function SupplierReturnsListPage() {
               <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-border bg-neutral-50 text-2xs font-semibold tracking-wide text-neutral-600 uppercase">
-                    <th scope="col" className="px-4 py-2.5">İade No</th>
-                    <th scope="col" className="px-4 py-2.5">Mal Girişi</th>
-                    <th scope="col" className="px-4 py-2.5">Tarih</th>
-                    <th scope="col" className="px-4 py-2.5">Tedarikçi</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">Tutar</th>
-                    <th scope="col" className="px-4 py-2.5">Durum</th>
-                    <th scope="col" className="px-4 py-2.5 text-right">İşlemler</th>
+                    <th scope="col" className="px-4 py-2.5">
+                      İade No
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Mal Girişi
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Tarih
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Tedarikçi
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      Tutar
+                    </th>
+                    <th scope="col" className="px-4 py-2.5">
+                      Durum
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 text-right">
+                      İşlemler
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {returns.data.items.map((supplierReturn) => (
-                    <tr key={supplierReturn.id} className="border-b border-border hover:bg-neutral-25">
+                    <tr
+                      key={supplierReturn.id}
+                      className="border-b border-border hover:bg-neutral-25"
+                    >
                       <th scope="row" className="px-4 py-2.5 font-medium">
                         <Link
                           to={`/inventory/supplier-returns/${supplierReturn.id}`}
@@ -296,8 +316,8 @@ export default function SupplierReturnsListPage() {
         title={`${pendingConfirm?.supplierReturn.returnNumber ?? ''} kesinleştirilsin mi?`}
         description={
           <p>
-            Bu tedarikçi iadesi kesinleştirilecek; stok çıkışı yapılacak ve tedarikçi borcuna
-            iade kredisi işlenecek. Kesinleşen belge doğrudan düzenlenemez.
+            Bu tedarikçi iadesi kesinleştirilecek; stok çıkışı yapılacak ve tedarikçi borcuna iade
+            kredisi işlenecek. Kesinleşen belge doğrudan düzenlenemez.
           </p>
         }
         confirmLabel="İadeyi Kesinleştir"

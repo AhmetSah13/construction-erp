@@ -2,6 +2,11 @@ import { defineConfig, devices } from '@playwright/test';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+// Which stack the specs drive. Kept self-contained rather than imported from
+// `e2e/guard.ts`, because `.dockerignore` keeps `e2e/` out of the image and
+// `tsc -b` covers this file — an import across that line breaks the build.
+// `e2e/guard.ts` reads the same two variables and explains why mutating specs
+// refuse to run against the demo stack.
 const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:8080';
 
 loadDockerAdministrator();
@@ -48,9 +53,7 @@ function loadDockerAdministrator(): void {
       .filter((line) => line.length > 0 && !line.startsWith('#'))
       .map((line) => {
         const separator = line.indexOf('=');
-        return separator < 0
-          ? [line, '']
-          : [line.slice(0, separator), line.slice(separator + 1)];
+        return separator < 0 ? [line, ''] : [line.slice(0, separator), line.slice(separator + 1)];
       }),
   );
 

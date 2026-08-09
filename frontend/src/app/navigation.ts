@@ -1,17 +1,21 @@
 import {
   Banknote,
   BookOpen,
+  Boxes,
   Building2,
   ClipboardList,
   HandCoins,
   HardHat,
+  Landmark,
   LayoutDashboard,
   Package,
   PackageX,
   PiggyBank,
   ReceiptText,
   Ruler,
+  ShoppingBag,
   ShoppingCart,
+  Store,
   Truck,
   UploadCloud,
   Users,
@@ -29,10 +33,28 @@ export interface NavigationItem {
   readonly end: boolean;
 }
 
-export interface NavigationGroup {
-  /** `null` for the top group, which needs no heading above it. */
-  readonly title: string | null;
+export interface NavigationSetupGroup {
+  readonly title: string;
   readonly items: readonly NavigationItem[];
+}
+
+export interface NavigationGroup {
+  /**
+   * A named group is a *module*: one collapsible row in the menu. `null` marks a
+   * cluster of standalone destinations that are always visible, with no header
+   * of their own — Genel Bakış, Projeler and Cariler are reached in one click,
+   * not two.
+   */
+  readonly title: string | null;
+  /** The module's own icon, so a collapsed module row aligns with a direct link. */
+  readonly icon?: LucideIcon;
+  readonly items: readonly NavigationItem[];
+  /**
+   * One-time or occasional setup tools (opening records, import) that belong to
+   * this group but must not compete with its daily entries for attention.
+   * Rendered collapsed by default; omitted entirely from the collapsed icon rail.
+   */
+  readonly setup?: NavigationSetupGroup;
 }
 
 /**
@@ -42,6 +64,15 @@ export interface NavigationGroup {
  * The labels are the product's vocabulary, not the codebase's: the domain model
  * calls a counterparty a "Party", but nobody in a construction office does. It
  * is a "Cari" here, and the URL keeps the technical name.
+ *
+ * Groups follow the business workflow the person doing the work is in, not the
+ * document/entity type behind the screen: receiving goods and paying for them
+ * are both "Satın Alma", even though one is an inventory document and the other
+ * a Finance one (UX-01).
+ *
+ * Read top to bottom, the named groups plus the standalone links are the seven
+ * parts of the business. That is the number the reader should have to hold —
+ * every individual screen lives inside one of them, one level down.
  */
 export const NAVIGATION: readonly NavigationGroup[] = [
   {
@@ -49,59 +80,80 @@ export const NAVIGATION: readonly NavigationGroup[] = [
     items: [
       { to: '/', label: 'Genel Bakış', icon: LayoutDashboard, end: true },
       { to: '/projects', label: 'Projeler', icon: Building2, end: false },
-      { to: '/parties', label: 'Cariler', icon: Users, end: false },
     ],
   },
   {
-    title: 'Finans',
+    title: 'Satın Alma',
+    icon: ShoppingBag,
     items: [
-      { to: '/financial-accounts', label: 'Finansal Hesaplar', icon: Wallet, end: false },
-      { to: '/expenses', label: 'Giderler', icon: ReceiptText, end: false },
+      { to: '/inventory/goods-receipts', label: 'Mal Girişleri', icon: Truck, end: false },
+      {
+        to: '/inventory/supplier-returns',
+        label: 'Tedarikçi İadeleri',
+        icon: PackageX,
+        end: false,
+      },
       { to: '/payments', label: 'Tedarikçi Ödemeleri', icon: Banknote, end: false },
-      { to: '/customer-receivables', label: 'Müşteri Alacakları', icon: HandCoins, end: false },
-      { to: '/customer-collections', label: 'Müşteri Tahsilatları', icon: PiggyBank, end: false },
-      // Onboarding sits last in the Finance group: it is used once at the start
-      // and rarely afterwards, so it must not crowd the daily entries above it.
-      // One entry covers all three opening types; the type is a field, not a page.
-      { to: '/opening-entries', label: 'Açılış Kayıtları', icon: BookOpen, end: false },
     ],
   },
   {
-    title: 'Envanter',
+    title: 'Stok & Depo',
+    icon: Boxes,
     items: [
       { to: '/inventory/products', label: 'Ürünler', icon: Package, end: false },
-      { to: '/inventory/units-of-measure', label: 'Ölçü Birimleri', icon: Ruler, end: false },
       { to: '/inventory/warehouses', label: 'Depolar', icon: Warehouse, end: false },
-      { to: '/inventory/opening-stock', label: 'Açılış Stoku', icon: BookOpen, end: false },
+      { to: '/inventory/units-of-measure', label: 'Ölçü Birimleri', icon: Ruler, end: false },
       { to: '/inventory/adjustments', label: 'Stok Düzeltmeleri', icon: ClipboardList, end: false },
-      { to: '/inventory/goods-receipts', label: 'Mal Girişleri', icon: Truck, end: false },
-      { to: '/inventory/supplier-returns', label: 'Tedarikçi İadeleri', icon: PackageX, end: false },
       {
         to: '/inventory/project-material-issues',
-        label: 'Proje Malzeme Çıkışları',
+        label: 'Projeye Malzeme Çıkışı',
         icon: HardHat,
         end: false,
       },
       {
         to: '/inventory/project-material-returns',
-        label: 'Proje Malzeme İadeleri',
+        label: 'Projeden Malzeme İadesi',
         icon: PackageX,
         end: false,
       },
+    ],
+    setup: {
+      title: 'Kurulum',
+      items: [
+        { to: '/inventory/opening-stock', label: 'Açılış Stoku', icon: BookOpen, end: false },
+        { to: '/inventory/import', label: 'İçe Aktarma', icon: UploadCloud, end: false },
+      ],
+    },
+  },
+  {
+    title: null,
+    items: [{ to: '/parties', label: 'Cariler', icon: Users, end: false }],
+  },
+  {
+    title: 'Finans',
+    icon: Landmark,
+    items: [
+      { to: '/financial-accounts', label: 'Finansal Hesaplar', icon: Wallet, end: false },
+      { to: '/expenses', label: 'Giderler', icon: ReceiptText, end: false },
+    ],
+    setup: {
+      title: 'Kurulum',
+      items: [{ to: '/opening-entries', label: 'Açılış Kayıtları', icon: BookOpen, end: false }],
+    },
+  },
+  {
+    title: 'Satış',
+    icon: Store,
+    items: [
       {
         to: '/inventory/material-sales',
         label: 'Malzeme Satışları',
         icon: ShoppingCart,
         end: false,
       },
-      {
-        to: '/inventory/customer-returns',
-        label: 'Müşteri İadeleri',
-        icon: PackageX,
-        end: false,
-      },
-      // Import sits last: a one-time or occasional migration tool, not a daily entry.
-      { to: '/inventory/import', label: 'İçe Aktarma', icon: UploadCloud, end: false },
+      { to: '/inventory/customer-returns', label: 'Müşteri İadeleri', icon: PackageX, end: false },
+      { to: '/customer-receivables', label: 'Müşteri Alacakları', icon: HandCoins, end: false },
+      { to: '/customer-collections', label: 'Müşteri Tahsilatları', icon: PiggyBank, end: false },
     ],
   },
 ];
@@ -123,12 +175,48 @@ const PAGE_TITLES: readonly (readonly [string, string])[] = [
   ['/inventory/adjustments', 'Stok Düzeltmeleri'],
   ['/inventory/goods-receipts', 'Mal Girişleri'],
   ['/inventory/supplier-returns', 'Tedarikçi İadeleri'],
-  ['/inventory/project-material-issues', 'Proje Malzeme Çıkışları'],
-  ['/inventory/project-material-returns', 'Proje Malzeme İadeleri'],
+  ['/inventory/project-material-issues', 'Projeye Malzeme Çıkışı'],
+  ['/inventory/project-material-returns', 'Projeden Malzeme İadesi'],
   ['/inventory/material-sales', 'Malzeme Satışları'],
   ['/inventory/customer-returns', 'Müşteri İadeleri'],
   ['/inventory/import', 'İçe Aktarma'],
 ];
+
+/**
+ * Whether a path is "inside" a destination, matching how `NavLink` decides it is
+ * active: `/projects/new` belongs to `/projects`, but `/projects` must not claim
+ * a route that merely starts with the same letters.
+ */
+function itemHoldsPath(item: NavigationItem, pathname: string): boolean {
+  if (item.end) {
+    return pathname === item.to;
+  }
+
+  return pathname === item.to || pathname.startsWith(`${item.to}/`);
+}
+
+/** Whether the reader's current page lives in this module, setup entries included. */
+export function groupHoldsPath(group: NavigationGroup, pathname: string): boolean {
+  return (
+    group.items.some((item) => itemHoldsPath(item, pathname)) ||
+    (group.setup?.items.some((item) => itemHoldsPath(item, pathname)) ?? false)
+  );
+}
+
+/** Whether the current page is one of this module's collapsed setup entries. */
+export function setupHoldsPath(group: NavigationGroup, pathname: string): boolean {
+  return group.setup?.items.some((item) => itemHoldsPath(item, pathname)) ?? false;
+}
+
+/**
+ * The module the reader is currently inside, or `null` on a standalone
+ * destination (Genel Bakış, Projeler, Cariler) that belongs to no module.
+ */
+export function activeGroupTitleFor(pathname: string): string | null {
+  const match = NAVIGATION.find((group) => group.title !== null && groupHoldsPath(group, pathname));
+
+  return match?.title ?? null;
+}
 
 /**
  * The title for a path, including its detail and form routes: `/projects/new`

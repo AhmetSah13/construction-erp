@@ -5,9 +5,12 @@ import { useNavigate, useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
 import Button from '../ui/Button';
-import { Card, CardBody, CardFooter, CardHeader } from '../ui/Card';
+import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import { useCancelHref } from '../app/backTarget';
+import FormActions from '../ui/FormActions';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { listProducts } from './productsApi';
 import {
@@ -79,6 +82,10 @@ export default function StockDocumentFormPage({ type }: StockDocumentFormPagePro
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const basePath = stockDocumentPagePath(type);
+
+  // "İptal" lands where the back link above the title lands: the record the
+  // reader came from, or the list this form belongs to.
+  const cancelHref = useCancelHref(basePath);
   const [form, setForm] = useState<FormState>(() => initialState(type));
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -138,18 +145,12 @@ export default function StockDocumentFormPage({ type }: StockDocumentFormPagePro
   }
 
   if (isEdit && existing.isError) {
-    return (
-      <Alert tone="danger" title="Stok belgesi yüklenemedi">
-        {toMessage(existing.error)}
-      </Alert>
-    );
+    return <PageError title="Stok belgesi yüklenemedi">{toMessage(existing.error)}</PageError>;
   }
 
   if (isEdit && existing.data?.status !== 'Draft') {
     return (
-      <Alert tone="danger" title="Düzenleme kapalı">
-        Yalnızca taslak stok belgeleri düzenlenebilir.
-      </Alert>
+      <PageError title="Düzenleme kapalı">Yalnızca taslak stok belgeleri düzenlenebilir.</PageError>
     );
   }
 
@@ -248,7 +249,10 @@ export default function StockDocumentFormPage({ type }: StockDocumentFormPagePro
           />
           <CardBody className="space-y-4">
             {form.lines.map((line, index) => (
-              <div key={line.key} className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-6">
+              <div
+                key={line.key}
+                className="grid gap-3 rounded-md border border-border p-3 md:grid-cols-6"
+              >
                 <Select
                   label="Ürün *"
                   value={line.productId}
@@ -313,7 +317,10 @@ export default function StockDocumentFormPage({ type }: StockDocumentFormPagePro
                     variant="ghost"
                     disabled={form.lines.length === 1}
                     onClick={() =>
-                      setForm({ ...form, lines: form.lines.filter((item) => item.key !== line.key) })
+                      setForm({
+                        ...form,
+                        lines: form.lines.filter((item) => item.key !== line.key),
+                      })
                     }
                   >
                     <Trash2 className="size-4" aria-hidden="true" />
@@ -332,18 +339,12 @@ export default function StockDocumentFormPage({ type }: StockDocumentFormPagePro
               Satır Ekle
             </Button>
           </CardBody>
-          <CardFooter className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => navigate(basePath)}>
-              İptal
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={save.isPending || selectorsPending || selectorsUnavailable}
-            >
-              {save.isPending ? 'Kaydediliyor...' : 'Kaydet'}
-            </Button>
-          </CardFooter>
+          <FormActions
+            cancelHref={cancelHref}
+            busy={save.isPending}
+            submitDisabled={selectorsPending || selectorsUnavailable}
+            sticky
+          />
         </Card>
       </form>
     </section>

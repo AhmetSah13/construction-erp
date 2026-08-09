@@ -8,6 +8,7 @@ import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Alert, LoadingBlock } from '../ui/Feedback';
+import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { archiveProduct, getProduct, restoreProduct } from './productsApi';
 
@@ -47,11 +48,7 @@ export default function ProductDetailPage() {
   }
 
   if (product.isError) {
-    return (
-      <Alert tone="danger" title="Ürün yüklenemedi">
-        {toMessage(product.error)}
-      </Alert>
-    );
+    return <PageError title="Ürün yüklenemedi">{toMessage(product.error)}</PageError>;
   }
 
   const data = product.data;
@@ -124,12 +121,6 @@ export default function ProductDetailPage() {
           </dl>
         </CardBody>
       </Card>
-
-      <p className="mt-4">
-        <Link to="/inventory/products" className="text-sm text-accent-700 hover:underline">
-          Ürünlere dön
-        </Link>
-      </p>
 
       <ConfirmDialog
         open={confirmKind === 'archive'}

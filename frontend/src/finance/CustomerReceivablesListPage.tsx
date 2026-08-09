@@ -223,17 +223,17 @@ export default function CustomerReceivablesListPage() {
           {toFinanceErrorMessage(receivables.error)}
         </Alert>
       )}
+      {/* No "Yeni" button in the empty state: the page header already carries
+          that exact action a few centimetres above, and always. Two buttons
+          with the same words pointing at the same page is one choice too
+          many, and it made the pair ambiguous to anything selecting them by
+          name. */}
       {receivables.isSuccess &&
         (receivables.data.items.length === 0 ? (
           <EmptyState
             icon={HandCoins}
             title="Alacak bulunamadı"
-            description="Bu filtreye uyan müşteri alacağı yok."
-            action={
-              <ButtonLink to="/customer-receivables/new" variant="primary">
-                Yeni Alacak Kaydı
-              </ButtonLink>
-            }
+            description="Bu filtreye uyan müşteri alacağı yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Alacak Kaydı düğmesiyle yeni bir alacak oluşturabilirsiniz."
           />
         ) : (
           <Card>

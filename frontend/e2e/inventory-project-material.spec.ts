@@ -1,5 +1,8 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
+import { skipIfDemoStack } from './guard';
+import { clickNavLink } from './menu';
+
 /**
  * INV-06B critical journey: post a project material issue after valuation cutover,
  * partially return it, and confirm status + stock agree across UI and API.
@@ -13,6 +16,8 @@ const suffix = Date.now().toString(36).toUpperCase();
 const today = new Date().toISOString().slice(0, 10);
 
 test.describe('inventory project material', () => {
+  skipIfDemoStack();
+
   test.skip(
     email === undefined || password === undefined,
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',
@@ -80,10 +85,7 @@ test.describe('inventory project material', () => {
     );
     expect(onHandAfterReturn[0]?.onHandQuantity).toBe(4);
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Proje Malzeme Çıkışları' })
-      .click();
+    await clickNavLink(page, 'Projeye Malzeme Çıkışı');
     await page.getByRole('link', { name: issueNumber }).click();
     await expect(main.getByText('Proje Malzeme Çıkışı Detayı')).toBeVisible();
     // Remaining returnable after returning 4 of 10 issued units (UoM is E2E-created).

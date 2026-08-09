@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { skipIfDemoStack } from './guard';
+import { clickNavLink } from './menu';
+
 /**
  * Finance vertical slice against the real API and PostgreSQL.
  *
@@ -18,6 +21,8 @@ const accountCode = `BNK-${suffix}`.slice(0, 12);
 const accountName = `E2E Bank ${suffix}`;
 
 test.describe('finance operations', () => {
+  skipIfDemoStack();
+
   test.skip(
     email === undefined || password === undefined,
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',
@@ -28,10 +33,7 @@ test.describe('finance operations', () => {
     await signIn(page, email!, password!);
     const main = page.getByRole('main');
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Cariler' })
-      .click();
+    await clickNavLink(page, 'Cariler');
     await page.getByRole('link', { name: 'Yeni Cari' }).click();
     await page.getByLabel(/Cari Adı \/ Unvanı/).fill(supplierName);
     await page.getByLabel('Cari Türü').selectOption('Organization');
@@ -41,10 +43,7 @@ test.describe('finance operations', () => {
     await expect(main.getByText('Cari Detayı')).toBeVisible();
     await expect(main.getByRole('heading', { name: 'Cari Ekstresi' })).toBeVisible();
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Projeler' })
-      .click();
+    await clickNavLink(page, 'Projeler');
     await page.getByRole('link', { name: 'Yeni Proje' }).click();
     await page.getByLabel(/Proje Kodu/).fill(projectCode);
     await page.getByLabel(/Proje Adı/).fill(projectName);
@@ -53,10 +52,7 @@ test.describe('finance operations', () => {
       main.getByRole('heading', { level: 2, name: new RegExp(projectCode) }),
     ).toBeVisible();
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Finansal Hesaplar' })
-      .click();
+    await clickNavLink(page, 'Finansal Hesaplar');
     await expect(main.getByRole('heading', { level: 2, name: 'Finansal Hesaplar' })).toBeVisible();
     await page.getByRole('link', { name: 'Yeni Hesap' }).click();
     await page.getByLabel(/Hesap Kodu/).fill(accountCode);
@@ -80,10 +76,7 @@ test.describe('finance operations', () => {
       }),
     ).toBeVisible();
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Giderler' })
-      .click();
+    await clickNavLink(page, 'Giderler');
     await expect(main.getByRole('heading', { level: 2, name: 'Giderler' })).toBeVisible();
     await page.getByRole('link', { name: 'Yeni Gider' }).click();
     await page.getByLabel(/Tedarikçi/).selectOption({ label: `${supplierName} (Tedarikçi)` });
@@ -130,10 +123,7 @@ test.describe('finance operations', () => {
     await page.getByRole('button', { name: 'Ödemeyi Kesinleştir' }).click();
     await expect(page.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Tedarikçi Ödemeleri' })
-      .click();
+    await clickNavLink(page, 'Tedarikçi Ödemeleri');
     await expect(
       main.getByRole('heading', { level: 2, name: 'Tedarikçi Ödemeleri' }),
     ).toBeVisible();
@@ -141,10 +131,7 @@ test.describe('finance operations', () => {
     await expect(main.getByRole('link', { name: paymentNumber })).toBeVisible();
     await expect(main.getByText('Kesinleşti', { exact: true }).last()).toBeVisible();
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Finansal Hesaplar' })
-      .click();
+    await clickNavLink(page, 'Finansal Hesaplar');
     await page.getByLabel('Ara').fill(accountCode);
     await page.getByRole('link', { name: accountCode }).click();
     await expect(main.getByRole('heading', { name: 'Hareket Özeti' })).toBeVisible();
@@ -162,10 +149,7 @@ test.describe('finance operations', () => {
     await expect(paymentReference).toBeVisible();
     await expect(paymentReference).toHaveAttribute('href', paymentDetailPath);
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Giderler' })
-      .click();
+    await clickNavLink(page, 'Giderler');
     await page.getByLabel('Ara').fill(expenseNumber);
     await page.getByRole('link', { name: expenseNumber }).click();
     await expect(main.getByRole('heading', { name: 'Ödeme Özeti' })).toBeVisible();
@@ -204,10 +188,7 @@ test.describe('finance operations', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Ters Çevir' }).click();
     await expect(page.getByText('Ters Çevrildi', { exact: true }).first()).toBeVisible();
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Finansal Hesaplar' })
-      .click();
+    await clickNavLink(page, 'Finansal Hesaplar');
     await page.getByLabel('Ara').fill(accountCode);
     await page.getByRole('link', { name: accountCode }).click();
     await page.getByRole('button', { name: 'Arşivle' }).click();
