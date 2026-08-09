@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { skipIfDemoStack } from './guard';
+import { clickNavLink } from './menu';
+
 /**
  * Authenticated Projects + Cariler journey against the real API and PostgreSQL.
  *
@@ -17,6 +20,8 @@ const projectName = `E2E Riverside ${suffix}`;
 const projectNameEdited = `E2E Riverside Edited ${suffix}`;
 
 test.describe('projects and parties', () => {
+  skipIfDemoStack();
+
   test.skip(
     email === undefined || password === undefined,
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',
@@ -27,10 +32,7 @@ test.describe('projects and parties', () => {
     const main = page.getByRole('main');
 
     // --- Cariler: create a customer for the project association ---
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Cariler' })
-      .click();
+    await clickNavLink(page, 'Cariler');
     await page.getByRole('link', { name: 'Yeni Cari' }).click();
 
     await page.getByLabel(/Cari Adı \/ Unvanı/).fill(customerName);
@@ -42,10 +44,7 @@ test.describe('projects and parties', () => {
     await expect(main.getByText('Cari Detayı')).toBeVisible();
 
     // --- Projeler: create, edit, archive, restore ---
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Projeler' })
-      .click();
+    await clickNavLink(page, 'Projeler');
     await page.getByRole('link', { name: 'Yeni Proje' }).click();
 
     await page.getByLabel(/Proje Kodu/).fill(projectCode);
@@ -82,10 +81,7 @@ test.describe('projects and parties', () => {
     await expect(main.getByRole('link', { name: 'Düzenle' })).toBeVisible();
 
     // --- Cariler: create supplier, edit, archive, restore, statement ---
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Cariler' })
-      .click();
+    await clickNavLink(page, 'Cariler');
     await page.getByRole('link', { name: 'Yeni Cari' }).click();
 
     await page.getByLabel(/Cari Adı \/ Unvanı/).fill(supplierName);

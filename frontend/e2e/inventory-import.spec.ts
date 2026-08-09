@@ -1,5 +1,7 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
+import { skipIfDemoStack } from './guard';
+
 /**
  * INV-08 critical journey: upload a product CSV, preview it (no write), commit it, then repeat
  * the exact same upload and confirm it is recognised as already imported rather than duplicated.
@@ -14,6 +16,8 @@ const suffix = Date.now().toString(36).toUpperCase();
 const today = new Date().toISOString().slice(0, 10);
 
 test.describe('inventory import', () => {
+  skipIfDemoStack();
+
   test.skip(
     email === undefined || password === undefined,
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',

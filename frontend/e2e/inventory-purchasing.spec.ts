@@ -1,5 +1,8 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
+import { skipIfDemoStack } from './guard';
+import { clickNavLink } from './menu';
+
 /**
  * INV-05D critical journey: post a goods receipt, partially return it to the
  * supplier, and confirm status, stock and settlement-credit effects agree
@@ -14,6 +17,8 @@ const password = process.env.E2E_ADMIN_PASSWORD;
 const suffix = Date.now().toString(36).toUpperCase();
 
 test.describe('inventory purchasing', () => {
+  skipIfDemoStack();
+
   test.skip(
     email === undefined || password === undefined,
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',
@@ -80,10 +85,7 @@ test.describe('inventory purchasing', () => {
     );
     expect(onHandAfterReturn[0]?.onHandQuantity).toBe(6);
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Mal Girişleri' })
-      .click();
+    await clickNavLink(page, 'Mal Girişleri');
     await page.getByRole('link', { name: receiptNumber }).click();
     await expect(main.getByRole('heading', { name: 'Ödeme Özeti' })).toBeVisible({
       timeout: 15_000,

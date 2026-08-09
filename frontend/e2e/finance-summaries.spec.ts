@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { skipIfDemoStack } from './guard';
+import { clickNavLink } from './menu';
+
 /**
  * Cari ekstresi and project cost summaries against the real API.
  *
@@ -16,6 +19,8 @@ const projectName = `E2E Summary ${suffix}`;
 const accountCode = `AC-${suffix}`.slice(0, 12);
 
 test.describe('finance summaries', () => {
+  skipIfDemoStack();
+
   test.skip(
     email === undefined || password === undefined,
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',
@@ -27,10 +32,7 @@ test.describe('finance summaries', () => {
     await signIn(page, email!, password!);
     const main = page.getByRole('main');
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Cariler' })
-      .click();
+    await clickNavLink(page, 'Cariler');
     await page.getByRole('link', { name: 'Yeni Cari' }).click();
     await page.getByLabel(/Cari Adı \/ Unvanı/).fill(supplierName);
     await page.getByLabel('Cari Türü').selectOption('Organization');
@@ -39,10 +41,7 @@ test.describe('finance summaries', () => {
     await expect(main.getByRole('heading', { level: 2, name: supplierName })).toBeVisible();
     await expect(main.getByText('Cari Detayı')).toBeVisible();
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Projeler' })
-      .click();
+    await clickNavLink(page, 'Projeler');
     await page.getByRole('link', { name: 'Yeni Proje' }).click();
     await page.getByLabel(/Proje Kodu/).fill(projectCode);
     await page.getByLabel(/Proje Adı/).fill(projectName);
@@ -51,10 +50,7 @@ test.describe('finance summaries', () => {
       main.getByRole('heading', { level: 2, name: new RegExp(projectCode) }),
     ).toBeVisible();
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Finansal Hesaplar' })
-      .click();
+    await clickNavLink(page, 'Finansal Hesaplar');
     await page.getByRole('link', { name: 'Yeni Hesap' }).click();
     await page.getByLabel(/Hesap Kodu/).fill(accountCode);
     await page.getByLabel(/Hesap Adı/).fill(`Cash ${suffix}`);
@@ -65,10 +61,7 @@ test.describe('finance summaries', () => {
     ).toBeVisible();
     await expect(main.getByText('Kasa', { exact: true }).first()).toBeVisible();
 
-    await page
-      .getByRole('navigation', { name: 'Ana menü' })
-      .getByRole('link', { name: 'Giderler' })
-      .click();
+    await clickNavLink(page, 'Giderler');
     await expect(page.getByRole('heading', { level: 2, name: 'Giderler' })).toBeVisible();
     await page.getByRole('link', { name: 'Yeni Gider' }).click();
     await expect(page.getByRole('heading', { level: 2, name: 'Yeni Gider' })).toBeVisible();

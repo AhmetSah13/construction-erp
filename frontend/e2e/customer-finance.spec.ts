@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { skipIfDemoStack } from './guard';
+import { clickNavLink } from './menu';
+
 /**
  * Customer receivables and collections against the real API and PostgreSQL.
  *
@@ -18,6 +21,8 @@ const accountCode = `CBK-${suffix}`.slice(0, 12);
 const accountName = `E2E Customer Bank ${suffix}`;
 
 test.describe('customer finance', () => {
+  skipIfDemoStack();
+
   test.skip(
     email === undefined || password === undefined,
     'Set E2E_ADMIN_EMAIL and E2E_ADMIN_PASSWORD to run the authenticated flow.',
@@ -30,10 +35,9 @@ test.describe('customer finance', () => {
 
     await signIn(page, email!, password!);
     const main = page.getByRole('main');
-    const menu = page.getByRole('navigation', { name: 'Ana menü' });
 
     // 2. A Customer Cari and a project.
-    await menu.getByRole('link', { name: 'Cariler' }).click();
+    await clickNavLink(page, 'Cariler');
     await page.getByRole('link', { name: 'Yeni Cari' }).click();
     await page.getByLabel(/Cari Adı \/ Unvanı/).fill(customerName);
     await page.getByLabel('Cari Türü').selectOption('Organization');
@@ -42,7 +46,7 @@ test.describe('customer finance', () => {
     await expect(main.getByRole('heading', { level: 2, name: customerName })).toBeVisible();
     await expect(main.getByRole('heading', { name: 'Müşteri Alacak Ekstresi' })).toBeVisible();
 
-    await menu.getByRole('link', { name: 'Projeler' }).click();
+    await clickNavLink(page, 'Projeler');
     await page.getByRole('link', { name: 'Yeni Proje' }).click();
     await page.getByLabel(/Proje Kodu/).fill(projectCode);
     await page.getByLabel(/Proje Adı/).fill(projectName);
@@ -52,7 +56,7 @@ test.describe('customer finance', () => {
     ).toBeVisible();
 
     // 3. An active Banka account.
-    await menu.getByRole('link', { name: 'Finansal Hesaplar' }).click();
+    await clickNavLink(page, 'Finansal Hesaplar');
     await page.getByRole('link', { name: 'Yeni Hesap' }).click();
     await page.getByLabel(/Hesap Kodu/).fill(accountCode);
     await page.getByLabel(/Hesap Adı/).fill(accountName);
@@ -63,7 +67,7 @@ test.describe('customer finance', () => {
     ).toBeVisible();
 
     // 4. A 100,000 TRY customer receivable.
-    await menu.getByRole('link', { name: 'Müşteri Alacakları' }).click();
+    await clickNavLink(page, 'Müşteri Alacakları');
     await expect(main.getByRole('heading', { level: 2, name: 'Müşteri Alacakları' })).toBeVisible();
     await expect(
       main.getByText(/operasyonel müşteri alacağını temsil eder; fatura veya yasal muhasebe/i),
@@ -138,7 +142,7 @@ test.describe('customer finance', () => {
     await expect(main.getByText('Tahsilatlar').first()).toBeVisible();
 
     // 10. The project summary: 100,000 net, 60,000 outstanding.
-    await menu.getByRole('link', { name: 'Projeler' }).click();
+    await clickNavLink(page, 'Projeler');
     await page.getByLabel('Ara').fill(projectCode);
     await page.getByRole('link', { name: projectCode }).first().click();
     await expect(main.getByRole('heading', { name: 'Müşteri Alacak Özeti' })).toBeVisible();
@@ -152,7 +156,7 @@ test.describe('customer finance', () => {
     );
 
     // 11. The account records the inflow.
-    await menu.getByRole('link', { name: 'Finansal Hesaplar' }).click();
+    await clickNavLink(page, 'Finansal Hesaplar');
     await page.getByLabel('Ara').fill(accountCode);
     await page.getByRole('link', { name: accountCode }).click();
     await expect(main.getByRole('heading', { name: 'Hareket Özeti' })).toBeVisible();
@@ -169,7 +173,7 @@ test.describe('customer finance', () => {
     await expect(main.getByRole('link', { name: collectionNumber })).toBeVisible();
 
     // 12. The receivable cannot be reversed while a posted collection exists.
-    await menu.getByRole('link', { name: 'Müşteri Alacakları' }).click();
+    await clickNavLink(page, 'Müşteri Alacakları');
     await page.getByLabel('Ara').fill(receivableNumber);
     await page.getByRole('link', { name: receivableNumber }).click();
     await expect(
