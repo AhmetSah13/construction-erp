@@ -1,13 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PackageX, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
+import { fromHere } from '../app/backTarget';
+import { useUrlFilters } from '../app/urlFilters';
 import { DEFAULT_PAGE_SIZE } from '../api/pagination';
 import Pager from '../components/Pager';
 import { formatTry } from '../finance/money';
 import { listParties } from '../parties/partiesApi';
+import { SUPPLIER_RETURN_HELP } from '../purchasing/purchasingCopy';
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu';
 import { StatusBadge } from '../ui/Badge';
 import { ButtonLink } from '../ui/Button';
@@ -36,12 +39,24 @@ type PendingConfirm =
 export default function SupplierReturnsListPage() {
   const queryClient = useQueryClient();
 
-  const [supplierPartyId, setSupplierPartyId] = useState('');
-  const [warehouseId, setWarehouseId] = useState('');
-  const [status, setStatus] = useState<SupplierReturnStatus | ''>('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [page, setPage] = useState(1);
+  // Filters and page live in the address bar, so an iade opened from here
+  // returns to the list as the reader left it.
+  const { filters, setFilters, pushFilters } = useUrlFilters([
+    'tedarikci',
+    'depo',
+    'durum',
+    'baslangic',
+    'bitis',
+    'sayfa',
+  ]);
+
+  const supplierPartyId = filters.tedarikci;
+  const warehouseId = filters.depo;
+  const status = filters.durum as SupplierReturnStatus | '';
+  const fromDate = filters.baslangic;
+  const toDate = filters.bitis;
+  const page = Number.parseInt(filters.sayfa, 10) || 1;
+
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
 
@@ -70,10 +85,15 @@ export default function SupplierReturnsListPage() {
     queryFn: () => listWarehouses({ includeArchived: true, pageSize: 200 }),
   });
 
-  function replaceFilter(apply: () => void): void {
-    apply();
-    setPage(1);
+  // Narrowing the list always returns to its first page.
+  function replaceFilter(next: Record<string, string>): void {
+    setFilters({ ...next, sayfa: '' });
   }
+
+  const setPage = (next: number) => pushFilters({ sayfa: next === 1 ? '' : String(next) });
+
+  const { pathname, search: queryString } = useLocation();
+  const origin = fromHere({ to: `${pathname}${queryString}`, label: 'Tedarikçi İadelerine dön' });
 
   const refresh = async () => {
     setDialogError(null);
@@ -115,9 +135,9 @@ export default function SupplierReturnsListPage() {
     <section>
       <PageHeader
         title="Tedarikçi İadeleri"
-        description="Kesinleşmiş mal girişlerine karşı tedarikçi iadelerini oluşturun, kesinleştirin ve izleyin."
+        description={`${SUPPLIER_RETURN_HELP} İade kesinleştiğinde stok çıkar ve tedarikçiye olan borç azalır.`}
         actions={
-          <ButtonLink to="/inventory/supplier-returns/new" variant="primary">
+          <ButtonLink to="/inventory/supplier-returns/new" variant="primary" {...origin}>
             <Plus className="size-4" aria-hidden="true" />
             Yeni Tedarikçi İadesi
           </ButtonLink>
@@ -133,7 +153,7 @@ export default function SupplierReturnsListPage() {
           <Select
             label="Tedarikçi"
             value={supplierPartyId}
-            onChange={(event) => replaceFilter(() => setSupplierPartyId(event.target.value))}
+            onChange={(event) => replaceFilter({ tedarikci: event.target.value })}
           >
             <option value="">Tüm Tedarikçiler</option>
             {suppliers.data?.items.map((party) => (
@@ -146,7 +166,7 @@ export default function SupplierReturnsListPage() {
           <Select
             label="Depo"
             value={warehouseId}
-            onChange={(event) => replaceFilter(() => setWarehouseId(event.target.value))}
+            onChange={(event) => replaceFilter({ depo: event.target.value })}
           >
             <option value="">Tüm Depolar</option>
             {warehouses.data?.items.map((warehouse) => (
@@ -159,9 +179,7 @@ export default function SupplierReturnsListPage() {
           <Select
             label="Durum"
             value={status}
-            onChange={(event) =>
-              replaceFilter(() => setStatus(event.target.value as SupplierReturnStatus | ''))
-            }
+            onChange={(event) => replaceFilter({ durum: event.target.value })}
           >
             <option value="">Tüm Durumlar</option>
             {SUPPLIER_RETURN_STATUSES.map((value) => (
@@ -175,14 +193,14 @@ export default function SupplierReturnsListPage() {
             type="date"
             label="Başlangıç tarihi"
             value={fromDate}
-            onChange={(event) => replaceFilter(() => setFromDate(event.target.value))}
+            onChange={(event) => replaceFilter({ baslangic: event.target.value })}
           />
 
           <Input
             type="date"
             label="Bitiş tarihi"
             value={toDate}
-            onChange={(event) => replaceFilter(() => setToDate(event.target.value))}
+            onChange={(event) => replaceFilter({ bitis: event.target.value })}
           />
         </CardBody>
       </Card>
@@ -244,6 +262,7 @@ export default function SupplierReturnsListPage() {
                       <th scope="row" className="px-4 py-2.5 font-medium">
                         <Link
                           to={`/inventory/supplier-returns/${supplierReturn.id}`}
+                          {...origin}
                           className="text-accent-700 hover:underline"
                         >
                           {supplierReturn.returnNumber}
@@ -267,13 +286,17 @@ export default function SupplierReturnsListPage() {
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <ActionMenu label={`${supplierReturn.returnNumber} işlemleri`}>
-                          <ActionMenuItem to={`/inventory/supplier-returns/${supplierReturn.id}`}>
+                          <ActionMenuItem
+                            to={`/inventory/supplier-returns/${supplierReturn.id}`}
+                            {...origin}
+                          >
                             İncele
                           </ActionMenuItem>
                           {supplierReturn.status === 'Draft' && (
                             <>
                               <ActionMenuItem
                                 to={`/inventory/supplier-returns/${supplierReturn.id}/edit`}
+                                {...origin}
                               >
                                 Düzenle
                               </ActionMenuItem>

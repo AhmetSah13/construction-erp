@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PackageSearch, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
+import { fromHere } from '../app/backTarget';
+import { useUrlFilters } from '../app/urlFilters';
 import { DEFAULT_PAGE_SIZE } from '../api/pagination';
 import Pager from '../components/Pager';
 import { listParties } from '../parties/partiesApi';
+import { GOODS_RECEIPT_HELP } from '../purchasing/purchasingCopy';
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu';
 import { StatusBadge } from '../ui/Badge';
 import { ButtonLink } from '../ui/Button';
@@ -36,12 +39,25 @@ type PendingConfirm =
 export default function GoodsReceiptsListPage() {
   const queryClient = useQueryClient();
 
-  const [supplierPartyId, setSupplierPartyId] = useState('');
-  const [warehouseId, setWarehouseId] = useState('');
-  const [status, setStatus] = useState<GoodsReceiptStatus | ''>('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [page, setPage] = useState(1);
+  // Filters and page live in the address bar, so a receipt opened from here
+  // returns to the list exactly as the reader left it — and the workspace can
+  // link straight at "kesinleştirilmemiş mal girişleri".
+  const { filters, setFilters, pushFilters } = useUrlFilters([
+    'tedarikci',
+    'depo',
+    'durum',
+    'baslangic',
+    'bitis',
+    'sayfa',
+  ]);
+
+  const supplierPartyId = filters.tedarikci;
+  const warehouseId = filters.depo;
+  const status = filters.durum as GoodsReceiptStatus | '';
+  const fromDate = filters.baslangic;
+  const toDate = filters.bitis;
+  const page = Number.parseInt(filters.sayfa, 10) || 1;
+
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
 
@@ -70,10 +86,18 @@ export default function GoodsReceiptsListPage() {
     queryFn: () => listWarehouses({ includeArchived: true, pageSize: 200 }),
   });
 
-  function replaceFilter(apply: () => void): void {
-    apply();
-    setPage(1);
+  // Narrowing the list always returns to its first page: page 4 of the old
+  // result set means nothing once the filter changed.
+  function replaceFilter(next: Record<string, string>): void {
+    setFilters({ ...next, sayfa: '' });
   }
+
+  const setPage = (next: number) => pushFilters({ sayfa: next === 1 ? '' : String(next) });
+
+  // The list as it stands right now, so a receipt opened from here knows the
+  // exact address to send the reader back to.
+  const { pathname, search: queryString } = useLocation();
+  const origin = fromHere({ to: `${pathname}${queryString}`, label: 'Mal Girişlerine dön' });
 
   const refresh = async () => {
     setDialogError(null);
@@ -112,9 +136,9 @@ export default function GoodsReceiptsListPage() {
     <section>
       <PageHeader
         title="Mal Girişleri"
-        description="Tedarikçiden gelen mal girişlerini oluşturun, kesinleştirin ve izleyin."
+        description={`${GOODS_RECEIPT_HELP} Kesinleştirdiğinizde stok girer ve tedarikçiye borç oluşur.`}
         actions={
-          <ButtonLink to="/inventory/goods-receipts/new" variant="primary">
+          <ButtonLink to="/inventory/goods-receipts/new" variant="primary" {...origin}>
             <Plus className="size-4" aria-hidden="true" />
             Yeni Mal Girişi
           </ButtonLink>
@@ -130,7 +154,7 @@ export default function GoodsReceiptsListPage() {
           <Select
             label="Tedarikçi"
             value={supplierPartyId}
-            onChange={(event) => replaceFilter(() => setSupplierPartyId(event.target.value))}
+            onChange={(event) => replaceFilter({ tedarikci: event.target.value })}
           >
             <option value="">Tüm Tedarikçiler</option>
             {suppliers.data?.items.map((party) => (
@@ -143,7 +167,7 @@ export default function GoodsReceiptsListPage() {
           <Select
             label="Depo"
             value={warehouseId}
-            onChange={(event) => replaceFilter(() => setWarehouseId(event.target.value))}
+            onChange={(event) => replaceFilter({ depo: event.target.value })}
           >
             <option value="">Tüm Depolar</option>
             {warehouses.data?.items.map((warehouse) => (
@@ -156,9 +180,7 @@ export default function GoodsReceiptsListPage() {
           <Select
             label="Durum"
             value={status}
-            onChange={(event) =>
-              replaceFilter(() => setStatus(event.target.value as GoodsReceiptStatus | ''))
-            }
+            onChange={(event) => replaceFilter({ durum: event.target.value })}
           >
             <option value="">Tüm Durumlar</option>
             {GOODS_RECEIPT_STATUSES.map((value) => (
@@ -172,14 +194,14 @@ export default function GoodsReceiptsListPage() {
             type="date"
             label="Başlangıç tarihi"
             value={fromDate}
-            onChange={(event) => replaceFilter(() => setFromDate(event.target.value))}
+            onChange={(event) => replaceFilter({ baslangic: event.target.value })}
           />
 
           <Input
             type="date"
             label="Bitiş tarihi"
             value={toDate}
-            onChange={(event) => replaceFilter(() => setToDate(event.target.value))}
+            onChange={(event) => replaceFilter({ bitis: event.target.value })}
           />
         </CardBody>
       </Card>
@@ -238,6 +260,7 @@ export default function GoodsReceiptsListPage() {
                       <th scope="row" className="px-4 py-2.5 font-medium">
                         <Link
                           to={`/inventory/goods-receipts/${receipt.id}`}
+                          {...origin}
                           className="text-accent-700 hover:underline"
                         >
                           {receipt.receiptNumber}
@@ -254,12 +277,15 @@ export default function GoodsReceiptsListPage() {
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <ActionMenu label={`${receipt.receiptNumber} işlemleri`}>
-                          <ActionMenuItem to={`/inventory/goods-receipts/${receipt.id}`}>
+                          <ActionMenuItem to={`/inventory/goods-receipts/${receipt.id}`} {...origin}>
                             İncele
                           </ActionMenuItem>
                           {receipt.status === 'Draft' && (
                             <>
-                              <ActionMenuItem to={`/inventory/goods-receipts/${receipt.id}/edit`}>
+                              <ActionMenuItem
+                                to={`/inventory/goods-receipts/${receipt.id}/edit`}
+                                {...origin}
+                              >
                                 Düzenle
                               </ActionMenuItem>
                               <ActionMenuItem

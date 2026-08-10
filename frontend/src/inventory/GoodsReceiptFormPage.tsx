@@ -177,7 +177,7 @@ export default function GoodsReceiptFormPage() {
     <section>
       <PageHeader
         title={isEdit ? 'Mal Girişini Düzenle' : 'Yeni Mal Girişi'}
-        description="Tedarikçi, depo ve satırları girin. Kaydettikten sonra kesinleştirme ayrı bir adımdır."
+        description="Tedarikçiden depoya gelen malzemeleri kaydedin. Kaydettikten sonra kesinleştirmek ayrı bir adımdır; stok ve tedarikçi borcu ancak kesinleştirince oluşur."
       />
 
       {selectorsPending && (
@@ -224,7 +224,10 @@ export default function GoodsReceiptFormPage() {
         )}
 
         <Card className="mb-4">
-          <CardHeader title="Belge Bilgileri" />
+          <CardHeader
+            title="Kimden, nereye, ne zaman"
+            description="Malzemeyi hangi tedarikçiden aldığınızı ve hangi depoya girdiğini seçin."
+          />
           <CardBody className="grid gap-4 md:grid-cols-2">
             <Select
               label="Tedarikçi *"
@@ -255,20 +258,29 @@ export default function GoodsReceiptFormPage() {
             <Input
               type="date"
               label="Belge Tarihi *"
+              hint="Malzemenin depoya girdiği tarih."
               value={form.receiptDate}
               onChange={(event) => setForm({ ...form, receiptDate: event.target.value })}
             />
 
             <Input label="Para Birimi" value="TRY" readOnly aria-readonly="true" />
 
+            {/* Kept together and marked optional, so nobody stops to look for an
+                invoice number that has not arrived yet. */}
+            <h4 className="mt-2 text-xs font-semibold text-neutral-700 md:col-span-2">
+              Tedarikçi evrakı (isteğe bağlı)
+            </h4>
+
             <Input
               label="Fatura No"
+              hint="Tedarikçinin faturasındaki numara."
               value={form.externalInvoiceNumber}
               onChange={(event) => setForm({ ...form, externalInvoiceNumber: event.target.value })}
             />
 
             <Input
               label="İrsaliye No"
+              hint="Malzemeyle gelen sevk irsaliyesinin numarası."
               value={form.externalDispatchNumber}
               onChange={(event) => setForm({ ...form, externalDispatchNumber: event.target.value })}
             />
@@ -281,7 +293,6 @@ export default function GoodsReceiptFormPage() {
 
             <Textarea
               label="Açıklama"
-              className="md:col-span-2"
               value={form.note}
               onChange={(event) => setForm({ ...form, note: event.target.value })}
             />
@@ -290,8 +301,8 @@ export default function GoodsReceiptFormPage() {
 
         <Card>
           <CardHeader
-            title="Satırlar"
-            description="Her satır ürün, miktar ve birim fiyat bilgisini taşır."
+            title="Gelen Malzemeler"
+            description="Her satıra bir ürün, kaç adet/ton geldiği ve birim fiyatı girilir."
           />
           <CardBody className="space-y-4">
             {form.lines.map((line, index) => (
@@ -323,6 +334,9 @@ export default function GoodsReceiptFormPage() {
 
                 <Input
                   label="Birim Fiyat *"
+                  // Only on the first row: repeating it down a dozen lines would
+                  // be noise, and by row two the reader has read it.
+                  hint={index === 0 ? 'Bir birim için tedarikçiye ödenecek tutar.' : undefined}
                   type="number"
                   min="0.000001"
                   step="0.000001"

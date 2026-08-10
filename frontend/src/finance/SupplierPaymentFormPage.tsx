@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { listGoodsReceipts } from '../inventory/goodsReceiptsApi';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select, Textarea } from '../ui/Field';
 import { Alert, LoadingBlock } from '../ui/Feedback';
@@ -111,6 +112,23 @@ export default function SupplierPaymentFormPage() {
     queryFn: () => listExpenses({ status: 'Posted', pageSize: 200 }),
     enabled: !opening,
   });
+
+  /**
+   * The purchases the reader can pay.
+   *
+   * `GET /api/expenses` is scoped to manually entered expenses, so before UX-02
+   * this form could not offer a goods receipt at all: the only way to pay for
+   * delivered materials was to find the receipt first and follow its "Ödeme
+   * Kaydet" button, which left "Tedarikçi Ödemeleri → Yeni Ödeme" a dead end for
+   * the one thing purchasing does most. A posted receipt carries its own
+   * `expenseId`, which is the same authoritative payable id the request needs,
+   * so the two sources merge into one list without any new backend contract.
+   */
+  const postedReceipts = useQuery({
+    queryKey: ['goods-receipts', { status: 'Posted', pageSize: 200 }],
+    queryFn: () => listGoodsReceipts({ status: 'Posted', pageSize: 200 }),
+    enabled: !opening && !isEdit,
+  });
   const effectiveExpenseId = opening
     ? ''
     : isEdit
@@ -132,15 +150,52 @@ export default function SupplierPaymentFormPage() {
     queryFn: () => listFinancialAccounts({ pageSize: 200, includeArchived: false }),
   });
 
-  const expenseOptions = useMemo(() => {
-    const options = (postedExpenses.data?.items ?? []).filter(payable);
+  /**
+   * The two kinds of payable, each already worded the way the reader thinks of
+   * it: a delivery from a supplier, or an expense somebody typed in. Both are
+   * carried by the same authoritative expense id, which is what the request
+   * sends — the grouping is presentation only.
+   */
+  const payableOptions = useMemo(() => {
+    const receipts = (postedReceipts.data?.items ?? [])
+      .filter((receipt) => receipt.expenseId !== null)
+      .map((receipt) => ({
+        id: receipt.expenseId!,
+        label: `${receipt.supplierDisplayName} · ${receipt.receiptDate} · ${formatTry(receipt.totalAmount)}`,
+      }));
+
+    const manual = (postedExpenses.data?.items ?? []).filter(payable).map((expense) => ({
+      id: expense.id,
+      label: `${expense.supplierDisplayName ?? 'Tedarikçi'} · ${expense.expenseDate} · ${formatTry(expense.amount)}`,
+    }));
+
+    // A payable opened straight from its own record (a goods receipt's "Ödeme
+    // Kaydet"), or the one a draft already targets, is always offered even when
+    // neither list above happens to contain it — the URL already named it, so
+    // dropping it would leave the form pointing at nothing. Which group it joins
+    // is read from its own `sourceType`, never guessed.
     const selected = selectedExpenseQuery.data;
-    return selected !== undefined &&
+
+    if (
+      selected !== undefined &&
       payable(selected) &&
-      !options.some((item) => item.id === selected.id)
-      ? [selected, ...options]
-      : options;
-  }, [postedExpenses.data?.items, selectedExpenseQuery.data]);
+      !receipts.some((item) => item.id === selected.id) &&
+      !manual.some((item) => item.id === selected.id)
+    ) {
+      const entry = {
+        id: selected.id,
+        label: `${selected.supplierDisplayName ?? 'Tedarikçi'} · ${selected.expenseDate} · ${formatTry(selected.amount)}`,
+      };
+
+      if (selected.sourceType === 'Manual') {
+        manual.unshift(entry);
+      } else {
+        receipts.unshift(entry);
+      }
+    }
+
+    return { receipts, manual };
+  }, [postedExpenses.data?.items, postedReceipts.data?.items, selectedExpenseQuery.data]);
 
   const {
     register,
@@ -263,7 +318,7 @@ export default function SupplierPaymentFormPage() {
             ? 'Taslak tedarikçi ödemesini güncelleyin.'
             : opening
               ? 'Kesinleşmiş bir Tedarikçi Açılış Borcu için ödeme oluşturun.'
-              : 'Kesinleşmiş bir gider için tedarikçi ödemesi oluşturun.'
+              : 'Hangi alışın ödemesi olduğunu, hangi kasa veya bankadan çıktığını ve tutarı girin.'
         }
       />
 
@@ -279,6 +334,7 @@ export default function SupplierPaymentFormPage() {
         </Alert>
       )}
       {(postedExpenses.isError ||
+        postedReceipts.isError ||
         accounts.isError ||
         selectedExpenseQuery.isError ||
         settlement.isError ||
@@ -287,6 +343,7 @@ export default function SupplierPaymentFormPage() {
         <Alert tone="danger" className="mb-4" title="Form verileri yüklenemedi">
           {toFinanceErrorMessage(
             postedExpenses.error ??
+              postedReceipts.error ??
               accounts.error ??
               selectedExpenseQuery.error ??
               settlement.error ??
@@ -306,7 +363,7 @@ export default function SupplierPaymentFormPage() {
         <Card className="mb-4">
           <CardHeader
             title="Ödeme Bilgileri"
-            description="Ödemenin bağlı olduğu gideri, hesabı ve tarihi seçin."
+            description="Ödemenin hangi borcu kapattığını, hangi hesaptan çıktığını ve tarihini seçin."
           />
           <CardBody className="grid gap-4 sm:grid-cols-2">
             {opening ? (
@@ -324,30 +381,45 @@ export default function SupplierPaymentFormPage() {
               />
             ) : (
               <Select
-                label="Gider"
-                hint="En fazla 200 kesinleşmiş gider listelenir. Gider detayından başlatılan ödemeler doğrudan yüklenir."
+                label="Ödenecek borç *"
+                hint="Hangi alışın ödemesi olduğunu seçin. Yalnızca kesinleşmiş kayıtlar ödenebilir."
                 error={errors.expenseId?.message}
                 disabled={isEdit}
                 {...register('expenseId', {
-                  required: 'Gider zorunludur.',
+                  required: 'Ödenecek borcu seçin.',
                   onChange: (event) => setSelectedExpenseId(event.target.value as string),
                 })}
               >
-                <option value="">Kesinleşmiş gider seçin</option>
-                {expenseOptions.map((expense) => (
-                  <option key={expense.id} value={expense.id}>
-                    {expense.expenseNumber} · {expense.supplierDisplayName ?? 'Tedarikçi'} ·{' '}
-                    {formatTry(expense.amount)}
-                  </option>
-                ))}
+                <option value="">Ödenecek borcu seçin</option>
+
+                {payableOptions.receipts.length > 0 && (
+                  <optgroup label="Mal girişleri">
+                    {payableOptions.receipts.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+
+                {payableOptions.manual.length > 0 && (
+                  <optgroup label="Elle girilen giderler">
+                    {payableOptions.manual.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </Select>
             )}
             <Select
-              label="Finansal Hesap"
+              label="Ödemenin çıktığı hesap *"
+              hint="Parayı hangi kasadan veya banka hesabından ödediğinizi seçin."
               error={errors.financialAccountId?.message}
-              {...register('financialAccountId', { required: 'Finansal hesap zorunludur.' })}
+              {...register('financialAccountId', { required: 'Ödemenin çıktığı hesabı seçin.' })}
             >
-              <option value="">Aktif hesap seçin</option>
+              <option value="">Hesap seçin</option>
               {activeAccounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.code} · {account.name} ({FINANCIAL_ACCOUNT_TYPE_LABELS[account.type]})
@@ -356,7 +428,7 @@ export default function SupplierPaymentFormPage() {
             </Select>
             <Input
               type="date"
-              label="Ödeme Tarihi"
+              label="Ödeme Tarihi *"
               error={errors.paymentDate?.message}
               {...register('paymentDate', { required: 'Ödeme tarihi zorunludur.' })}
             />
@@ -409,19 +481,42 @@ export default function SupplierPaymentFormPage() {
         {!opening && selectedExpense !== undefined && (
           <Card className="mb-4">
             <CardHeader
-              title="Gider ve Tedarikçi Özeti"
-              description="Tutarlar sunucunun güncel settlement-summary yanıtından gelir."
+              title="Ödenecek borcun durumu"
+              description="Tutarlar sunucudan gelir ve her ödemeden sonra güncellenir."
             />
             <CardBody>
-              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 <div>
                   <dt className="text-xs font-medium text-neutral-500">Tedarikçi</dt>
                   <dd className="mt-1 text-sm">
-                    {selectedExpense.supplierDisplayName ?? selectedExpense.supplierPartyId}
+                    <Link
+                      className="text-accent-700 hover:underline"
+                      to={`/parties/${selectedExpense.supplierPartyId}`}
+                    >
+                      {selectedExpense.supplierDisplayName ?? selectedExpense.supplierPartyId}
+                    </Link>
+                  </dd>
+                </div>
+                {/* Which purchase this is, read from the authoritative source id
+                    rather than from the expense's description text. */}
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Kaynak</dt>
+                  <dd className="mt-1 text-sm">
+                    {selectedExpense.sourceType === 'PurchaseReceipt' &&
+                    selectedExpense.sourceDocumentId !== null ? (
+                      <Link
+                        className="text-accent-700 hover:underline"
+                        to={`/inventory/goods-receipts/${selectedExpense.sourceDocumentId}`}
+                      >
+                        Mal girişi
+                      </Link>
+                    ) : (
+                      'Elle girilen gider'
+                    )}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs font-medium text-neutral-500">Gider Tutarı</dt>
+                  <dt className="text-xs font-medium text-neutral-500">Borç Tutarı</dt>
                   <dd className="mt-1 font-mono text-sm tabular-nums">
                     {settlement.data === undefined ? '—' : formatTry(settlement.data.expenseAmount)}
                   </dd>
@@ -451,7 +546,8 @@ export default function SupplierPaymentFormPage() {
           <CardHeader title="Tutar ve Açıklama" />
           <CardBody className="grid gap-4 sm:grid-cols-2">
             <Input
-              label="Tutar"
+              label="Tutar *"
+              hint="Kalan borçtan fazlasını ödeyemezsiniz."
               inputMode="decimal"
               autoComplete="off"
               placeholder="40000.00"

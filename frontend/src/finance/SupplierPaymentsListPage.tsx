@@ -1,11 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CreditCard, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
+import { fromHere } from '../app/backTarget';
+import { useUrlFilters } from '../app/urlFilters';
 import { DEFAULT_PAGE_SIZE } from '../api/pagination';
 import Pager from '../components/Pager';
+import { listGoodsReceipts } from '../inventory/goodsReceiptsApi';
 import { listParties } from '../parties/partiesApi';
+import { SUPPLIER_PAYMENT_HELP } from '../purchasing/purchasingCopy';
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu';
 import { StatusBadge } from '../ui/Badge';
 import { ButtonLink } from '../ui/Button';
@@ -15,7 +19,6 @@ import { Input, Select } from '../ui/Field';
 import { Alert, EmptyState, LoadingBlock } from '../ui/Feedback';
 import PageHeader from '../ui/PageHeader';
 import { expensePartyOptionLabel, mergeAssignableExpenseParties } from './expenseAssignableParties';
-import { listExpenses } from './expensesApi';
 import { toFinanceErrorMessage } from './financeErrorMessage';
 import { listFinancialAccounts } from './financialAccountsApi';
 import { formatTry } from './money';
@@ -38,20 +41,32 @@ type PendingConfirm =
 
 export default function SupplierPaymentsListPage() {
   const queryClient = useQueryClient();
-  const [search, setSearch] = useState('');
-  const [expenseId, setExpenseId] = useState('');
-  const [supplierPartyId, setSupplierPartyId] = useState('');
-  const [financialAccountId, setFinancialAccountId] = useState('');
-  const [status, setStatus] = useState<PaymentStatus | ''>('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [page, setPage] = useState(1);
+  // Search, filters and page live in the address bar, so a payment opened from
+  // here returns to the list as the reader left it — and the Satın Alma
+  // workspace can link straight at "kesinleştirilmemiş ödemeler".
+  const { filters, setFilters, pushFilters } = useUrlFilters([
+    'q',
+    'tedarikci',
+    'hesap',
+    'durum',
+    'baslangic',
+    'bitis',
+    'sayfa',
+  ]);
+
+  const search = filters.q;
+  const supplierPartyId = filters.tedarikci;
+  const financialAccountId = filters.hesap;
+  const status = filters.durum as PaymentStatus | '';
+  const fromDate = filters.baslangic;
+  const toDate = filters.bitis;
+  const page = Number.parseInt(filters.sayfa, 10) || 1;
+
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
 
   const params: SupplierPaymentListParams = {
     search,
-    expenseId,
     supplierPartyId,
     financialAccountId,
     status,
@@ -65,10 +80,36 @@ export default function SupplierPaymentsListPage() {
     queryKey: ['payments', params],
     queryFn: () => listSupplierPayments(params),
   });
-  const expenses = useQuery({
-    queryKey: ['expenses', { pageSize: 200 }],
-    queryFn: () => listExpenses({ pageSize: 200 }),
+  /**
+   * Which purchase each payment closed, in the reader's terms.
+   *
+   * A payment only carries an expense id, and "EXP-20260810-0831F8933345 · Gider
+   * ödemesi" tells somebody who buys cement precisely nothing. A goods receipt
+   * publishes the `expenseId` it raised, so one extra list request is enough to
+   * name the delivery instead — matched on the authoritative id, never on the
+   * reference number's prefix.
+   *
+   * Bounded at 200 receipts: past that, older rows simply fall back to the
+   * expense link, which is exactly what they showed before. A wrong label is
+   * impossible either way; only the friendlier one can be missing.
+   */
+  const receipts = useQuery({
+    queryKey: ['goods-receipts', { pageSize: 200 }],
+    queryFn: () => listGoodsReceipts({ pageSize: 200 }),
   });
+
+  const receiptByExpenseId = useMemo(() => {
+    const byExpense = new Map<string, { readonly id: string; readonly number: string }>();
+
+    for (const receipt of receipts.data?.items ?? []) {
+      if (receipt.expenseId !== null) {
+        byExpense.set(receipt.expenseId, { id: receipt.id, number: receipt.receiptNumber });
+      }
+    }
+
+    return byExpense;
+  }, [receipts.data?.items]);
+
   const suppliers = useQuery({
     queryKey: ['parties', { role: 'Supplier', pageSize: 200 }],
     queryFn: () => listParties({ role: 'Supplier', pageSize: 200 }),
@@ -104,10 +145,15 @@ export default function SupplierPaymentsListPage() {
     onError: (error: unknown) => setDialogError(toFinanceErrorMessage(error)),
   });
 
-  function replaceFilter(apply: () => void): void {
-    apply();
-    setPage(1);
+  // Narrowing the list always returns to its first page.
+  function replaceFilter(next: Record<string, string>): void {
+    setFilters({ ...next, sayfa: '' });
   }
+
+  const setPage = (next: number) => pushFilters({ sayfa: next === 1 ? '' : String(next) });
+
+  const { pathname, search: queryString } = useLocation();
+  const origin = fromHere({ to: `${pathname}${queryString}`, label: 'Tedarikçi Ödemelerine dön' });
 
   function openConfirm(next: PendingConfirm): void {
     setDialogError(null);
@@ -115,6 +161,11 @@ export default function SupplierPaymentsListPage() {
   }
 
   const pending = post.isPending || reverse.isPending;
+
+  /** The goods receipt this payment settled, when the map above knows it. */
+  function purchaseFor(payment: SupplierPayment) {
+    return payment.expenseId === null ? undefined : receiptByExpenseId.get(payment.expenseId);
+  }
 
   function closeConfirm(): void {
     if (!pending) {
@@ -127,9 +178,9 @@ export default function SupplierPaymentsListPage() {
     <section>
       <PageHeader
         title="Tedarikçi Ödemeleri"
-        description="Tedarikçi borçlarına yapılan ödemeleri oluşturun, kesinleştirin ve izleyin."
+        description={`${SUPPLIER_PAYMENT_HELP} Her ödeme tek bir mal girişinin veya açılış borcunun kalanını kapatır.`}
         actions={
-          <ButtonLink to="/payments/new" variant="primary">
+          <ButtonLink to="/payments/new" variant="primary" {...origin}>
             <Plus className="size-4" aria-hidden="true" />
             Yeni Ödeme
           </ButtonLink>
@@ -139,33 +190,20 @@ export default function SupplierPaymentsListPage() {
       <Card className="mb-4">
         <CardHeader
           title="Filtreler"
-          description="Numara, gider, tedarikçi, hesap, durum veya tarihe göre daraltın."
+          description="Numara, tedarikçi, kasa/banka hesabı, durum veya tarihe göre daraltın."
         />
-        <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Input
             type="search"
             label="Ara"
             placeholder="Ödeme numarası veya açıklama"
             value={search}
-            className="sm:col-span-2"
-            onChange={(event) => replaceFilter(() => setSearch(event.target.value))}
+            onChange={(event) => replaceFilter({ q: event.target.value })}
           />
-          <Select
-            label="Gider"
-            value={expenseId}
-            onChange={(event) => replaceFilter(() => setExpenseId(event.target.value))}
-          >
-            <option value="">Tüm Giderler</option>
-            {expenses.data?.items.map((expense) => (
-              <option key={expense.id} value={expense.id}>
-                {expense.expenseNumber}
-              </option>
-            ))}
-          </Select>
           <Select
             label="Tedarikçi"
             value={supplierPartyId}
-            onChange={(event) => replaceFilter(() => setSupplierPartyId(event.target.value))}
+            onChange={(event) => replaceFilter({ tedarikci: event.target.value })}
           >
             <option value="">Tüm Tedarikçiler</option>
             {assignableParties.map((party) => (
@@ -175,9 +213,9 @@ export default function SupplierPaymentsListPage() {
             ))}
           </Select>
           <Select
-            label="Finansal Hesap"
+            label="Ödemenin çıktığı hesap"
             value={financialAccountId}
-            onChange={(event) => replaceFilter(() => setFinancialAccountId(event.target.value))}
+            onChange={(event) => replaceFilter({ hesap: event.target.value })}
           >
             <option value="">Tüm Hesaplar</option>
             {accounts.data?.items.map((account) => (
@@ -189,9 +227,7 @@ export default function SupplierPaymentsListPage() {
           <Select
             label="Durum"
             value={status}
-            onChange={(event) =>
-              replaceFilter(() => setStatus(event.target.value as PaymentStatus | ''))
-            }
+            onChange={(event) => replaceFilter({ durum: event.target.value })}
           >
             <option value="">Tüm Durumlar</option>
             {PAYMENT_STATUSES.map((value) => (
@@ -204,13 +240,13 @@ export default function SupplierPaymentsListPage() {
             type="date"
             label="Başlangıç tarihi"
             value={fromDate}
-            onChange={(event) => replaceFilter(() => setFromDate(event.target.value))}
+            onChange={(event) => replaceFilter({ baslangic: event.target.value })}
           />
           <Input
             type="date"
             label="Bitiş tarihi"
             value={toDate}
-            onChange={(event) => replaceFilter(() => setToDate(event.target.value))}
+            onChange={(event) => replaceFilter({ bitis: event.target.value })}
           />
         </CardBody>
       </Card>
@@ -242,8 +278,8 @@ export default function SupplierPaymentsListPage() {
                     <th className="px-4 py-2.5">Ödeme Numarası</th>
                     <th className="px-4 py-2.5">Tarih</th>
                     <th className="px-4 py-2.5">Tedarikçi</th>
-                    <th className="px-4 py-2.5">Kapatılan Kayıt</th>
-                    <th className="px-4 py-2.5">Finansal Hesap</th>
+                    <th className="px-4 py-2.5">Kapatılan Borç</th>
+                    <th className="px-4 py-2.5">Çıkan Hesap</th>
                     <th className="px-4 py-2.5 text-right">Tutar</th>
                     <th className="px-4 py-2.5">Durum</th>
                     <th className="px-4 py-2.5 text-right">İşlemler</th>
@@ -256,6 +292,7 @@ export default function SupplierPaymentsListPage() {
                         <Link
                           className="text-accent-700 hover:underline"
                           to={`/payments/${payment.id}`}
+                          {...origin}
                         >
                           {payment.paymentNumber}
                         </Link>
@@ -276,6 +313,16 @@ export default function SupplierPaymentsListPage() {
                             <div className="text-xs text-neutral-500">
                               {paymentTargetLabel(payment)}
                             </div>
+                          </>
+                        ) : purchaseFor(payment) !== undefined ? (
+                          <>
+                            <Link
+                              className="text-accent-700 hover:underline"
+                              to={`/inventory/goods-receipts/${purchaseFor(payment)!.id}`}
+                            >
+                              {purchaseFor(payment)!.number}
+                            </Link>
+                            <div className="text-xs text-neutral-500">Mal girişi ödemesi</div>
                           </>
                         ) : payment.expenseId !== null ? (
                           <>
@@ -302,10 +349,12 @@ export default function SupplierPaymentsListPage() {
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <ActionMenu label={`${payment.paymentNumber} işlemleri`}>
-                          <ActionMenuItem to={`/payments/${payment.id}`}>İncele</ActionMenuItem>
+                          <ActionMenuItem to={`/payments/${payment.id}`} {...origin}>
+                            İncele
+                          </ActionMenuItem>
                           {payment.status === 'Draft' && (
                             <>
-                              <ActionMenuItem to={`/payments/${payment.id}/edit`}>
+                              <ActionMenuItem to={`/payments/${payment.id}/edit`} {...origin}>
                                 Düzenle
                               </ActionMenuItem>
                               <ActionMenuItem

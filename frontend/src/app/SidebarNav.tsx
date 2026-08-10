@@ -6,6 +6,7 @@ import { cn } from '../ui/cn';
 import {
   activeGroupTitleFor,
   groupHoldsPath,
+  landingHoldsPath,
   NAVIGATION,
   setupHoldsPath,
   type NavigationGroup,
@@ -30,6 +31,16 @@ import {
 const ROW =
   'focus-ring-inset group relative flex w-full items-center gap-3 rounded-md border-0 ' +
   'px-2.5 py-2 text-left text-sm font-medium transition-colors';
+
+/**
+ * The same row, with its padding handed to the controls inside it.
+ *
+ * A module that owns a workspace is two controls on one line — a link to the
+ * place and a toggle for the screens under it — so the padding has to belong to
+ * each of them rather than to the row, or half the row would not be clickable.
+ */
+const ROW_SPLIT =
+  'group relative flex w-full items-center rounded-md text-left text-sm font-medium transition-colors';
 
 /** The reader is on this exact page. The strongest state in the menu. */
 const ROW_CURRENT = 'bg-accent-600/20 text-neutral-0';
@@ -192,38 +203,88 @@ function ModuleGroup({ group, pathname, open, onToggle, onNavigate }: ModuleGrou
       : setupHoldsPath(group, pathname);
 
   const Icon = group.icon!;
+  const onLanding = landingHoldsPath(group, pathname);
+
+  const marker = holdsCurrentPage && (
+    <span
+      className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-accent-400"
+      aria-hidden="true"
+    />
+  );
+
+  const chevron = (
+    <ChevronDown
+      className={cn('size-4 shrink-0 text-neutral-400 transition-transform', open && 'rotate-180')}
+      aria-hidden="true"
+    />
+  );
 
   return (
     <div className="flex flex-col gap-0.5">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        aria-controls={panelId}
-        className={cn(ROW, open || holdsCurrentPage ? ROW_HELD : ROW_RESTING)}
-      >
-        {holdsCurrentPage && (
-          <span
-            className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-accent-400"
+      {group.landing === undefined ? (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className={cn(ROW, open || holdsCurrentPage ? ROW_HELD : ROW_RESTING)}
+        >
+          {marker}
+
+          <Icon
+            className={cn('size-5 shrink-0', holdsCurrentPage && 'text-accent-300')}
             aria-hidden="true"
           />
-        )}
 
-        <Icon
-          className={cn('size-5 shrink-0', holdsCurrentPage && 'text-accent-300')}
-          aria-hidden="true"
-        />
+          <span className="flex-1 truncate">{group.title}</span>
 
-        <span className="flex-1 truncate">{group.title}</span>
-
-        <ChevronDown
+          {chevron}
+        </button>
+      ) : (
+        // A module that owns a workspace: its name goes there, and the chevron
+        // beside it is a control of its own. Two jobs that used to share one
+        // button — "show me purchasing" and "list the screens in it" — and only
+        // one of them changes the page.
+        <div
           className={cn(
-            'size-4 shrink-0 text-neutral-400 transition-transform',
-            open && 'rotate-180',
+            ROW_SPLIT,
+            onLanding ? ROW_CURRENT : open || holdsCurrentPage ? ROW_HELD : ROW_RESTING,
           )}
-          aria-hidden="true"
-        />
-      </button>
+        >
+          {marker}
+
+          <NavLink
+            to={group.landing}
+            end={false}
+            onClick={onNavigate}
+            // The row paints the state; the link inherits it, so hovering or
+            // focusing either half lights the whole row rather than a patch of it.
+            className="focus-ring-inset flex min-w-0 flex-1 items-center gap-3 rounded-md px-2.5 py-2 text-inherit no-underline"
+          >
+            <Icon
+              className={cn('size-5 shrink-0', holdsCurrentPage && 'text-accent-300')}
+              aria-hidden="true"
+            />
+            <span className="flex-1 truncate">{group.title}</span>
+          </NavLink>
+
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-controls={panelId}
+            // Named for what it does, so it is never confused with the link
+            // beside it — which carries the module's name itself.
+            aria-label={`${group.title!} alt menüsü`}
+            className={cn(
+              'focus-ring-inset inline-flex h-9 shrink-0 items-center rounded-md border-0',
+              'bg-transparent px-2.5 text-inherit',
+            )}
+          >
+            {chevron}
+          </button>
+        </div>
+      )}
 
       {open && (
         <div

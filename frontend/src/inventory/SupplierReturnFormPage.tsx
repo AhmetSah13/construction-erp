@@ -183,7 +183,7 @@ export default function SupplierReturnFormPage() {
     <section>
       <PageHeader
         title={isEdit ? 'Tedarikçi İadesini Düzenle' : 'Yeni Tedarikçi İadesi'}
-        description="Kesinleşmiş bir mal girişi seçin; ürün ve fiyat satırlardan otomatik gelir, yalnızca miktar girilir."
+        description="Depodan tedarikçiye geri gönderdiğiniz malzemeleri kaydedin. Önce hangi mal girişinden geldiklerini seçin; ürün ve fiyat oradan gelir, siz yalnızca miktarı girersiniz."
       />
 
       {selectorsPending && <LoadingBlock label="Mal girişleri yükleniyor..." rows={2} />}
@@ -218,7 +218,10 @@ export default function SupplierReturnFormPage() {
         )}
 
         <Card className="mb-4">
-          <CardHeader title="Belge Bilgileri" />
+          <CardHeader
+            title="Hangi alıştan iade ediliyor"
+            description="İade her zaman kesinleşmiş bir mal girişine bağlıdır."
+          />
           <CardBody className="grid gap-4 md:grid-cols-2">
             {isEdit ? (
               <Input
@@ -234,6 +237,7 @@ export default function SupplierReturnFormPage() {
             ) : (
               <Select
                 label="Mal Girişi *"
+                hint="Malzemenin geldiği kesinleşmiş mal girişini seçin."
                 value={form.goodsReceiptId}
                 onChange={(event) =>
                   setForm({
@@ -256,12 +260,14 @@ export default function SupplierReturnFormPage() {
             <Input
               type="date"
               label="İade Tarihi *"
+              hint="Malzemenin depodan çıktığı tarih."
               value={form.returnDate}
               onChange={(event) => setForm({ ...form, returnDate: event.target.value })}
             />
 
             <Input
               label="Referans"
+              hint="Varsa tedarikçinin iade irsaliye numarası."
               value={form.externalReference}
               onChange={(event) => setForm({ ...form, externalReference: event.target.value })}
             />
@@ -280,8 +286,8 @@ export default function SupplierReturnFormPage() {
         ) : (
           <Card>
             <CardHeader
-              title="Satırlar"
-              description="Ürün, birim ve fiyat kaynak mal girişi satırından gelir; yalnızca miktar girilir."
+              title="Geri Gönderilen Malzemeler"
+              description="Ürün, birim ve fiyat seçtiğiniz mal girişinden gelir; yalnızca miktarı girin."
             />
             <CardBody className="space-y-4">
               {!receiptReady && sourceReceipt.isPending && (
