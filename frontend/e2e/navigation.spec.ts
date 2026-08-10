@@ -192,6 +192,48 @@ test.describe('shell navigation', () => {
     await expect(page).toHaveURL(/\/purchasing$/u);
     await expect(menu.getByRole('link', { name: 'Mal Girişleri' })).toBeHidden();
   });
+
+  /**
+   * Stok & Depo is the module whose workspace address is also the prefix of its
+   * screens (`/inventory` and `/inventory/products`). A route matcher that got
+   * that wrong would look correct in isolation and mark the module as the
+   * current page from every screen inside it, so it is checked here against the
+   * real router rather than only in a unit test (UX-03A).
+   *
+   * Read-only: it opens the workspace and reads what is already in the warehouse.
+   */
+  test('keeps the stock workspace apart from the screens under its address', async ({ page }) => {
+    await signIn(page, email!, password!);
+
+    await page.goto('/inventory/products');
+
+    const menu = page.getByRole('navigation', { name: 'Ana menü' });
+    const module = menu.getByRole('link', { name: 'Stok & Depo', exact: true });
+
+    await expect(module).toHaveAttribute('href', '/inventory');
+    await expect(module).not.toHaveAttribute('aria-current', 'page');
+    await expect(menu.getByRole('link', { name: 'Ürünler', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+
+    await module.click();
+
+    await expect(page).toHaveURL(/\/inventory$/u);
+    await expect(module).toHaveAttribute('aria-current', 'page');
+
+    // The workspace opens on what is in the warehouse, not on a definitions table.
+    const main = page.getByRole('main');
+    await expect(main.getByRole('heading', { level: 2, name: 'Stok & Depo' })).toBeVisible();
+    await expect(main.getByRole('link', { name: /Projeye Malzeme Çıkışı/u })).toHaveAttribute(
+      'href',
+      '/inventory/project-material-issues/new',
+    );
+    await expect(main.getByRole('heading', { name: 'Depodaki mevcut stok' })).toBeVisible();
+
+    // A top-level destination has nowhere to go back to.
+    await expect(page.getByRole('link', { name: /dön$/u })).toHaveCount(0);
+  });
 });
 
 async function signIn(page: Page, administratorEmail: string, administratorPassword: string) {

@@ -126,7 +126,15 @@ describe('App', () => {
       within(navigation).getByRole('button', { name: 'Satın Alma alt menüsü' }),
     ).toBeInTheDocument();
 
-    for (const label of ['Stok & Depo', 'Finans', 'Satış']) {
+    expect(within(navigation).getByRole('link', { name: 'Stok & Depo' })).toHaveAttribute(
+      'href',
+      '/inventory',
+    );
+    expect(
+      within(navigation).getByRole('button', { name: 'Stok & Depo alt menüsü' }),
+    ).toBeInTheDocument();
+
+    for (const label of ['Finans', 'Satış']) {
       expect(within(navigation).getByRole('button', { name: label })).toBeInTheDocument();
     }
 

@@ -30,6 +30,8 @@ function renderLayout(route = '/') {
             <Route path="projects" element={<p>Projeler sayfası</p>} />
             <Route path="purchasing" element={<p>Satın Alma sayfası</p>} />
             <Route path="payments" element={<p>Ödemeler sayfası</p>} />
+            <Route path="inventory" element={<p>Stok sayfası</p>} />
+            <Route path="inventory/products" element={<p>Ürünler sayfası</p>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -321,6 +323,47 @@ describe('AppLayout', () => {
 
       await user.keyboard('{Enter}');
       expect(chevron).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    /**
+     * Stok & Depo is the case Satın Alma never was: its workspace lives at
+     * `/inventory`, and every screen it contains lives under the same address.
+     * The module's name must therefore lead to the workspace and mark itself
+     * current only there — otherwise the row would claim to be the page while
+     * the reader is two levels down inside it.
+     */
+    it('separates a workspace from the screens that live under its address', async () => {
+      const user = userEvent.setup();
+
+      renderLayout('/inventory/products');
+
+      const module = within(menu()).getByRole('link', { name: 'Stok & Depo' });
+      expect(module).toHaveAttribute('href', '/inventory');
+
+      // The chrome title belongs to the screen, not to the module whose address
+      // happens to be its prefix.
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ürünler');
+
+      // The screen the reader is on is the current page; the module above it is
+      // merely open.
+      expect(within(menu()).getByRole('link', { name: 'Ürünler' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      expect(module).not.toHaveAttribute('aria-current');
+      expect(within(menu()).getByRole('button', { name: 'Stok & Depo alt menüsü' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+
+      await user.click(module);
+
+      expect(screen.getByText('Stok sayfası')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Stok & Depo');
+      expect(within(menu()).getByRole('link', { name: 'Stok & Depo' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
     });
   });
 
