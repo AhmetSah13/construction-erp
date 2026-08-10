@@ -255,7 +255,9 @@ function ModuleGroup({ group, pathname, open, onToggle, onNavigate }: ModuleGrou
 
           <NavLink
             to={group.landing}
-            end={false}
+            // A workspace whose address is also the prefix of its screens marks
+            // itself current only on the workspace itself.
+            end={group.landingEnd === true}
             onClick={onNavigate}
             // The row paints the state; the link inherits it, so hovering or
             // focusing either half lights the whole row rather than a patch of it.
