@@ -216,6 +216,13 @@ function familyRoutes(family: RouteFamily): readonly RouteEntry[] {
  */
 export const ROUTE_TABLE: readonly RouteEntry[] = [
   { path: '/', kind: 'workspace', module: null, back: null },
+  // The Satın Alma landing screen. Reached in one click from the menu, so like
+  // the dashboard it is the top of a path and has nowhere to go back to.
+  { path: '/purchasing', kind: 'workspace', module: 'Satın Alma', back: null },
+  // The Stok & Depo landing screen. Its address is the prefix of the module's
+  // own screens, but it is still a destination of its own: reached in one click
+  // from the menu, and the top of a path.
+  { path: '/inventory', kind: 'workspace', module: 'Stok & Depo', back: null },
   ...ROUTE_FAMILIES.flatMap(familyRoutes),
   // Reached straight from the menu's "Kurulum" group, so it is the top of its
   // own path rather than somewhere the reader went into.

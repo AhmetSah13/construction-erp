@@ -3,13 +3,14 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { toMessage } from '../api/errorMessage';
+import { fromHere } from '../app/backTarget';
 import { getExpenseSettlementSummary } from '../finance/expensesApi';
 import { formatTry } from '../finance/money';
 import { Badge, StatusBadge } from '../ui/Badge';
 import Button, { ButtonLink } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
-import { Alert, EmptyState, LoadingBlock } from '../ui/Feedback';
+import { Alert, LoadingBlock } from '../ui/Feedback';
 import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
 import { getGoodsReceipt, postGoodsReceipt, reverseGoodsReceipt } from './goodsReceiptsApi';
@@ -17,6 +18,19 @@ import { listSupplierReturns, SUPPLIER_RETURN_STATUS_LABELS } from './supplierRe
 
 type ConfirmKind = 'post' | 'reverse' | null;
 
+/**
+ * One purchase, from delivery to settled debt.
+ *
+ * This is the screen the purchasing job actually runs on, so it is ordered by
+ * the questions somebody arrives with rather than by the shape of the record:
+ * who and what and how much (Özet), how much of it is still owed (Ödeme Özeti),
+ * then the detail — the lines, and any returns raised against them.
+ *
+ * Every figure in the settlement panel is the server's
+ * `/api/expenses/{id}/settlement-summary` response verbatim. Nothing here adds
+ * up amounts in the browser: a remaining debt computed in React would be a
+ * second opinion about a number the ledger already owns.
+ */
 export default function GoodsReceiptDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
@@ -87,6 +101,22 @@ export default function GoodsReceiptDetailPage() {
   }
 
   const data = receipt.data;
+  const settled = settlement.isSuccess && settlement.data.isFullySettled;
+  // Only a posted receipt has a debt to pay, and only an unpaid one has
+  // anything for the reader to do about it. An action the document's state
+  // would refuse is not shown at all, rather than shown and then rejected.
+  const canPay = data.status === 'Posted' && data.expenseId !== null && !settled;
+  // Recording a payment or a return is a detour from this purchase, so both
+  // forms come back here rather than to a list the reader was never on.
+  const origin = fromHere({
+    to: `/inventory/goods-receipts/${data.id}`,
+    label: 'Mal girişi detayına dön',
+  });
+  const hasReferences =
+    data.externalInvoiceNumber !== null ||
+    data.externalDispatchNumber !== null ||
+    data.externalOrderReference !== null ||
+    (data.note !== null && data.note !== '');
 
   return (
     <section>
@@ -106,16 +136,28 @@ export default function GoodsReceiptDetailPage() {
               </>
             )}
             {data.status === 'Posted' && (
-              <Button variant="destructive" onClick={() => openConfirm('reverse')}>
-                Ters Çevir
-              </Button>
+              <>
+                <Button variant="destructive-outline" onClick={() => openConfirm('reverse')}>
+                  Ters Çevir
+                </Button>
+                <ButtonLink
+                  to={`/inventory/supplier-returns/new?goodsReceiptId=${data.id}`}
+                  variant="outline"
+                  {...origin}
+                >
+                  Tedarikçiye İade
+                </ButtonLink>
+              </>
             )}
-            {data.status === 'Posted' && (
+            {/* The one thing the page wants done, and the only accented button
+                on it. Absent once the purchase is fully paid. */}
+            {canPay && (
               <ButtonLink
-                to={`/inventory/supplier-returns/new?goodsReceiptId=${data.id}`}
-                variant="outline"
+                to={`/payments/new?expenseId=${data.expenseId}`}
+                variant="primary"
+                {...origin}
               >
-                Tedarikçi İadesi Oluştur
+                Ödeme Kaydet
               </ButtonLink>
             )}
           </>
@@ -130,9 +172,9 @@ export default function GoodsReceiptDetailPage() {
       </div>
 
       <Card className="mb-4">
-        <CardHeader title="Belge Bilgileri" />
+        <CardHeader title="Özet" />
         <CardBody>
-          <dl className="grid gap-4 sm:grid-cols-2">
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <dt className="text-xs font-medium text-neutral-500">Tedarikçi</dt>
               <dd className="mt-1 text-sm">
@@ -156,37 +198,96 @@ export default function GoodsReceiptDetailPage() {
             </div>
             <div>
               <dt className="text-xs font-medium text-neutral-500">Toplam Tutar</dt>
-              <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+              <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-neutral-900">
                 {formatTry(data.totalAmount)}
               </dd>
             </div>
-            <div>
-              <dt className="text-xs font-medium text-neutral-500">Fatura No</dt>
-              <dd className="mt-1 text-sm text-neutral-900">{data.externalInvoiceNumber ?? '—'}</dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-neutral-500">İrsaliye No</dt>
-              <dd className="mt-1 text-sm text-neutral-900">
-                {data.externalDispatchNumber ?? '—'}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-neutral-500">Sipariş Referansı</dt>
-              <dd className="mt-1 text-sm text-neutral-900">
-                {data.externalOrderReference ?? '—'}
-              </dd>
-            </div>
-            {data.note !== null && data.note !== '' && (
-              <div className="sm:col-span-2">
-                <dt className="text-xs font-medium text-neutral-500">Açıklama</dt>
-                <dd className="mt-1 text-sm text-neutral-900">{data.note}</dd>
-              </div>
-            )}
           </dl>
         </CardBody>
       </Card>
 
+      {data.status === 'Posted' && data.expenseId !== null && (
+        // `App.css` paints `.settlement-panel` / `.finance-panel` as a bordered
+        // card for the pages that predate the design system; wearing those here
+        // would put this Card inside a second one. The data attribute keeps a
+        // stable hook for the E2E settlement assertions without the chrome.
+        <section className="mb-4" aria-label="Ödeme Özeti" data-settlement-summary="true">
+          <Card>
+            <CardHeader
+              title="Ödeme Özeti"
+              description="Bu alışın ne kadarının ödendiğini ve ne kadarının kaldığını gösterir."
+            />
+            <CardBody>
+              {settlement.isPending && <LoadingBlock label="Ödeme özeti yükleniyor…" rows={3} />}
+              {settlement.isError && (
+                <Alert tone="danger" title="Özet yüklenemedi">
+                  {toMessage(settlement.error)}
+                </Alert>
+              )}
+
+              {settlement.isSuccess && (
+                <>
+                  <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                      {/* "Alış Tutarı" here, not "Gider Tutarı": the reader is
+                          looking at a delivery they bought, and the expense is
+                          the accounting record behind it. UI vocabulary only —
+                          the API, the domain and the ledger still call it an
+                          expense. */}
+                      <dt className="text-xs font-medium text-neutral-500">Alış Tutarı</dt>
+                      <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                        {formatTry(settlement.data.expenseAmount)}
+                      </dd>
+                    </div>
+                    <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                      <dt className="text-xs font-medium text-neutral-500">Ödenen Tutar</dt>
+                      <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                        {formatTry(settlement.data.postedPaymentAmount)}
+                      </dd>
+                    </div>
+                    <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                      <dt className="text-xs font-medium text-neutral-500">İade Kredisi</dt>
+                      <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
+                        {formatTry(settlement.data.supplierReturnCreditAmount)}
+                      </dd>
+                    </div>
+                    <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                      <dt className="text-xs font-medium text-neutral-500">Kalan Borç</dt>
+                      <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-neutral-900">
+                        {formatTry(settlement.data.remainingAmount)}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    {settlement.data.isFullySettled ? (
+                      <Badge tone="success">Tamamen Ödendi</Badge>
+                    ) : (
+                      <Badge tone="warning">Kısmen veya henüz ödenmedi</Badge>
+                    )}
+
+                    <Link
+                      to={`/payments?tedarikci=${data.supplierPartyId}`}
+                      className="focus-ring rounded-sm text-xs font-medium text-accent-700 hover:underline"
+                    >
+                      Bu tedarikçiye yapılan ödemeler
+                    </Link>
+                    <Link
+                      to={`/parties/${data.supplierPartyId}`}
+                      className="focus-ring rounded-sm text-xs font-medium text-accent-700 hover:underline"
+                    >
+                      Tedarikçi cari hesabı
+                    </Link>
+                  </div>
+                </>
+              )}
+            </CardBody>
+          </Card>
+        </section>
+      )}
+
       <Card className="mb-4">
+        <CardHeader title="Gelen Malzemeler" />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
             <thead>
@@ -213,7 +314,7 @@ export default function GoodsReceiptDetailPage() {
             </thead>
             <tbody>
               {data.lines.map((line) => (
-                <tr key={line.id} className="border-b border-border">
+                <tr key={line.id} className="border-b border-border last:border-0">
                   <td className="px-4 py-2.5">
                     {line.productCode} - {line.productName}
                   </td>
@@ -239,74 +340,47 @@ export default function GoodsReceiptDetailPage() {
         </div>
       </Card>
 
-      {data.status === 'Posted' && data.expenseId !== null && (
-        <section className="settlement-panel finance-panel mb-4" aria-label="Ödeme Özeti">
-          <Card>
-            <CardHeader
-              title="Ödeme Özeti"
-              description="Özet, sunucunun settlement-summary yanıtından gelir; React tarafında hesaplanmaz."
-              action={
-                settlement.isSuccess &&
-                !settlement.data.isFullySettled && (
-                  <ButtonLink to={`/payments/new?expenseId=${data.expenseId}`} variant="outline">
-                    Ödeme Kaydet
-                  </ButtonLink>
-                )
-              }
-            />
-            <CardBody>
-              {settlement.isPending && <LoadingBlock label="Ödeme özeti yükleniyor…" rows={3} />}
-              {settlement.isError && (
-                <Alert tone="danger" title="Özet yüklenemedi">
-                  {toMessage(settlement.error)}
-                </Alert>
+      {/* Only rendered when the supplier actually gave us one of these. A grid of
+          four em-dashes is a panel that says nothing, on every ordinary receipt. */}
+      {hasReferences && (
+        <Card className="mb-4">
+          <CardHeader title="Fatura, İrsaliye ve Açıklama" />
+          <CardBody>
+            <dl className="grid gap-4 sm:grid-cols-3">
+              {data.externalInvoiceNumber !== null && (
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Fatura No</dt>
+                  <dd className="mt-1 text-sm text-neutral-900">{data.externalInvoiceNumber}</dd>
+                </div>
               )}
-
-              {settlement.isSuccess && (
-                <>
-                  <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
-                      <dt className="text-xs font-medium text-neutral-500">Gider Tutarı</dt>
-                      <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
-                        {formatTry(settlement.data.expenseAmount)}
-                      </dd>
-                    </div>
-                    <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
-                      <dt className="text-xs font-medium text-neutral-500">Ödenen Tutar</dt>
-                      <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
-                        {formatTry(settlement.data.postedPaymentAmount)}
-                      </dd>
-                    </div>
-                    <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
-                      <dt className="text-xs font-medium text-neutral-500">İade Kredisi</dt>
-                      <dd className="mt-1 font-mono text-sm tabular-nums text-neutral-900">
-                        {formatTry(settlement.data.supplierReturnCreditAmount)}
-                      </dd>
-                    </div>
-                    <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
-                      <dt className="text-xs font-medium text-neutral-500">Kalan Borç</dt>
-                      <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-neutral-900">
-                        {formatTry(settlement.data.remainingAmount)}
-                      </dd>
-                    </div>
-                  </dl>
-
-                  <div className="mt-3">
-                    {settlement.data.isFullySettled ? (
-                      <Badge tone="success">Tamamen Ödendi</Badge>
-                    ) : (
-                      <Badge tone="warning">Kısmen veya henüz ödenmedi</Badge>
-                    )}
-                  </div>
-                </>
+              {data.externalDispatchNumber !== null && (
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">İrsaliye No</dt>
+                  <dd className="mt-1 text-sm text-neutral-900">{data.externalDispatchNumber}</dd>
+                </div>
               )}
-            </CardBody>
-          </Card>
-        </section>
+              {data.externalOrderReference !== null && (
+                <div>
+                  <dt className="text-xs font-medium text-neutral-500">Sipariş Referansı</dt>
+                  <dd className="mt-1 text-sm text-neutral-900">{data.externalOrderReference}</dd>
+                </div>
+              )}
+              {data.note !== null && data.note !== '' && (
+                <div className="sm:col-span-3">
+                  <dt className="text-xs font-medium text-neutral-500">Açıklama</dt>
+                  <dd className="mt-1 text-sm text-neutral-900">{data.note}</dd>
+                </div>
+              )}
+            </dl>
+          </CardBody>
+        </Card>
       )}
 
       <Card className="mb-4">
-        <CardHeader title="İlgili Tedarikçi İadeleri" />
+        <CardHeader
+          title="Tedarikçiye İadeler"
+          description="Bu alıştan tedarikçiye geri gönderilen malzemeler."
+        />
         <CardBody>
           {relatedReturns.isPending && <LoadingBlock label="İadeler yükleniyor…" rows={3} />}
           {relatedReturns.isError && (
@@ -317,10 +391,11 @@ export default function GoodsReceiptDetailPage() {
 
           {relatedReturns.isSuccess &&
             (relatedReturns.data.items.length === 0 ? (
-              <EmptyState
-                title="İade yok"
-                description="Bu mal girişi için henüz tedarikçi iadesi kaydedilmedi."
-              />
+              // A sentence, not a dashed box: there is nothing to fix here, and
+              // the action that would create one is already in the page header.
+              <p className="text-sm text-neutral-600">
+                Bu mal girişi için henüz tedarikçiye iade kaydedilmedi.
+              </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[36rem] border-collapse text-left text-sm">

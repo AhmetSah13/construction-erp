@@ -1,0 +1,40 @@
+# Isolated Playwright E2E stack (does not share the employer-demo database).
+#
+# Use alongside the base file from the repository root:
+#
+#   docker compose -f compose.yaml -f compose.e2e.yaml up -d --build
+#   docker compose -f compose.yaml -f compose.e2e.yaml down
+#
+# The top-level `name` selects a separate Compose project, so the demo stack
+# (`construction-erp` on :8080) can keep running. Ports, container names and the
+# named volume are all overridden: nothing here must resolve to
+# `construction-erp-pgdata` or bind 8080/8081/5433.
+#
+# Tear down only this stack's data (never the demo volume):
+#
+#   docker compose -f compose.yaml -f compose.e2e.yaml down -v
+#
+# `!override` replaces lists that Compose would otherwise append (especially
+# `ports`), which would collide with the demo host bindings.
+
+name: construction-erp-e2e
+
+services:
+  postgres:
+    container_name: construction-erp-e2e-postgres
+    ports: !override
+      - "5434:5432"
+
+  api:
+    container_name: construction-erp-e2e-api
+    ports: !override
+      - "8091:8080"
+
+  web:
+    container_name: construction-erp-e2e-web
+    ports: !override
+      - "8090:80"
+
+volumes:
+  pgdata:
+    name: construction-erp-e2e-pgdata

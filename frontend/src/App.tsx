@@ -30,6 +30,7 @@ import GoodsReceiptDetailPage from './inventory/GoodsReceiptDetailPage';
 import GoodsReceiptFormPage from './inventory/GoodsReceiptFormPage';
 import GoodsReceiptsListPage from './inventory/GoodsReceiptsListPage';
 import ImportPage from './inventory/ImportPage';
+import InventoryWorkspacePage from './inventory/InventoryWorkspacePage';
 import CustomerReturnDetailPage from './inventory/CustomerReturnDetailPage';
 import CustomerReturnFormPage from './inventory/CustomerReturnFormPage';
 import CustomerReturnsListPage from './inventory/CustomerReturnsListPage';
@@ -58,6 +59,7 @@ import WarehouseDetailPage from './inventory/WarehouseDetailPage';
 import WarehouseFormPage from './inventory/WarehouseFormPage';
 import WarehousesListPage from './inventory/WarehousesListPage';
 import PartiesListPage from './parties/PartiesListPage';
+import PurchasingWorkspacePage from './purchasing/PurchasingWorkspacePage';
 import PartyDetailPage from './parties/PartyDetailPage';
 import PartyFormPage from './parties/PartyFormPage';
 import ProjectDetailPage from './projects/ProjectDetailPage';
@@ -127,6 +129,9 @@ export default function App() {
         }
       >
         <Route index element={<DashboardPage />} />
+
+        <Route path="purchasing" element={<PurchasingWorkspacePage />} />
+        <Route path="inventory" element={<InventoryWorkspacePage />} />
 
         <Route path="projects" element={<ProjectsListPage />} />
         <Route path="projects/new" element={<ProjectFormPage />} />

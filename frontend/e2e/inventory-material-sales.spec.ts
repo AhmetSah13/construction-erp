@@ -114,14 +114,15 @@ async function signInRequest(
 }
 
 async function createMasters(request: APIRequestContext) {
+  const localSuffix = `${suffix}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
   const unit = await apiPost<{ id: string }>(request, '/api/inventory/units-of-measure', {
-    code: `MS-U-${suffix}`.slice(0, 50),
-    name: `MS Unit ${suffix}`,
+    code: `MS-U-${localSuffix}`.slice(0, 20),
+    name: `MS Unit ${localSuffix}`,
     quantityScale: 0,
   });
   const product = await apiPost<{ id: string }>(request, '/api/inventory/products', {
-    code: `MS-CEM-${suffix}`.slice(0, 50),
-    name: `MS Cement ${suffix}`,
+    code: `MS-CEM-${localSuffix}`.slice(0, 50),
+    name: `MS Cement ${localSuffix}`,
     baseUnitOfMeasureId: unit.id,
     barcode: null,
   });
@@ -134,7 +135,7 @@ async function createMasters(request: APIRequestContext) {
     throw new Error('No active warehouse exists for the E2E flow.');
   }
 
-  const customerName = `MS Customer ${suffix}`;
+  const customerName = `MS Customer ${localSuffix}`;
   await apiPost(request, '/api/parties', {
     displayName: customerName,
     kind: 'Organization',
@@ -157,7 +158,7 @@ async function ensureValuationActivated(request: APIRequestContext) {
     return;
   }
 
-  const coverage = await apiGet<
+  let coverage = await apiGet<
     Array<{
       productId: string;
       warehouseId: string;
@@ -166,7 +167,7 @@ async function ensureValuationActivated(request: APIRequestContext) {
     }>
   >(request, '/api/inventory/stock-valuation-openings/coverage');
 
-  const lines = coverage
+  let lines = coverage
     .filter((row) => row.onHandQuantity !== 0)
     .map((row) => ({
       productId: row.productId,
@@ -174,6 +175,26 @@ async function ensureValuationActivated(request: APIRequestContext) {
       openingUnitCost:
         row.suggestedUnitCost !== null && row.suggestedUnitCost > 0 ? row.suggestedUnitCost : 1,
     }));
+
+  // Fresh isolated E2E DBs have no prior stock; the demo used to hide this. Seed a
+  // throwaway position so cutover can run before the test posts its own opening stock.
+  if (lines.length === 0) {
+    const seed = await createMasters(request);
+    await postOpeningStock(request, seed, 1, 1);
+    coverage = await apiGet(request, '/api/inventory/stock-valuation-openings/coverage');
+    lines = coverage
+      .filter((row) => row.onHandQuantity !== 0)
+      .map((row) => ({
+        productId: row.productId,
+        warehouseId: row.warehouseId,
+        openingUnitCost:
+          row.suggestedUnitCost !== null && row.suggestedUnitCost > 0 ? row.suggestedUnitCost : 1,
+      }));
+  }
+
+  if (lines.length === 0) {
+    throw new Error('E2E valuation cutover needs at least one on-hand stock row.');
+  }
 
   const opening = await apiPost<{ id: string }>(request, '/api/inventory/stock-valuation-openings', {
     documentDate: today,

@@ -28,6 +28,10 @@ function renderLayout(route = '/') {
           <Route element={<AppLayout user={administrator} onSignedOut={vi.fn()} />}>
             <Route index element={<p>Sayfa içeriği</p>} />
             <Route path="projects" element={<p>Projeler sayfası</p>} />
+            <Route path="purchasing" element={<p>Satın Alma sayfası</p>} />
+            <Route path="payments" element={<p>Ödemeler sayfası</p>} />
+            <Route path="inventory" element={<p>Stok sayfası</p>} />
+            <Route path="inventory/products" element={<p>Ürünler sayfası</p>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -251,6 +255,115 @@ describe('AppLayout', () => {
       renderLayout();
 
       expect(footerToggle()).toHaveAccessibleName('Menüyü genişlet');
+    });
+  });
+
+  /**
+   * A module that owns a workspace is two controls sharing one row: its name is
+   * a link to the workspace, and the chevron beside it lists the screens under
+   * it. The pair is declared once in `NAVIGATION` (`landing`), so the modules
+   * that gain a workspace later inherit this behaviour without new markup.
+   */
+  describe('a module with its own workspace', () => {
+    const menu = () => screen.getByRole('navigation', { name: 'Ana menü' });
+
+    it('navigates from the module name and only toggles from the chevron', async () => {
+      const user = userEvent.setup();
+
+      renderLayout();
+
+      const module = within(menu()).getByRole('link', { name: 'Satın Alma' });
+      expect(module).toHaveAttribute('href', '/purchasing');
+
+      await user.click(module);
+
+      expect(screen.getByText('Satın Alma sayfası')).toBeInTheDocument();
+
+      // Being in the module opens it, so its screens are never hidden behind a
+      // row the reader has just used.
+      const chevron = within(menu()).getByRole('button', { name: 'Satın Alma alt menüsü' });
+      expect(chevron).toHaveAttribute('aria-expanded', 'true');
+      expect(within(menu()).getByRole('link', { name: 'Mal Girişleri' })).toBeInTheDocument();
+
+      // The chevron closes the list and leaves the page exactly where it was.
+      await user.click(chevron);
+
+      expect(chevron).toHaveAttribute('aria-expanded', 'false');
+      expect(within(menu()).queryByRole('link', { name: 'Mal Girişleri' })).not.toBeInTheDocument();
+      expect(screen.getByText('Satın Alma sayfası')).toBeInTheDocument();
+    });
+
+    it('opens the module for a reader who deep-links into one of its screens', () => {
+      renderLayout('/payments');
+
+      expect(
+        within(menu()).getByRole('button', { name: 'Satın Alma alt menüsü' }),
+      ).toHaveAttribute('aria-expanded', 'true');
+      expect(within(menu()).getByRole('link', { name: 'Tedarikçi Ödemeleri' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    });
+
+    it('reaches both controls from the keyboard', async () => {
+      const user = userEvent.setup();
+
+      renderLayout('/purchasing');
+
+      const module = within(menu()).getByRole('link', { name: 'Satın Alma' });
+      const chevron = within(menu()).getByRole('button', { name: 'Satın Alma alt menüsü' });
+
+      module.focus();
+      expect(module).toHaveFocus();
+
+      // Adjacent in the tab order: one Tab away, not buried behind the screens
+      // the module contains.
+      await user.tab();
+      expect(chevron).toHaveFocus();
+
+      await user.keyboard('{Enter}');
+      expect(chevron).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    /**
+     * Stok & Depo is the case Satın Alma never was: its workspace lives at
+     * `/inventory`, and every screen it contains lives under the same address.
+     * The module's name must therefore lead to the workspace and mark itself
+     * current only there — otherwise the row would claim to be the page while
+     * the reader is two levels down inside it.
+     */
+    it('separates a workspace from the screens that live under its address', async () => {
+      const user = userEvent.setup();
+
+      renderLayout('/inventory/products');
+
+      const module = within(menu()).getByRole('link', { name: 'Stok & Depo' });
+      expect(module).toHaveAttribute('href', '/inventory');
+
+      // The chrome title belongs to the screen, not to the module whose address
+      // happens to be its prefix.
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Ürünler');
+
+      // The screen the reader is on is the current page; the module above it is
+      // merely open.
+      expect(within(menu()).getByRole('link', { name: 'Ürünler' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      expect(module).not.toHaveAttribute('aria-current');
+      expect(within(menu()).getByRole('button', { name: 'Stok & Depo alt menüsü' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+
+      await user.click(module);
+
+      expect(screen.getByText('Stok sayfası')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Stok & Depo');
+      expect(within(menu()).getByRole('link', { name: 'Stok & Depo' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
     });
   });
 

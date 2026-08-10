@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/http';
+import { listGoodsReceipts, type GoodsReceipt } from '../inventory/goodsReceiptsApi';
 import { renderWithProviders } from '../test/renderWithProviders';
 import { getExpense, getExpenseSettlementSummary, listExpenses, type Expense } from './expensesApi';
 import { listFinancialAccounts, type FinancialAccount } from './financialAccountsApi';
@@ -14,6 +15,10 @@ import {
   type SupplierPayment,
 } from './supplierPaymentsApi';
 
+vi.mock('../inventory/goodsReceiptsApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../inventory/goodsReceiptsApi')>()),
+  listGoodsReceipts: vi.fn(),
+}));
 vi.mock('./expensesApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./expensesApi')>()),
   listExpenses: vi.fn(),
@@ -48,6 +53,8 @@ const postedExpense: Expense = {
   amount: 100_000,
   currency: 'TRY',
   status: 'Posted',
+  sourceType: 'Manual',
+  sourceDocumentId: null,
   reversalOfExpenseId: null,
   createdAtUtc: '2026-07-30T09:00:00Z',
   updatedAtUtc: '2026-07-30T10:00:00Z',
@@ -71,6 +78,34 @@ const cash: FinancialAccount = {
   name: 'Merkez Kasa',
   type: 'Cash',
 };
+const receiptExpenseId = '0198f2d0-0000-7000-8000-000000000501';
+const receiptId = '0198f2d0-0000-7000-8000-000000000502';
+
+/** A posted delivery. Its `expenseId` is the payable id a payment must target. */
+const postedReceipt = {
+  id: receiptId,
+  receiptNumber: 'GRN-20260801-000000000001',
+  supplierPartyId: supplierId,
+  supplierDisplayName: 'Akçay Yapı',
+  warehouseId: '0198f2d0-0000-7000-8000-000000000503',
+  warehouseCode: 'ANA-DEPO',
+  warehouseName: 'Ana Depo',
+  receiptDate: '2026-08-01',
+  currency: 'TRY',
+  externalInvoiceNumber: null,
+  externalDispatchNumber: null,
+  externalOrderReference: null,
+  note: null,
+  status: 'Posted',
+  totalAmount: 129_500,
+  expenseId: receiptExpenseId,
+  createdAtUtc: '2026-08-01T09:00:00Z',
+  updatedAtUtc: '2026-08-01T09:00:00Z',
+  postedAtUtc: '2026-08-01T09:00:00Z',
+  reversedAtUtc: null,
+  lines: [],
+} satisfies GoodsReceipt;
+
 const draft: SupplierPayment = {
   id: '0198f2d0-0000-7000-8000-000000000404',
   paymentNumber: 'PAY-20260730-DRAFT0000001',
@@ -105,6 +140,13 @@ describe('SupplierPaymentFormPage', () => {
       totalPages: 1,
     });
     vi.mocked(getExpense).mockResolvedValue(postedExpense);
+    vi.mocked(listGoodsReceipts).mockResolvedValue({
+      items: [postedReceipt],
+      page: 1,
+      pageSize: 200,
+      totalCount: 1,
+      totalPages: 1,
+    });
     vi.mocked(listFinancialAccounts).mockResolvedValue({
       items: [bank, cash],
       page: 1,
@@ -124,21 +166,21 @@ describe('SupplierPaymentFormPage', () => {
   });
 
   async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
-    await screen.findByRole('option', { name: /EXP-20260730-POSTED000001/ });
-    await user.selectOptions(screen.getByLabelText('Gider'), expenseId);
+    await screen.findByRole('option', { name: /Anadolu Yapı.*2026-07-30/ });
+    await user.selectOptions(screen.getByLabelText('Ödenecek borç *'), expenseId);
     await screen.findByText('Kalan Borç');
-    await user.selectOptions(screen.getByLabelText('Finansal Hesap'), accountId);
-    await user.clear(screen.getByLabelText('Ödeme Tarihi'));
-    await user.type(screen.getByLabelText('Ödeme Tarihi'), '2026-07-30');
-    await user.type(screen.getByLabelText('Tutar'), '40000');
+    await user.selectOptions(screen.getByLabelText('Ödemenin çıktığı hesap *'), accountId);
+    await user.clear(screen.getByLabelText('Ödeme Tarihi *'));
+    await user.type(screen.getByLabelText('Ödeme Tarihi *'), '2026-07-30');
+    await user.type(screen.getByLabelText('Tutar *'), '40000');
     await user.type(screen.getByLabelText('Açıklama'), 'Kısmi');
   }
 
   it('shows Turkish labels, Banka/Kasa options and authoritative settlement information', async () => {
     const user = userEvent.setup();
     renderWithProviders(<SupplierPaymentFormPage />, { route: '/payments/new' });
-    await screen.findByRole('option', { name: /EXP-20260730-POSTED000001/ });
-    await user.selectOptions(screen.getByLabelText('Gider'), expenseId);
+    await screen.findByRole('option', { name: /Anadolu Yapı.*2026-07-30/ });
+    await user.selectOptions(screen.getByLabelText('Ödenecek borç *'), expenseId);
     expect(screen.getByRole('heading', { name: 'Yeni Ödeme' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /BANK-1.*Banka/ })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /CASH-1.*Kasa/ })).toBeInTheDocument();
@@ -146,6 +188,31 @@ describe('SupplierPaymentFormPage', () => {
     expect(screen.getByText('₺40.000,00')).toBeInTheDocument();
     expect(screen.getByText('₺60.000,00')).toBeInTheDocument();
     expect(screen.getByText('Anadolu Yapı')).toBeInTheDocument();
+  });
+
+  /**
+   * `GET /api/expenses` is scoped to manually entered expenses, so a delivery's
+   * own debt only reaches this form because the page also asks for posted goods
+   * receipts. Without it, "Yeni Ödeme" cannot pay for materials at all.
+   */
+  it('offers posted goods receipts as payables, grouped apart from manual expenses', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SupplierPaymentFormPage />, { route: '/payments/new' });
+
+    const receiptOption = await screen.findByRole('option', {
+      name: /Akçay Yapı.*2026-08-01.*₺129\.500,00/,
+    });
+
+    // The value submitted is the receipt's own expense id, which is the
+    // authoritative payable the API expects — never the receipt id.
+    expect(receiptOption).toHaveValue(receiptExpenseId);
+    expect(
+      screen.getByRole('group', { name: 'Mal girişleri' }),
+    ).toContainElement(receiptOption);
+    expect(screen.getByRole('group', { name: 'Elle girilen giderler' })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Ödenecek borç *'), receiptExpenseId);
+    await waitFor(() => expect(getExpense).toHaveBeenCalledWith(receiptExpenseId));
   });
 
   it('creates a partial draft payment with decimal-safe form input', async () => {
@@ -174,9 +241,9 @@ describe('SupplierPaymentFormPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<SupplierPaymentFormPage />, { route: '/payments/new' });
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
-    expect(await screen.findByText('Gider zorunludur.')).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText('Gider'), expenseId);
-    await user.type(screen.getByLabelText('Tutar'), '60000.01');
+    expect(await screen.findByText('Ödenecek borcu seçin.')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Ödenecek borç *'), expenseId);
+    await user.type(screen.getByLabelText('Tutar *'), '60000.01');
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByText('Tutar kalan borcu aşamaz (₺60.000,00).')).toBeInTheDocument();
     expect(createSupplierPayment).not.toHaveBeenCalled();

@@ -237,16 +237,35 @@ dotnet test backend/ConstructionERP.sln --configuration Release
 npm --prefix frontend run lint
 npm --prefix frontend run build
 npm --prefix frontend run test
-npm --prefix frontend run e2e
+npm --prefix frontend run e2e:readonly
 ```
 
 **Docker must be running for the backend tests.** Integration tests start their own
 throwaway PostgreSQL container through Testcontainers (ADR-004) and never touch your
 development database. They fail rather than falling back to an in-memory provider.
 
-If Playwright reports `browserType.launch: spawn UNKNOWN` on Windows, its bundled Chromium
-is being blocked by App Control. Run E2E against an installed, signed browser instead:
+### Playwright E2E (isolated from the demo)
+
+`http://localhost:8080` is the preserved demo/dev stack (volume
+`construction-erp-pgdata`). Specs that create or post records must use the isolated
+stack from `compose.e2e.yaml` on **http://localhost:8090** (volume
+`construction-erp-e2e-pgdata`). Mutating Playwright never runs against `:8080`; there
+is no override. See `infrastructure/README.md` "Playwright E2E isolation" for the
+full command set.
 
 ```bash
-PLAYWRIGHT_CHANNEL=msedge npm --prefix frontend run e2e
+docker compose -f compose.yaml -f compose.e2e.yaml up -d --build
+
+# PowerShell
+$env:E2E_BASE_URL = "http://localhost:8090"
+$env:PLAYWRIGHT_CHANNEL = "msedge"
+npm --prefix frontend run e2e:isolated
+
+docker compose -f compose.yaml -f compose.e2e.yaml down
+# Optional: wipe ONLY the E2E volume — never the demo project
+# docker compose -f compose.yaml -f compose.e2e.yaml down -v
 ```
+
+If Playwright reports `browserType.launch: spawn UNKNOWN` on Windows, its bundled Chromium
+is being blocked by App Control. Run E2E against an installed, signed browser instead
+(`PLAYWRIGHT_CHANNEL=msedge` as above).

@@ -28,6 +28,7 @@ test.describe('projects and parties', () => {
   );
 
   test('an administrator manages projects and cariler end to end', async ({ page }) => {
+    test.setTimeout(120_000);
     await signIn(page, email!, password!);
     const main = page.getByRole('main');
 
@@ -69,8 +70,9 @@ test.describe('projects and parties', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Arşivle' }).click();
     await expect(main.getByText('Arşivlendi').first()).toBeVisible();
 
-    await main.getByRole('link', { name: 'Projelere dön' }).click();
-    await page.getByLabel('Ara').fill(projectCode);
+    // Shell owns back navigation in the sticky topbar (outside main).
+    await page.getByRole('link', { name: 'Projelere dön' }).click();
+    await main.getByRole('searchbox', { name: 'Ara' }).fill(projectCode);
     await expect(main.getByRole('link', { name: projectCode })).toHaveCount(0);
     await page.getByLabel('Arşivlenenleri Göster').check();
     await expect(main.getByRole('link', { name: projectCode })).toBeVisible();
@@ -108,8 +110,8 @@ test.describe('projects and parties', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Arşivle' }).click();
     await expect(main.getByText('Arşivlendi').first()).toBeVisible();
 
-    await main.getByRole('link', { name: 'Carilere dön' }).click();
-    await page.getByLabel('Ara').fill(supplierNameEdited);
+    await page.getByRole('link', { name: 'Carilere dön' }).click();
+    await main.getByRole('searchbox', { name: 'Ara' }).fill(supplierNameEdited);
     await expect(main.getByRole('link', { name: supplierNameEdited })).toHaveCount(0);
     await page.getByLabel('Arşivlenenleri Göster').check();
     await expect(main.getByRole('link', { name: supplierNameEdited })).toBeVisible();

@@ -93,7 +93,7 @@ test.describe('financial onboarding', () => {
     );
     await expect(main.getByText('Açılış Borcu Özeti')).toBeVisible();
     await page
-      .getByLabel('Finansal Hesap')
+      .getByLabel('Ödemenin çıktığı hesap *')
       .selectOption({ label: `${accountCode} · ${accountName} (Banka)` });
     await page.getByLabel('Ödeme Tarihi').fill('2026-07-31');
     await page.getByLabel(/^Tutar/).fill('40000');
@@ -132,7 +132,7 @@ test.describe('financial onboarding', () => {
 
     // 6. The project position is separate from Net Proje Maliyeti.
     await clickNavLink(page, 'Projeler');
-    await page.getByLabel('Ara').fill(projectCode);
+    await page.getByRole('searchbox', { name: 'Ara' }).fill(projectCode);
     await page.getByRole('link', { name: projectCode }).first().click();
     await expect(main.getByRole('heading', { name: 'Proje Maliyeti' })).toBeVisible();
     await expect(main.locator('dt:text-is("Net proje maliyeti") + dd')).toHaveText('₺0,00', {
@@ -163,7 +163,7 @@ test.describe('financial onboarding', () => {
 
     // 8. Reverse the payment, then the opening.
     await clickNavLink(page, 'Tedarikçi Ödemeleri');
-    await page.getByLabel('Ara').fill(paymentNumber);
+    await page.getByRole('searchbox', { name: 'Ara' }).fill(paymentNumber);
     await page.getByRole('link', { name: paymentNumber }).first().click();
     await page.getByRole('button', { name: 'Ters Çevir' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Ödemeyi Ters Çevir' }).click();
@@ -240,7 +240,7 @@ test.describe('financial onboarding', () => {
 
     // 12. Reverse the collection, then the customer opening.
     await clickNavLink(page, 'Müşteri Tahsilatları');
-    await page.getByLabel('Ara').fill(collectionNumber);
+    await page.getByRole('searchbox', { name: 'Ara' }).fill(collectionNumber);
     await page.getByRole('link', { name: collectionNumber }).first().click();
     await page.getByRole('button', { name: 'Ters Çevir' }).click();
     await page
@@ -398,7 +398,7 @@ async function postOpening(page: Page): Promise<void> {
 
 async function openOpening(page: Page, openingNumber: string): Promise<void> {
   await clickNavLink(page, 'Açılış Kayıtları');
-  await page.getByLabel('Ara').fill(openingNumber);
+  await page.getByRole('searchbox', { name: 'Ara' }).fill(openingNumber);
   await page.getByRole('link', { name: openingNumber }).first().click();
   await expect(page.getByRole('main').getByText('Açılış Kaydı Detayı')).toBeVisible();
 }

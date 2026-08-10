@@ -98,7 +98,7 @@ export default function SupplierReturnDetailPage() {
               </>
             )}
             {data.status === 'Posted' && (
-              <Button variant="destructive" onClick={() => openConfirm('reverse')}>
+              <Button variant="destructive-outline" onClick={() => openConfirm('reverse')}>
                 Ters Çevir
               </Button>
             )}
@@ -114,9 +114,9 @@ export default function SupplierReturnDetailPage() {
       </div>
 
       <Card className="mb-4">
-        <CardHeader title="Belge Bilgileri" />
+        <CardHeader title="Özet" />
         <CardBody>
-          <dl className="grid gap-4 sm:grid-cols-2">
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <dt className="text-xs font-medium text-neutral-500">Mal Girişi</dt>
               <dd className="mt-1 text-sm">
@@ -162,7 +162,7 @@ export default function SupplierReturnDetailPage() {
               <dd className="mt-1 text-sm text-neutral-900">{data.externalReference ?? '—'}</dd>
             </div>
             {data.note !== null && data.note !== '' && (
-              <div className="sm:col-span-2">
+              <div className="sm:col-span-2 lg:col-span-3">
                 <dt className="text-xs font-medium text-neutral-500">Açıklama</dt>
                 <dd className="mt-1 text-sm text-neutral-900">{data.note}</dd>
               </div>
@@ -172,6 +172,7 @@ export default function SupplierReturnDetailPage() {
       </Card>
 
       <Card className="mb-4">
+        <CardHeader title="Geri Gönderilen Malzemeler" />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
             <thead>
@@ -217,6 +218,18 @@ export default function SupplierReturnDetailPage() {
           </table>
         </div>
       </Card>
+
+      <nav className="mb-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="İlgili kayıtlar">
+        <Link
+          className="text-accent-700 hover:underline"
+          to={`/inventory/goods-receipts/${data.goodsReceiptId}`}
+        >
+          İlgili mal girişine git
+        </Link>
+        <Link className="text-accent-700 hover:underline" to={`/parties/${data.supplierPartyId}`}>
+          Tedarikçi cari hesabına git
+        </Link>
+      </nav>
 
       <ConfirmDialog
         open={confirmKind === 'post'}

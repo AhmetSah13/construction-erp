@@ -47,6 +47,8 @@ const created: Expense = {
   amount: 100_000,
   currency: 'TRY',
   status: 'Draft',
+  sourceType: 'Manual',
+  sourceDocumentId: null,
   reversalOfExpenseId: null,
   createdAtUtc: '2026-07-30T09:00:00Z',
   updatedAtUtc: '2026-07-30T09:00:00Z',

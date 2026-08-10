@@ -12,6 +12,23 @@ export type ExpenseStatus = (typeof EXPENSE_STATUSES)[number];
  */
 export const EXPENSE_STATUS_LABELS: Record<ExpenseStatus, string> = FINANCIAL_STATUS_LABELS_TR;
 
+/**
+ * Where an expense came from.
+ *
+ * `Manual` is one somebody typed into Giderler. `PurchaseReceipt` is the debt a
+ * posted goods receipt raised, and its `sourceDocumentId` is that receipt — the
+ * authoritative link, never inferred from the description text. `GET /api/expenses`
+ * deliberately lists only `Manual` ones (see {@link listExpenses}), so a
+ * purchase-linked expense is reachable one at a time through {@link getExpense}.
+ */
+export const EXPENSE_SOURCE_TYPES = [
+  'Manual',
+  'PurchaseReceipt',
+  'PurchaseReceiptReversal',
+] as const;
+
+export type ExpenseSourceType = (typeof EXPENSE_SOURCE_TYPES)[number];
+
 export interface Expense {
   readonly id: string;
   readonly expenseNumber: string;
@@ -25,6 +42,9 @@ export interface Expense {
   readonly amount: number;
   readonly currency: string;
   readonly status: ExpenseStatus;
+  readonly sourceType: ExpenseSourceType;
+  /** The goods receipt behind a `PurchaseReceipt` expense; `null` for a manual one. */
+  readonly sourceDocumentId: string | null;
   readonly reversalOfExpenseId: string | null;
   readonly createdAtUtc: string;
   readonly updatedAtUtc: string;
@@ -67,6 +87,12 @@ export interface ExpenseListParams {
   readonly pageSize?: number;
 }
 
+/**
+ * Manually entered expenses only. The server scopes this endpoint to
+ * `SourceType == Manual`, so a goods receipt's own expense never appears here —
+ * which is why anything that has to offer "what can I pay?" also has to offer
+ * posted goods receipts (see `SupplierPaymentFormPage`).
+ */
 export function listExpenses(params: ExpenseListParams): Promise<PagedResult<Expense>> {
   return apiGet<PagedResult<Expense>>(`/api/expenses${toQueryString({ ...params })}`);
 }

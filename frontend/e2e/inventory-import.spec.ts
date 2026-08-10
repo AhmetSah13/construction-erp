@@ -141,9 +141,11 @@ async function signInRequest(
 }
 
 async function createUnit(request: APIRequestContext) {
+  // UoM codes are max 20; include a short salt so sibling tests in this file never collide.
+  const unitCode = `IU${suffix}${Math.random().toString(36).slice(2, 6)}`.slice(0, 20).toUpperCase();
   return apiPostRequest<{ id: string; code: string }>(request, '/api/inventory/units-of-measure', {
-    code: `IMP-U-${suffix}`.slice(0, 50),
-    name: `Import Unit ${suffix}`,
+    code: unitCode,
+    name: `Import Unit ${unitCode}`,
     quantityScale: 0,
   });
 }

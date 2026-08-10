@@ -58,7 +58,7 @@ test.describe('inventory purchasing', () => {
     );
     expect(onHandAfterReceipt[0]?.onHandQuantity).toBe(10);
 
-    await page.getByRole('link', { name: 'Tedarikçi İadesi Oluştur' }).click();
+    await page.getByRole('link', { name: 'Tedarikçiye İade' }).click();
     await expect(main.getByText('Yeni Tedarikçi İadesi')).toBeVisible();
     await expect(page.getByLabel('Mal Girişi *')).not.toHaveValue('');
 
@@ -85,18 +85,35 @@ test.describe('inventory purchasing', () => {
     );
     expect(onHandAfterReturn[0]?.onHandQuantity).toBe(6);
 
-    await clickNavLink(page, 'Mal Girişleri');
+    // Back through the module the way a reader gets there: the workspace first,
+    // then the list it links to (UX-02).
+    await clickNavLink(page, 'Satın Alma');
+    await expect(page).toHaveURL(/\/purchasing$/u);
+    await expect(main.getByRole('heading', { level: 2, name: 'Satın Alma' })).toBeVisible();
+    await main.getByRole('link', { name: 'Tümünü gör' }).first().click();
+    await expect(page).toHaveURL(/\/inventory\/goods-receipts$/u);
+
     await page.getByRole('link', { name: receiptNumber }).click();
     await expect(main.getByRole('heading', { name: 'Ödeme Özeti' })).toBeVisible({
       timeout: 15_000,
     });
     await expect(main.getByText('İade Kredisi')).toBeVisible();
     await expect(
-      main.locator('.settlement-panel dt:text-is("İade Kredisi") + dd'),
+      main.locator('[data-settlement-summary] dt:text-is("İade Kredisi") + dd'),
     ).toHaveText('₺400,00');
     await expect(
-      main.locator('.settlement-panel dt:text-is("Kalan Borç") + dd'),
+      main.locator('[data-settlement-summary] dt:text-is("Kalan Borç") + dd'),
     ).toHaveText('₺600,00');
+
+    // The one accented action on an unpaid purchase, and the payable it names.
+    const pay = main.getByRole('link', { name: 'Ödeme Kaydet' });
+    await expect(pay).toBeVisible();
+    await pay.click();
+    await expect(page).toHaveURL(/\/payments\/new\?expenseId=/u);
+    await expect(page.getByLabel('Ödenecek borç *')).not.toHaveValue('');
+
+    // "İptal" and the back link agree: both return to the receipt this started from.
+    await expect(page.getByRole('link', { name: 'Mal girişi detayına dön' })).toBeVisible();
   });
 });
 

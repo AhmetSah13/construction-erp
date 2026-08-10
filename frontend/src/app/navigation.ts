@@ -48,6 +48,27 @@ export interface NavigationGroup {
   readonly title: string | null;
   /** The module's own icon, so a collapsed module row aligns with a direct link. */
   readonly icon?: LucideIcon;
+  /**
+   * The module's own workspace, if it has one.
+   *
+   * A module with a landing is a *place*, not just a folder: its name is a link
+   * that goes there, and the chevron beside it becomes a separate control for
+   * the screens underneath. Without one the whole row stays a plain disclosure,
+   * which is what the modules that have no workspace yet still do.
+   *
+   * Finans and Satış are expected to gain one later; adding the route here and
+   * to `ROUTE_TABLE` is all the menu needs.
+   */
+  readonly landing?: string;
+  /**
+   * Set when the workspace's address is also the prefix of the module's own
+   * screens — `/inventory` and `/inventory/products`.
+   *
+   * Without it the landing would claim every screen underneath it, and the
+   * module's name would read as the current page while the reader is two levels
+   * down. `/purchasing` needs nothing here: no screen lives under it.
+   */
+  readonly landingEnd?: boolean;
   readonly items: readonly NavigationItem[];
   /**
    * One-time or occasional setup tools (opening records, import) that belong to
@@ -85,6 +106,9 @@ export const NAVIGATION: readonly NavigationGroup[] = [
   {
     title: 'Satın Alma',
     icon: ShoppingBag,
+    // Clicking the module's name opens the work, not the first document table
+    // that happens to belong to it (UX-02).
+    landing: '/purchasing',
     items: [
       { to: '/inventory/goods-receipts', label: 'Mal Girişleri', icon: Truck, end: false },
       {
@@ -99,6 +123,11 @@ export const NAVIGATION: readonly NavigationGroup[] = [
   {
     title: 'Stok & Depo',
     icon: Boxes,
+    // The module's name opens what is in the warehouse, not the Ürünler table
+    // it happens to start with (UX-03A). Its screens sit under the same address,
+    // so the landing has to match exactly.
+    landing: '/inventory',
+    landingEnd: true,
     items: [
       { to: '/inventory/products', label: 'Ürünler', icon: Package, end: false },
       { to: '/inventory/warehouses', label: 'Depolar', icon: Warehouse, end: false },
@@ -160,6 +189,7 @@ export const NAVIGATION: readonly NavigationGroup[] = [
 
 /** The page title shown in the header, keyed by the route the reader is on. */
 const PAGE_TITLES: readonly (readonly [string, string])[] = [
+  ['/purchasing', 'Satın Alma'],
   ['/projects', 'Projeler'],
   ['/parties', 'Cariler'],
   ['/financial-accounts', 'Finansal Hesaplar'],
@@ -180,6 +210,9 @@ const PAGE_TITLES: readonly (readonly [string, string])[] = [
   ['/inventory/material-sales', 'Malzeme Satışları'],
   ['/inventory/customer-returns', 'Müşteri İadeleri'],
   ['/inventory/import', 'İçe Aktarma'],
+  // Last, so it is the fallback for the module's own workspace rather than a
+  // prefix that would claim every `/inventory/...` screen above it.
+  ['/inventory', 'Stok & Depo'],
 ];
 
 /**
@@ -195,9 +228,27 @@ function itemHoldsPath(item: NavigationItem, pathname: string): boolean {
   return pathname === item.to || pathname.startsWith(`${item.to}/`);
 }
 
-/** Whether the reader's current page lives in this module, setup entries included. */
+/** Whether the reader is on this module's own workspace. */
+export function landingHoldsPath(group: NavigationGroup, pathname: string): boolean {
+  if (group.landing === undefined) {
+    return false;
+  }
+
+  if (pathname === group.landing) {
+    return true;
+  }
+
+  return group.landingEnd !== true && pathname.startsWith(`${group.landing}/`);
+}
+
+/**
+ * Whether the reader's current page lives in this module — its workspace, its
+ * screens or its setup entries. This is what opens the module the reader
+ * deep-links into, so the landing has to count too.
+ */
 export function groupHoldsPath(group: NavigationGroup, pathname: string): boolean {
   return (
+    landingHoldsPath(group, pathname) ||
     group.items.some((item) => itemHoldsPath(item, pathname)) ||
     (group.setup?.items.some((item) => itemHoldsPath(item, pathname)) ?? false)
   );

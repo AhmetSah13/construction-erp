@@ -3,7 +3,13 @@ import { Link } from 'react-router-dom';
 
 import { cn } from './cn';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive';
+export type ButtonVariant =
+  | 'primary'
+  | 'secondary'
+  | 'outline'
+  | 'ghost'
+  | 'destructive'
+  | 'destructive-outline';
 export type ButtonSize = 'sm' | 'md';
 
 interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className'> {
@@ -36,6 +42,16 @@ const VARIANTS: Record<ButtonVariant, string> = {
   destructive:
     'border-danger-600 bg-danger-600 text-neutral-0 shadow-xs hover:bg-danger-700 ' +
     'hover:border-danger-700',
+  // A risky action that is not the point of the page.
+  //
+  // Reversing a posted document is a correction, not the work: on a screen whose
+  // job is "pay for this delivery", a filled red block outshouts the accented
+  // primary and reads as the thing to do next. This keeps the whole danger
+  // signal — red border, red label, red on hover — at the weight of a secondary
+  // control, so it stays plainly findable without competing for the eye.
+  'destructive-outline':
+    'border-danger-200 bg-surface text-danger-700 shadow-xs hover:border-danger-500 ' +
+    'hover:bg-danger-50 active:bg-danger-100',
 };
 
 const SIZES: Record<ButtonSize, string> = {

@@ -9,6 +9,7 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import { LoadingBlock } from '../ui/Feedback';
 import PageError from '../ui/PageError';
 import PageHeader from '../ui/PageHeader';
+import { getExpense } from './expensesApi';
 import { toFinanceErrorMessage } from './financeErrorMessage';
 import { formatTry } from './money';
 import {
@@ -31,6 +32,20 @@ export default function SupplierPaymentDetailPage() {
     queryKey: ['payment', id],
     queryFn: () => getSupplierPayment(id!),
     enabled: id !== undefined,
+  });
+
+  /**
+   * What this payment actually paid for, in the reader's terms.
+   *
+   * The payment itself only knows an expense id, and an expense raised by a
+   * delivery is not something a purchasing user has any word for. The expense
+   * carries `sourceType` / `sourceDocumentId`, so the goods receipt behind it is
+   * read from an authoritative id rather than guessed from the description.
+   */
+  const settledExpense = useQuery({
+    queryKey: ['expense', payment.data?.expenseId],
+    queryFn: () => getExpense(payment.data!.expenseId!),
+    enabled: payment.data?.expenseId != null,
   });
 
   // Only the settlement summary of the target this payment actually has is
@@ -83,6 +98,12 @@ export default function SupplierPaymentDetailPage() {
   const canPost = data.status === 'Draft';
   const canReverse = data.status === 'Posted' && data.reversalOfPaymentId === null;
   const pending = post.isPending || reverse.isPending;
+  // The goods receipt this payment settled, or `null` for a manually entered
+  // expense and while the expense is still loading.
+  const purchase =
+    settledExpense.data?.sourceType === 'PurchaseReceipt'
+      ? settledExpense.data.sourceDocumentId
+      : null;
 
   function openConfirm(kind: Exclude<ConfirmKind, null>): void {
     setDialogError(null);
@@ -104,8 +125,8 @@ export default function SupplierPaymentDetailPage() {
         actions={
           <>
             {canEdit && (
-              <ButtonLink to={`/payments/${data.id}/edit`} variant="primary">
-                Ödemeyi Düzenle
+              <ButtonLink to={`/payments/${data.id}/edit`} variant="outline">
+                Düzenle
               </ButtonLink>
             )}
             {canPost && (
@@ -149,9 +170,7 @@ export default function SupplierPaymentDetailPage() {
               <dd className="mt-1 text-sm">{paymentTargetLabel(data)}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-neutral-500">
-                {data.supplierOpeningEntryId !== null ? 'Açılış Kaydı' : 'Gider'}
-              </dt>
+              <dt className="text-xs font-medium text-neutral-500">Kapatılan Borç</dt>
               <dd className="mt-1 text-sm">
                 {data.supplierOpeningEntryId !== null ? (
                   <Link
@@ -159,6 +178,13 @@ export default function SupplierPaymentDetailPage() {
                     to={`/opening-entries/${data.supplierOpeningEntryId}`}
                   >
                     {data.supplierOpeningNumber ?? data.supplierOpeningEntryId}
+                  </Link>
+                ) : purchase !== null ? (
+                  <Link
+                    className="text-accent-700 hover:underline"
+                    to={`/inventory/goods-receipts/${purchase}`}
+                  >
+                    Mal girişi
                   </Link>
                 ) : data.expenseId !== null ? (
                   <Link
@@ -236,6 +262,13 @@ export default function SupplierPaymentDetailPage() {
             to={`/opening-entries/${data.supplierOpeningEntryId}`}
           >
             İlgili açılış kaydına git
+          </Link>
+        ) : purchase !== null ? (
+          <Link
+            className="text-accent-700 hover:underline"
+            to={`/inventory/goods-receipts/${purchase}`}
+          >
+            İlgili mal girişine git
           </Link>
         ) : (
           data.expenseId !== null && (

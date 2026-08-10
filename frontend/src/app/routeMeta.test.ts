@@ -94,6 +94,8 @@ describe('route metadata', () => {
   it('leaves the routes the menu reaches directly without a back link', () => {
     expect(canonicalBackFor('/')).toBeNull();
     expect(canonicalBackFor('/parties')).toBeNull();
+    expect(canonicalBackFor('/purchasing')).toBeNull();
+    expect(canonicalBackFor('/inventory')).toBeNull();
     expect(canonicalBackFor('/inventory/import')).toBeNull();
   });
 
