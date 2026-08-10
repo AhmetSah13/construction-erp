@@ -79,9 +79,9 @@ test.describe('finance summaries', () => {
     await expect(page.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
 
     await page.getByRole('link', { name: 'Ödeme Kaydet' }).click();
-    await expect(page.getByLabel('Gider')).not.toHaveValue('');
+    await expect(page.getByLabel('Ödenecek borç *')).not.toHaveValue('');
     await page
-      .getByLabel('Finansal Hesap')
+      .getByLabel('Ödemenin çıktığı hesap *')
       .selectOption({ label: `${accountCode} · Cash ${suffix} (Kasa)` });
     await page.getByLabel('Ödeme Tarihi').fill('2026-07-30');
     await page.getByLabel('Tutar').fill('40000');

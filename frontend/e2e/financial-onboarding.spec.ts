@@ -93,7 +93,7 @@ test.describe('financial onboarding', () => {
     );
     await expect(main.getByText('Açılış Borcu Özeti')).toBeVisible();
     await page
-      .getByLabel('Finansal Hesap')
+      .getByLabel('Ödemenin çıktığı hesap *')
       .selectOption({ label: `${accountCode} · ${accountName} (Banka)` });
     await page.getByLabel('Ödeme Tarihi').fill('2026-07-31');
     await page.getByLabel(/^Tutar/).fill('40000');

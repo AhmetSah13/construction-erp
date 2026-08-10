@@ -116,7 +116,17 @@ describe('App', () => {
       expect(within(navigation).getByRole('link', { name: label })).toBeInTheDocument();
     }
 
-    for (const label of ['Satın Alma', 'Stok & Depo', 'Finans', 'Satış']) {
+    // A module with a workspace of its own is a link plus a chevron; one that
+    // has none is still a single disclosure row (UX-02).
+    expect(within(navigation).getByRole('link', { name: 'Satın Alma' })).toHaveAttribute(
+      'href',
+      '/purchasing',
+    );
+    expect(
+      within(navigation).getByRole('button', { name: 'Satın Alma alt menüsü' }),
+    ).toBeInTheDocument();
+
+    for (const label of ['Stok & Depo', 'Finans', 'Satış']) {
       expect(within(navigation).getByRole('button', { name: label })).toBeInTheDocument();
     }
 
@@ -124,7 +134,7 @@ describe('App', () => {
       within(navigation).queryByRole('link', { name: 'Tedarikçi Ödemeleri' }),
     ).not.toBeInTheDocument();
 
-    await user.click(within(navigation).getByRole('button', { name: 'Satın Alma' }));
+    await user.click(within(navigation).getByRole('button', { name: 'Satın Alma alt menüsü' }));
 
     expect(
       within(navigation).getByRole('link', { name: 'Tedarikçi Ödemeleri' }),
@@ -145,7 +155,7 @@ describe('App', () => {
 
     const navigation = await screen.findByRole('navigation', { name: 'Ana menü' });
 
-    await user.click(within(navigation).getByRole('button', { name: 'Satın Alma' }));
+    await user.click(within(navigation).getByRole('button', { name: 'Satın Alma alt menüsü' }));
     expect(within(navigation).getByRole('link', { name: 'Mal Girişleri' })).toBeInTheDocument();
 
     await user.click(within(navigation).getByRole('button', { name: 'Finans' }));
@@ -164,7 +174,7 @@ describe('App', () => {
 
     const navigation = await screen.findByRole('navigation', { name: 'Ana menü' });
 
-    expect(within(navigation).getByRole('button', { name: 'Satın Alma' })).toHaveAttribute(
+    expect(within(navigation).getByRole('button', { name: 'Satın Alma alt menüsü' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
@@ -210,7 +220,7 @@ describe('App', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Genel Bakış');
 
-    await user.click(within(navigation).getByRole('button', { name: 'Satın Alma' }));
+    await user.click(within(navigation).getByRole('button', { name: 'Satın Alma alt menüsü' }));
     await user.click(within(navigation).getByRole('link', { name: 'Tedarikçi Ödemeleri' }));
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tedarikçi Ödemeleri');

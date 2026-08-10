@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/http';
+import { listGoodsReceipts, type GoodsReceipt } from '../inventory/goodsReceiptsApi';
 import { listParties, type Party } from '../parties/partiesApi';
 import { renderWithProviders } from '../test/renderWithProviders';
 import { listExpenses, type Expense } from './expensesApi';
@@ -14,6 +15,10 @@ import {
   type SupplierPayment,
 } from './supplierPaymentsApi';
 
+vi.mock('../inventory/goodsReceiptsApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../inventory/goodsReceiptsApi')>()),
+  listGoodsReceipts: vi.fn(),
+}));
 vi.mock('../parties/partiesApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../parties/partiesApi')>()),
   listParties: vi.fn(),
@@ -60,6 +65,8 @@ const expense: Expense = {
   amount: 100_000,
   currency: 'TRY',
   status: 'Posted',
+  sourceType: 'Manual',
+  sourceDocumentId: null,
   reversalOfExpenseId: null,
   createdAtUtc: '2026-07-30T09:00:00Z',
   updatedAtUtc: '2026-07-30T09:00:00Z',
@@ -98,6 +105,31 @@ const draft: SupplierPayment = {
   postedAtUtc: null,
   reversedAtUtc: null,
 };
+/** The delivery whose posted expense `purchasePayment` below settles. */
+const receipt: GoodsReceipt = {
+  id: 'receipt-1',
+  receiptNumber: 'GRN-1',
+  supplierPartyId: supplier.id,
+  supplierDisplayName: supplier.displayName,
+  warehouseId: 'warehouse-1',
+  warehouseCode: 'ANA-DEPO',
+  warehouseName: 'Ana Depo',
+  receiptDate: '2026-07-29',
+  currency: 'TRY',
+  externalInvoiceNumber: null,
+  externalDispatchNumber: null,
+  externalOrderReference: null,
+  note: null,
+  status: 'Posted',
+  totalAmount: 129_500,
+  expenseId: 'expense-purchase-1',
+  createdAtUtc: '2026-07-29T09:00:00Z',
+  updatedAtUtc: '2026-07-29T09:00:00Z',
+  postedAtUtc: '2026-07-29T09:00:00Z',
+  reversedAtUtc: null,
+  lines: [],
+};
+
 const page = (items: readonly SupplierPayment[]) => ({
   items,
   page: 1,
@@ -112,6 +144,13 @@ describe('SupplierPaymentsListPage', () => {
     vi.mocked(listSupplierPayments).mockResolvedValue(page([draft]));
     vi.mocked(listExpenses).mockResolvedValue({
       items: [expense],
+      page: 1,
+      pageSize: 200,
+      totalCount: 1,
+      totalPages: 1,
+    });
+    vi.mocked(listGoodsReceipts).mockResolvedValue({
+      items: [receipt],
       page: 1,
       pageSize: 200,
       totalCount: 1,
@@ -156,9 +195,8 @@ describe('SupplierPaymentsListPage', () => {
     renderWithProviders(<SupplierPaymentsListPage />, { route: '/payments' });
     await screen.findByText('PAY-DRAFT-1');
     await user.type(screen.getByLabelText('Ara'), 'PAY');
-    await user.selectOptions(screen.getByLabelText('Gider'), expense.id);
     await user.selectOptions(screen.getByLabelText('Tedarikçi'), supplier.id);
-    await user.selectOptions(screen.getByLabelText('Finansal Hesap'), account.id);
+    await user.selectOptions(screen.getByLabelText('Ödemenin çıktığı hesap'), account.id);
     await user.selectOptions(screen.getByLabelText('Durum'), 'Posted');
     await user.type(screen.getByLabelText('Başlangıç tarihi'), '2026-07-01');
     await user.type(screen.getByLabelText('Bitiş tarihi'), '2026-07-31');
@@ -166,7 +204,6 @@ describe('SupplierPaymentsListPage', () => {
       expect(listSupplierPayments).toHaveBeenLastCalledWith(
         expect.objectContaining({
           search: 'PAY',
-          expenseId: expense.id,
           supplierPartyId: supplier.id,
           financialAccountId: account.id,
           status: 'Posted',
@@ -206,5 +243,34 @@ describe('SupplierPaymentsListPage', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+  });
+
+  /**
+   * The expense id is authoritative, but "EXP-…" is not a word anyone in a
+   * construction office uses. When the payment settled a delivery, the row names
+   * the delivery and links to it.
+   */
+  it('names the goods receipt a purchase payment closed, and falls back to the expense', async () => {
+    vi.mocked(listSupplierPayments).mockResolvedValue(
+      page([
+        draft,
+        {
+          ...draft,
+          id: 'payment-2',
+          paymentNumber: 'PAY-PURCHASE-1',
+          expenseId: receipt.expenseId,
+          expenseNumber: 'EXP-PURCHASE-1',
+        },
+      ]),
+    );
+
+    renderWithProviders(<SupplierPaymentsListPage />, { route: '/payments' });
+
+    const purchaseLink = await screen.findByRole('link', { name: 'GRN-1' });
+    expect(purchaseLink).toHaveAttribute('href', '/inventory/goods-receipts/receipt-1');
+    expect(screen.getByText('Mal girişi ödemesi')).toBeInTheDocument();
+
+    // A manually entered expense keeps the expense link it always had.
+    expect(screen.getByRole('link', { name: 'EXP-1' })).toHaveAttribute('href', '/expenses/expense-1');
   });
 });

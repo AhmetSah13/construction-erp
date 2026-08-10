@@ -168,14 +168,29 @@ test.describe('shell navigation', () => {
     const menu = page.getByRole('navigation', { name: 'Ana menü' });
 
     // Landing straight on a screen must not leave it hidden behind a closed row.
-    await expect(menu.getByRole('button', { name: 'Satın Alma', exact: true })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    await expect(
+      menu.getByRole('button', { name: 'Satın Alma alt menüsü', exact: true }),
+    ).toHaveAttribute('aria-expanded', 'true');
     await expect(menu.getByRole('link', { name: 'Tedarikçi Ödemeleri' })).toHaveAttribute(
       'aria-current',
       'page',
     );
+
+    // The module's own name is the way into its workspace, and the chevron
+    // beside it is a separate control that never changes the page (UX-02).
+    const module = menu.getByRole('link', { name: 'Satın Alma', exact: true });
+    await expect(module).toHaveAttribute('href', '/purchasing');
+    await module.click();
+    await expect(page).toHaveURL(/\/purchasing$/u);
+    await expect(
+      page.getByRole('main').getByRole('heading', { level: 2, name: 'Satın Alma' }),
+    ).toBeVisible();
+
+    const chevron = menu.getByRole('button', { name: 'Satın Alma alt menüsü', exact: true });
+    await chevron.click();
+    await expect(chevron).toHaveAttribute('aria-expanded', 'false');
+    await expect(page).toHaveURL(/\/purchasing$/u);
+    await expect(menu.getByRole('link', { name: 'Mal Girişleri' })).toBeHidden();
   });
 });
 

@@ -25,10 +25,22 @@ export async function clickNavLink(page: Page, label: string): Promise<void> {
   const link = menu.getByRole('link', { name: label });
 
   if (!(await link.isVisible())) {
-    // Captured before anything opens: these are the module rows themselves.
-    const moduleNames = (await menu.getByRole('button').allInnerTexts())
-      .map((text) => text.trim())
-      .filter((text) => text.length > 0 && text !== SETUP_LABEL);
+    // Captured before anything opens: every module's disclosure, whether it is
+    // the whole row (a module with no workspace of its own) or just the chevron
+    // beside the module's link (one that has one, UX-02). `aria-expanded` is
+    // what they have in common, and the accessible name is what identifies
+    // them — a chevron-only control has no text to read.
+    const toggles = menu.locator('button[aria-expanded]');
+    const moduleNames: string[] = [];
+
+    for (let index = 0; index < (await toggles.count()); index += 1) {
+      const toggle = toggles.nth(index);
+      const name = (await toggle.getAttribute('aria-label')) ?? (await toggle.innerText()).trim();
+
+      if (name.length > 0 && name !== SETUP_LABEL) {
+        moduleNames.push(name);
+      }
+    }
 
     for (const moduleName of moduleNames) {
       await menu.getByRole('button', { name: moduleName, exact: true }).click();

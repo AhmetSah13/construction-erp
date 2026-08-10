@@ -15,6 +15,7 @@ import {
   getReceivableSettlementSummary,
   listCustomerReceivables,
 } from './customerReceivablesApi';
+import { listGoodsReceipts } from '../inventory/goodsReceiptsApi';
 import { getExpense, getExpenseSettlementSummary, listExpenses } from './expensesApi';
 import { listFinancialAccounts, type FinancialAccount } from './financialAccountsApi';
 import {
@@ -30,6 +31,10 @@ import {
   type SupplierPayment,
 } from './supplierPaymentsApi';
 
+vi.mock('../inventory/goodsReceiptsApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../inventory/goodsReceiptsApi')>()),
+  listGoodsReceipts: vi.fn(),
+}));
 vi.mock('./expensesApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./expensesApi')>()),
   listExpenses: vi.fn(),
@@ -179,6 +184,7 @@ describe('settling an opening position through the existing forms', () => {
     vi.resetAllMocks();
     vi.mocked(listFinancialAccounts).mockResolvedValue(accountPage);
     vi.mocked(listExpenses).mockResolvedValue(emptyPage);
+    vi.mocked(listGoodsReceipts).mockResolvedValue(emptyPage);
     vi.mocked(listCustomerReceivables).mockResolvedValue(emptyPage);
     vi.mocked(createSupplierPayment).mockResolvedValue(savedPayment);
     vi.mocked(createCustomerCollection).mockResolvedValue(savedCollection);
@@ -200,7 +206,7 @@ describe('settling an opening position through the existing forms', () => {
         'OPN-SUP-1 · Tedarikçi Açılış Borcu',
       ),
     );
-    expect(screen.queryByLabelText('Gider')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Ödenecek borç *')).not.toBeInTheDocument();
     expect(
       screen.getByText(/Açılış borcuna yapılan ödemeler proje maliyetini değiştirmez/),
     ).toBeInTheDocument();
@@ -210,7 +216,7 @@ describe('settling an opening position through the existing forms', () => {
     expect(screen.getByText((text) => text.includes('60.000,00'))).toBeInTheDocument();
 
     await screen.findByRole('option', { name: /BANK-1/ });
-    await user.selectOptions(screen.getByLabelText('Finansal Hesap'), account.id);
+    await user.selectOptions(screen.getByLabelText('Ödemenin çıktığı hesap *'), account.id);
     await user.type(screen.getByLabelText(/^Tutar/), '40000');
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
@@ -240,7 +246,7 @@ describe('settling an opening position through the existing forms', () => {
 
     await screen.findByLabelText('Ödenecek Açılış Kaydı');
     await screen.findByRole('option', { name: /BANK-1/ });
-    await user.selectOptions(screen.getByLabelText('Finansal Hesap'), account.id);
+    await user.selectOptions(screen.getByLabelText('Ödemenin çıktığı hesap *'), account.id);
     await user.type(screen.getByLabelText(/^Tutar/), '70000');
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
@@ -265,7 +271,7 @@ describe('settling an opening position through the existing forms', () => {
 
     await screen.findByLabelText('Ödenecek Açılış Kaydı');
     await screen.findByRole('option', { name: /BANK-1/ });
-    await user.selectOptions(screen.getByLabelText('Finansal Hesap'), account.id);
+    await user.selectOptions(screen.getByLabelText('Ödemenin çıktığı hesap *'), account.id);
     await user.type(screen.getByLabelText(/^Tutar/), '40000');
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
@@ -285,7 +291,7 @@ describe('settling an opening position through the existing forms', () => {
     });
 
     // Without an opening id in the URL the expense picker is what the user sees.
-    expect(await screen.findByLabelText('Gider')).toBeInTheDocument();
+    expect(await screen.findByLabelText('Ödenecek borç *')).toBeInTheDocument();
     expect(screen.queryByLabelText('Ödenecek Açılış Kaydı')).not.toBeInTheDocument();
     expect(getOpeningEntry).not.toHaveBeenCalled();
     expect(getOpeningEntrySettlementSummary).not.toHaveBeenCalled();
@@ -359,7 +365,7 @@ describe('settling an opening position through the existing forms', () => {
 
     await screen.findByLabelText('Ödenecek Açılış Kaydı');
     await screen.findByRole('option', { name: /BANK-1/ });
-    await user.selectOptions(screen.getByLabelText('Finansal Hesap'), account.id);
+    await user.selectOptions(screen.getByLabelText('Ödemenin çıktığı hesap *'), account.id);
     await user.type(screen.getByLabelText(/^Tutar/), '10000');
     await user.click(screen.getByRole('button', { name: 'Kaydet' }));
 
@@ -385,7 +391,7 @@ describe('settling an opening position through the existing forms', () => {
         'OPN-SUP-1 · Tedarikçi Açılış Borcu',
       ),
     );
-    expect(screen.queryByLabelText('Gider')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Ödenecek borç *')).not.toBeInTheDocument();
   });
 
   it('edits a draft collection that already targets an opening entry', async () => {

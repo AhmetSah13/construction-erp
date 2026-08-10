@@ -28,6 +28,8 @@ function renderLayout(route = '/') {
           <Route element={<AppLayout user={administrator} onSignedOut={vi.fn()} />}>
             <Route index element={<p>Sayfa içeriği</p>} />
             <Route path="projects" element={<p>Projeler sayfası</p>} />
+            <Route path="purchasing" element={<p>Satın Alma sayfası</p>} />
+            <Route path="payments" element={<p>Ödemeler sayfası</p>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -251,6 +253,74 @@ describe('AppLayout', () => {
       renderLayout();
 
       expect(footerToggle()).toHaveAccessibleName('Menüyü genişlet');
+    });
+  });
+
+  /**
+   * A module that owns a workspace is two controls sharing one row: its name is
+   * a link to the workspace, and the chevron beside it lists the screens under
+   * it. The pair is declared once in `NAVIGATION` (`landing`), so the modules
+   * that gain a workspace later inherit this behaviour without new markup.
+   */
+  describe('a module with its own workspace', () => {
+    const menu = () => screen.getByRole('navigation', { name: 'Ana menü' });
+
+    it('navigates from the module name and only toggles from the chevron', async () => {
+      const user = userEvent.setup();
+
+      renderLayout();
+
+      const module = within(menu()).getByRole('link', { name: 'Satın Alma' });
+      expect(module).toHaveAttribute('href', '/purchasing');
+
+      await user.click(module);
+
+      expect(screen.getByText('Satın Alma sayfası')).toBeInTheDocument();
+
+      // Being in the module opens it, so its screens are never hidden behind a
+      // row the reader has just used.
+      const chevron = within(menu()).getByRole('button', { name: 'Satın Alma alt menüsü' });
+      expect(chevron).toHaveAttribute('aria-expanded', 'true');
+      expect(within(menu()).getByRole('link', { name: 'Mal Girişleri' })).toBeInTheDocument();
+
+      // The chevron closes the list and leaves the page exactly where it was.
+      await user.click(chevron);
+
+      expect(chevron).toHaveAttribute('aria-expanded', 'false');
+      expect(within(menu()).queryByRole('link', { name: 'Mal Girişleri' })).not.toBeInTheDocument();
+      expect(screen.getByText('Satın Alma sayfası')).toBeInTheDocument();
+    });
+
+    it('opens the module for a reader who deep-links into one of its screens', () => {
+      renderLayout('/payments');
+
+      expect(
+        within(menu()).getByRole('button', { name: 'Satın Alma alt menüsü' }),
+      ).toHaveAttribute('aria-expanded', 'true');
+      expect(within(menu()).getByRole('link', { name: 'Tedarikçi Ödemeleri' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+    });
+
+    it('reaches both controls from the keyboard', async () => {
+      const user = userEvent.setup();
+
+      renderLayout('/purchasing');
+
+      const module = within(menu()).getByRole('link', { name: 'Satın Alma' });
+      const chevron = within(menu()).getByRole('button', { name: 'Satın Alma alt menüsü' });
+
+      module.focus();
+      expect(module).toHaveFocus();
+
+      // Adjacent in the tab order: one Tab away, not buried behind the screens
+      // the module contains.
+      await user.tab();
+      expect(chevron).toHaveFocus();
+
+      await user.keyboard('{Enter}');
+      expect(chevron).toHaveAttribute('aria-expanded', 'false');
     });
   });
 
