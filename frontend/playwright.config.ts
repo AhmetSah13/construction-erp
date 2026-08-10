@@ -5,8 +5,12 @@ import { resolve } from 'node:path';
 // Which stack the specs drive. Kept self-contained rather than imported from
 // `e2e/guard.ts`, because `.dockerignore` keeps `e2e/` out of the image and
 // `tsc -b` covers this file — an import across that line breaks the build.
-// `e2e/guard.ts` reads the same two variables and explains why mutating specs
-// refuse to run against the demo stack.
+//
+// Defaults to the demo/dev frontend (:8080) so read-only navigation specs can
+// inspect it without ceremony. Mutating specs call `skipIfDemoStack()` and will
+// not run until `E2E_BASE_URL` is pointed at the isolated stack (:8090) from
+// `compose.e2e.yaml` — there is no silent write into the demo and no env override
+// that permits mutation of `:8080`.
 const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:8080';
 
 loadDockerAdministrator();

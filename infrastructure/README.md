@@ -120,6 +120,51 @@ Data lives in the named volume `construction-erp-pgdata` and survives `stop` and
 It is removed only by `docker compose down -v`, which is destructive and is never run as
 part of an automated task.
 
+## Playwright E2E isolation
+
+The employer-demo / local-dev stack stays on **http://localhost:8080**
+(volume `construction-erp-pgdata`). Mutating Playwright specs must never write there.
+
+### Isolated E2E stack (`compose.e2e.yaml`)
+
+Runs beside the demo stack with its own project name, containers, ports and volume:
+
+| | Demo / dev | E2E |
+|---|---|---|
+| Frontend | http://localhost:8080 | http://localhost:8090 |
+| API | http://localhost:8081 | http://localhost:8091 |
+| PostgreSQL host port | 5433 | 5434 |
+| Volume | `construction-erp-pgdata` | `construction-erp-e2e-pgdata` |
+
+```bash
+# Start (build) the isolated stack — does not touch the demo volume
+docker compose -f compose.yaml -f compose.e2e.yaml up -d --build
+
+# Confirm resolved config (volume must be construction-erp-e2e-pgdata, ports 8090/8091/5434)
+docker compose -f compose.yaml -f compose.e2e.yaml config
+
+# Playwright mutating suite (PowerShell)
+$env:E2E_BASE_URL = "http://localhost:8090"
+$env:PLAYWRIGHT_CHANNEL = "msedge"   # Windows App Control workaround; omit on Linux/CI
+npm --prefix frontend run e2e:isolated
+
+# Read-only navigation against the demo is fine (creates nothing)
+npm --prefix frontend run e2e:readonly
+
+# Stop E2E containers; keep the E2E volume
+docker compose -f compose.yaml -f compose.e2e.yaml down
+
+# Wipe ONLY the E2E database (never use this against the demo project)
+docker compose -f compose.yaml -f compose.e2e.yaml down -v
+```
+
+Mutating specs call `skipIfDemoStack()` and refuse to run unless `E2E_BASE_URL` is set
+and is not `:8080` (normally `:8090`). There is no silent fallback onto the demo, and
+no environment variable may authorize mutation of the demo stack.
+
+**Never** run `docker compose down -v` on the default `construction-erp` project to
+"reset tests" — that destroys the demo volume.
+
 ## Integration tests
 
 Backend integration tests do **not** use this container. They start their own throwaway

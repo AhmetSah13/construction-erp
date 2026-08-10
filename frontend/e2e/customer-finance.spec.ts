@@ -143,7 +143,7 @@ test.describe('customer finance', () => {
 
     // 10. The project summary: 100,000 net, 60,000 outstanding.
     await clickNavLink(page, 'Projeler');
-    await page.getByLabel('Ara').fill(projectCode);
+    await page.getByRole('searchbox', { name: 'Ara' }).fill(projectCode);
     await page.getByRole('link', { name: projectCode }).first().click();
     await expect(main.getByRole('heading', { name: 'Müşteri Alacak Özeti' })).toBeVisible();
     await expect(main.getByText(/Tahsilatlar net alacak kaydını değiştirmez/)).toBeVisible();
@@ -157,7 +157,7 @@ test.describe('customer finance', () => {
 
     // 11. The account records the inflow.
     await clickNavLink(page, 'Finansal Hesaplar');
-    await page.getByLabel('Ara').fill(accountCode);
+    await page.getByRole('searchbox', { name: 'Ara' }).fill(accountCode);
     await page.getByRole('link', { name: accountCode }).click();
     await expect(main.getByRole('heading', { name: 'Hareket Özeti' })).toBeVisible();
     await expect(
@@ -174,7 +174,7 @@ test.describe('customer finance', () => {
 
     // 12. The receivable cannot be reversed while a posted collection exists.
     await clickNavLink(page, 'Müşteri Alacakları');
-    await page.getByLabel('Ara').fill(receivableNumber);
+    await page.getByRole('searchbox', { name: 'Ara' }).fill(receivableNumber);
     await page.getByRole('link', { name: receivableNumber }).click();
     await expect(
       main.getByText(

@@ -127,12 +127,12 @@ test.describe('finance operations', () => {
     await expect(
       main.getByRole('heading', { level: 2, name: 'Tedarikçi Ödemeleri' }),
     ).toBeVisible();
-    await page.getByLabel('Ara').fill(paymentNumber);
+    await page.getByRole('searchbox', { name: 'Ara' }).fill(paymentNumber);
     await expect(main.getByRole('link', { name: paymentNumber })).toBeVisible();
     await expect(main.getByText('Kesinleşti', { exact: true }).last()).toBeVisible();
 
     await clickNavLink(page, 'Finansal Hesaplar');
-    await page.getByLabel('Ara').fill(accountCode);
+    await page.getByRole('searchbox', { name: 'Ara' }).fill(accountCode);
     await page.getByRole('link', { name: accountCode }).click();
     await expect(main.getByRole('heading', { name: 'Hareket Özeti' })).toBeVisible();
     await expect(
@@ -150,7 +150,7 @@ test.describe('finance operations', () => {
     await expect(paymentReference).toHaveAttribute('href', paymentDetailPath);
 
     await clickNavLink(page, 'Giderler');
-    await page.getByLabel('Ara').fill(expenseNumber);
+    await page.getByRole('searchbox', { name: 'Ara' }).fill(expenseNumber);
     await page.getByRole('link', { name: expenseNumber }).click();
     await expect(main.getByRole('heading', { name: 'Ödeme Özeti' })).toBeVisible();
     await expect(main.locator('.settlement-panel dt:text-is("Kalan Borç") + dd')).toHaveText(
@@ -189,7 +189,7 @@ test.describe('finance operations', () => {
     await expect(page.getByText('Ters Çevrildi', { exact: true }).first()).toBeVisible();
 
     await clickNavLink(page, 'Finansal Hesaplar');
-    await page.getByLabel('Ara').fill(accountCode);
+    await page.getByRole('searchbox', { name: 'Ara' }).fill(accountCode);
     await page.getByRole('link', { name: accountCode }).click();
     await page.getByRole('button', { name: 'Arşivle' }).click();
     await expect(
