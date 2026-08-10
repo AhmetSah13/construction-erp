@@ -27,8 +27,9 @@ import {
   postCustomerReceivable,
   reverseCustomerReceivable,
 } from './customerReceivablesApi';
+import { getReceivableStatement } from './financeSummariesApi';
 import { toFinanceErrorMessage } from './financeErrorMessage';
-import { formatTry } from './money';
+import { formatListDate, formatTry } from './money';
 
 type ConfirmKind = 'post' | 'reverse' | null;
 
@@ -51,6 +52,17 @@ export default function CustomerReceivableDetailPage() {
     staleTime: 0,
   });
 
+  const partyReceivableStatement = useQuery({
+    queryKey: ['receivable-statement', receivable.data?.customerPartyId, { pageSize: 1 }],
+    queryFn: () =>
+      getReceivableStatement(receivable.data!.customerPartyId, { pageSize: 1 }),
+    enabled:
+      id !== undefined &&
+      receivable.data?.status === 'Posted' &&
+      receivable.data.customerPartyId !== '',
+    staleTime: 0,
+  });
+
   const relatedCollections = useQuery({
     queryKey: ['customer-collections', { customerReceivableId: id, pageSize: 50 }],
     queryFn: () => listCustomerCollections({ customerReceivableId: id!, pageSize: 50 }),
@@ -64,6 +76,7 @@ export default function CustomerReceivableDetailPage() {
     await queryClient.invalidateQueries({ queryKey: ['customer-receivable', id] });
     await queryClient.invalidateQueries({ queryKey: ['customer-receivables'] });
     await queryClient.invalidateQueries({ queryKey: ['receivable-settlement', id] });
+    await queryClient.invalidateQueries({ queryKey: ['receivable-statement'] });
     await queryClient.invalidateQueries({ queryKey: ['customer-collections'] });
   };
 
@@ -111,8 +124,8 @@ export default function CustomerReceivableDetailPage() {
   return (
     <section>
       <PageHeader
-        title={data.receivableNumber}
-        description="Alacak Detayı"
+        title={data.customerDisplayName ?? 'Müşteri alacağı'}
+        description={`Müşteri Alacağı · ${data.receivableNumber}`}
         actions={
           <>
             {canEdit && (
@@ -134,7 +147,7 @@ export default function CustomerReceivableDetailPage() {
               </ButtonLink>
             )}
             {canReverse && (
-              <Button variant="destructive" onClick={() => openConfirm('reverse')}>
+              <Button variant="destructive-outline" onClick={() => openConfirm('reverse')}>
                 Ters Çevir
               </Button>
             )}
@@ -202,11 +215,11 @@ export default function CustomerReceivableDetailPage() {
             </div>
             <div>
               <dt className="text-xs font-medium text-neutral-500">Alacak Tarihi</dt>
-              <dd className="mt-1 text-sm text-neutral-900">{data.receivableDate}</dd>
+              <dd className="mt-1 text-sm text-neutral-900">{formatListDate(data.receivableDate)}</dd>
             </div>
             <div>
               <dt className="text-xs font-medium text-neutral-500">Vade Tarihi</dt>
-              <dd className="mt-1 text-sm text-neutral-900">{data.dueDate ?? '—'}</dd>
+              <dd className="mt-1 text-sm text-neutral-900">{formatListDate(data.dueDate)}</dd>
             </div>
             <div>
               <dt className="text-xs font-medium text-neutral-500">Tutar</dt>
@@ -244,7 +257,7 @@ export default function CustomerReceivableDetailPage() {
           <Card>
             <CardHeader
               title="Tahsilat Özeti"
-              description="Özet, sunucunun settlement-summary yanıtından gelir; React tarafında hesaplanmaz."
+              description="Bu özet kayıtlı tahsilatlardan hesaplanır."
             />
             <CardBody>
               <p className="mb-4 text-sm text-neutral-600">
@@ -275,7 +288,9 @@ export default function CustomerReceivableDetailPage() {
                       </dd>
                     </div>
                     <div className="rounded-md border border-border bg-neutral-25 px-3 py-2.5">
-                      <dt className="text-xs font-medium text-neutral-500">Kalan Alacak</dt>
+                      <dt className="text-xs font-medium text-neutral-500">
+                        Tahsilat sonrası kalan (iadeler hariç)
+                      </dt>
                       <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-neutral-900">
                         {formatTry(settlement.data.remainingAmount)}
                       </dd>
@@ -289,6 +304,38 @@ export default function CustomerReceivableDetailPage() {
                       <Badge tone="warning">Kısmen veya henüz tahsil edilmedi</Badge>
                     )}
                   </div>
+
+                  {partyReceivableStatement.isSuccess && (
+                    <div className="mt-4 rounded-md border border-border bg-neutral-25 px-3 py-2.5">
+                      <p className="text-xs font-medium text-neutral-500">Güncel cari alacak</p>
+                      <p className="mt-1 font-mono text-base font-semibold tabular-nums text-neutral-900">
+                        {formatTry(partyReceivableStatement.data.closingBalance)}
+                      </p>
+                      <p className="mt-2 text-sm text-neutral-600">
+                        Müşteri iadeleri cari alacak bakiyesine ayrıca yansır.
+                      </p>
+                      <p className="mt-2 text-sm">
+                        <Link
+                          className="text-accent-700 hover:underline"
+                          to={`/parties/${data.customerPartyId}`}
+                        >
+                          Müşteri cari alacak ekstresine git
+                        </Link>
+                      </p>
+                    </div>
+                  )}
+                  {partyReceivableStatement.isError && (
+                    <Alert tone="info" className="mt-4">
+                      Müşteri iadeleri cari alacak bakiyesine ayrıca yansır.{' '}
+                      <Link
+                        className="font-medium text-accent-700 hover:underline"
+                        to={`/parties/${data.customerPartyId}`}
+                      >
+                        Cari alacak ekstresine bakın
+                      </Link>
+                      .
+                    </Alert>
+                  )}
                 </>
               )}
             </CardBody>
@@ -348,7 +395,9 @@ export default function CustomerReceivableDetailPage() {
                             {collection.collectionNumber}
                           </Link>
                         </th>
-                        <td className="py-2 pr-3">{collection.collectionDate}</td>
+                        <td className="py-2 pr-3">
+                          {formatListDate(collection.collectionDate)}
+                        </td>
                         <td className="py-2 pr-3">{collection.financialAccountCode ?? '—'}</td>
                         <td className="py-2 pr-3 text-right font-mono tabular-nums">
                           {formatTry(collection.amount)}

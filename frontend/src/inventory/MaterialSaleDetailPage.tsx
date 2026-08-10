@@ -76,8 +76,8 @@ export default function MaterialSaleDetailPage() {
   return (
     <section>
       <PageHeader
-        title={data.saleNumber}
-        description="Malzeme Satışı Detayı"
+        title={data.customerName}
+        description={`Malzeme Satışı · ${data.saleNumber}`}
         actions={
           <>
             {data.status === 'Draft' && (
@@ -98,7 +98,7 @@ export default function MaterialSaleDetailPage() {
                 >
                   Müşteri İadesi Oluştur
                 </ButtonLink>
-                <Button variant="destructive" onClick={() => openConfirm('reverse')}>
+                <Button variant="destructive-outline" onClick={() => openConfirm('reverse')}>
                   Ters Çevir
                 </Button>
               </>

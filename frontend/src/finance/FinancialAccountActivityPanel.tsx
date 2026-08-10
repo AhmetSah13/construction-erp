@@ -111,7 +111,7 @@ export default function FinancialAccountActivityPanel({
       <Card>
         <CardHeader
           title="Hareket Özeti"
-          description="Özet, sisteme girilen hareketlerden türetilir; React tarafında hesaplanmaz."
+          description="Bu özet kayıtlı hareketlerden hesaplanır."
         />
         <CardBody>
           <p className="mb-2 text-sm text-neutral-600">{DERIVED_SYSTEM_BALANCE_NOTE}</p>

@@ -189,7 +189,12 @@ describe('ExpensesListPage', () => {
 
     renderWithProviders(<ExpensesListPage />);
 
-    expect(await screen.findByText('Gider bulunamadı')).toBeInTheDocument();
+    expect(await screen.findByText('Manuel gider kaydı yok')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Mal alımlarından oluşan borçlar Satın Alma ve Mal Girişleri/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Satın Alma' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mal Girişleri' })).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
   });
 
@@ -210,6 +215,7 @@ describe('ExpensesListPage', () => {
 
     await screen.findByRole('link', { name: 'EXP-DRAFT-1' });
 
+    await user.click(screen.getByRole('button', { name: /^Filtreler/ }));
     await user.type(screen.getByLabelText('Ara'), 'cement');
     await user.selectOptions(screen.getByLabelText('Tedarikçi'), draft.supplierPartyId);
     await user.selectOptions(screen.getByLabelText('Proje'), draft.projectId!);
@@ -331,6 +337,8 @@ describe('ExpensesListPage', () => {
 
     renderWithProviders(<ExpensesListPage />);
 
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /^Filtreler/ }));
     expect(await screen.findByRole('option', { name: /Karadeniz Taşeron/ })).toBeInTheDocument();
     const filter = screen.getByLabelText('Tedarikçi');
     expect(within(filter).getByRole('option', { name: /Anadolu Yapı/ })).toBeInTheDocument();

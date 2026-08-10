@@ -14,6 +14,7 @@ import {
   type CustomerReceivable,
   type ReceivableSettlementSummary,
 } from './customerReceivablesApi';
+import { getReceivableStatement, type ReceivableStatement } from './financeSummariesApi';
 
 vi.mock('./customerReceivablesApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./customerReceivablesApi')>()),
@@ -25,6 +26,10 @@ vi.mock('./customerReceivablesApi', async (importOriginal) => ({
 vi.mock('./customerCollectionsApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./customerCollectionsApi')>()),
   listCustomerCollections: vi.fn(),
+}));
+vi.mock('./financeSummariesApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./financeSummariesApi')>()),
+  getReceivableStatement: vi.fn(),
 }));
 
 const posted: CustomerReceivable = {
@@ -55,6 +60,20 @@ const settlement: ReceivableSettlementSummary = {
   remainingAmount: 60_000,
   isFullyCollected: false,
   currency: 'TRY',
+};
+
+const partyStatement: ReceivableStatement = {
+  partyId: posted.customerPartyId,
+  partyDisplayName: posted.customerDisplayName!,
+  currency: 'TRY',
+  fromDate: null,
+  toDate: null,
+  projectId: null,
+  openingBalance: 0,
+  totalReceivableIncrease: 100_000,
+  totalCollections: 40_000,
+  closingBalance: 60_000,
+  rows: { items: [], page: 1, pageSize: 1, totalCount: 0, totalPages: 0 },
 };
 
 const postedCollection: CustomerCollection = {
@@ -100,14 +119,15 @@ describe('CustomerReceivableDetailPage', () => {
     vi.resetAllMocks();
     vi.mocked(getCustomerReceivable).mockResolvedValue(posted);
     vi.mocked(getReceivableSettlementSummary).mockResolvedValue(settlement);
+    vi.mocked(getReceivableStatement).mockResolvedValue(partyStatement);
     vi.mocked(listCustomerCollections).mockResolvedValue(collectionsPage([]));
   });
 
   it('shows the authoritative settlement summary rather than a locally computed one', async () => {
     render();
 
-    expect(await screen.findByRole('heading', { name: 'REC-1' })).toBeInTheDocument();
-    expect(screen.getByText('Alacak Detayı')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Boğaziçi İnşaat' })).toBeInTheDocument();
+    expect(screen.getByText('Müşteri Alacağı · REC-1')).toBeInTheDocument();
     expect(
       screen.getByText(
         'Bu kayıt operasyonel müşteri alacağını temsil eder; fatura veya yasal muhasebe belgesi değildir.',
@@ -116,10 +136,13 @@ describe('CustomerReceivableDetailPage', () => {
 
     expect(await screen.findByText('Alacak Tutarı')).toBeInTheDocument();
     expect(screen.getByText('Tahsil Edilen')).toBeInTheDocument();
-    expect(screen.getByText('Kalan Alacak')).toBeInTheDocument();
-    expect(screen.getByText('₺60.000,00')).toBeInTheDocument();
+    expect(screen.getByText('Tahsilat sonrası kalan (iadeler hariç)')).toBeInTheDocument();
+    expect(screen.getAllByText('₺60.000,00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Güncel cari alacak')).toBeInTheDocument();
+    expect(screen.getByText(/Müşteri iadeleri cari alacak bakiyesine ayrıca yansır/)).toBeInTheDocument();
     expect(screen.getByText('Kısmen veya henüz tahsil edilmedi')).toBeInTheDocument();
     expect(getReceivableSettlementSummary).toHaveBeenCalledWith(posted.id);
+    expect(getReceivableStatement).toHaveBeenCalledWith(posted.customerPartyId, { pageSize: 1 });
   });
 
   it('marks a fully collected receivable', async () => {
@@ -147,7 +170,7 @@ describe('CustomerReceivableDetailPage', () => {
     expect(screen.getByRole('columnheader', { name: 'Tahsilat Numarası' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Finansal Hesap' })).toBeInTheDocument();
     expect(screen.getByText('BANK-1')).toBeInTheDocument();
-    expect(screen.getByText('2026-07-31')).toBeInTheDocument();
+    expect(screen.getByText('31.07.2026')).toBeInTheDocument();
   });
 
   it('shows an empty state when no collection has been recorded yet', async () => {
@@ -268,7 +291,7 @@ describe('CustomerReceivableDetailPage', () => {
 
     render();
 
-    await screen.findByRole('heading', { name: 'REC-1' });
+    await screen.findByRole('heading', { name: 'Boğaziçi İnşaat' });
     expect(screen.queryByRole('button', { name: 'Kesinleştir' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ters Çevir' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Tahsilat Kaydet' })).not.toBeInTheDocument();

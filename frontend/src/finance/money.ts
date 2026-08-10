@@ -16,6 +16,23 @@ export function formatTry(amount: number): string {
   return tryDisplay.format(amount);
 }
 
+/**
+ * Formats an API calendar date (`yyyy-MM-dd` or ISO datetime prefix) for list UIs
+ * as `dd.MM.yyyy`. Does not change values sent back to the API.
+ */
+export function formatListDate(value: string | null | undefined): string {
+  if (value === null || value === undefined || value === '') {
+    return '—';
+  }
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (match === null) {
+    return value;
+  }
+
+  return `${match[3]}.${match[2]}.${match[1]}`;
+}
+
 const AMOUNT_PATTERN = /^\d+(\.\d{1,2})?$/;
 
 /**

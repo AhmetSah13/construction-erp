@@ -43,8 +43,8 @@ test.describe('inventory material sales', () => {
     await page.getByLabel('Birim Fiyat *').fill('90');
     await page.getByRole('button', { name: 'Kaydet' }).click();
 
-    await expect(main.getByText('Malzeme Satışı Detayı')).toBeVisible({ timeout: 15_000 });
-    const saleNumber = (await main.getByRole('heading', { level: 2 }).innerText()).trim();
+    await expect(main.getByText(/Malzeme Satışı ·/)).toBeVisible({ timeout: 15_000 });
+    const saleNumber = (await main.getByText(/Malzeme Satışı ·/).innerText()).split('·')[1]!.trim();
 
     await page.getByRole('button', { name: 'Kesinleştir' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'Satışı Kesinleştir' }).click();
@@ -69,7 +69,7 @@ test.describe('inventory material sales', () => {
     await page.getByLabel('Miktar *').fill('4');
     await page.getByRole('button', { name: 'Kaydet' }).click();
 
-    await expect(main.getByText('Müşteri İadesi Detayı')).toBeVisible({ timeout: 15_000 });
+    await expect(main.getByText(/Müşteri İadesi ·/)).toBeVisible({ timeout: 15_000 });
     await page.getByRole('button', { name: 'Kesinleştir' }).click();
     await page.getByRole('alertdialog').getByRole('button', { name: 'İadeyi Kesinleştir' }).click();
     await expect(main.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
@@ -85,7 +85,7 @@ test.describe('inventory material sales', () => {
 
     await clickNavLink(page, 'Malzeme Satışları');
     await page.getByRole('link', { name: saleNumber }).click();
-    await expect(main.getByText('Malzeme Satışı Detayı')).toBeVisible();
+    await expect(main.getByText(/Malzeme Satışı ·/)).toBeVisible();
     // Remaining returnable after returning 4 of 10 sold units.
     await expect(main.getByRole('cell', { name: /^6 / })).toBeVisible();
   });

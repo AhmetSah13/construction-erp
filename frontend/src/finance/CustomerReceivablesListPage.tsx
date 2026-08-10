@@ -10,11 +10,12 @@ import { listProjects } from '../projects/projectsApi';
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu';
 import { StatusBadge } from '../ui/Badge';
 import { ButtonLink } from '../ui/Button';
-import { Card, CardBody, CardHeader } from '../ui/Card';
+import { Card } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Input, Select } from '../ui/Field';
 import { Alert, EmptyState, LoadingBlock } from '../ui/Feedback';
 import PageHeader from '../ui/PageHeader';
+import CollapsibleListFilters from './CollapsibleListFilters';
 import {
   RECEIVABLE_NATURE_NOTE,
   RECEIVABLE_POST_CONFIRMATION,
@@ -32,7 +33,7 @@ import {
   type ReceivableStatus,
 } from './customerReceivablesApi';
 import { toFinanceErrorMessage } from './financeErrorMessage';
-import { formatTry } from './money';
+import { formatListDate, formatTry } from './money';
 
 type PendingConfirm =
   | { readonly kind: 'post'; readonly receivable: CustomerReceivable }
@@ -121,6 +122,17 @@ export default function CustomerReceivablesListPage() {
     }
   }
 
+  const activeFilterCount = [
+    search,
+    customerPartyId,
+    projectId,
+    status,
+    fromDate,
+    toDate,
+    dueFromDate,
+    dueToDate,
+  ].filter((value) => value !== '').length;
+
   return (
     <section>
       <PageHeader
@@ -138,12 +150,11 @@ export default function CustomerReceivablesListPage() {
         {RECEIVABLE_NATURE_NOTE}
       </Alert>
 
-      <Card className="mb-4">
-        <CardHeader
-          title="Filtreler"
-          description="Numara, müşteri, proje, durum, alacak tarihi veya vade tarihine göre daraltın."
-        />
-        <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <CollapsibleListFilters
+        activeFilterCount={activeFilterCount}
+        activeSummary="Aktif filtreler sonuçları daraltıyor."
+        fieldsClassName="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
           <Input
             type="search"
             label="Ara"
@@ -214,8 +225,7 @@ export default function CustomerReceivablesListPage() {
             value={dueToDate}
             onChange={(event) => replaceFilter(() => setDueToDate(event.target.value))}
           />
-        </CardBody>
-      </Card>
+      </CollapsibleListFilters>
 
       {receivables.isPending && <LoadingBlock label="Müşteri alacakları yükleniyor…" rows={6} />}
       {receivables.isError && (
@@ -278,8 +288,8 @@ export default function CustomerReceivablesListPage() {
                           {receivable.receivableNumber}
                         </Link>
                       </th>
-                      <td className="px-4 py-2.5">{receivable.receivableDate}</td>
-                      <td className="px-4 py-2.5">{receivable.dueDate ?? '—'}</td>
+                      <td className="px-4 py-2.5">{formatListDate(receivable.receivableDate)}</td>
+                      <td className="px-4 py-2.5">{formatListDate(receivable.dueDate)}</td>
                       <td className="px-4 py-2.5">{receivable.customerDisplayName ?? '—'}</td>
                       <td className="px-4 py-2.5">
                         {receivable.projectId === null ? (

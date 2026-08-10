@@ -83,8 +83,12 @@ test.describe('customer finance', () => {
     await page.getByLabel(/Açıklama/).fill(`E2E hakediş ${suffix}`);
     await page.getByRole('button', { name: 'Kaydet' }).click();
 
-    await expect(main.getByText('Alacak Detayı')).toBeVisible({ timeout: 15_000 });
-    const receivableNumber = (await main.getByRole('heading', { level: 2 }).innerText()).trim();
+    await expect(main.getByText(/Müşteri Alacağı ·/)).toBeVisible({ timeout: 15_000 });
+    const receivableNumber = (
+      await main.getByText(/Müşteri Alacağı ·/).innerText()
+    )
+      .split('·')[1]!
+      .trim();
 
     // 5. Post it.
     await page.getByRole('button', { name: 'Kesinleştir' }).click();
@@ -96,10 +100,11 @@ test.describe('customer finance', () => {
 
     // 6. 100,000 TRY remains.
     await expect(main.getByRole('heading', { name: 'Tahsilat Özeti' })).toBeVisible();
-    await expect(main.locator('.settlement-panel dt:text-is("Kalan Alacak") + dd')).toHaveText(
-      '₺100.000,00',
-      { timeout: 15_000 },
-    );
+    await expect(
+      main.locator(
+        '.settlement-panel dt:text-is("Tahsilat sonrası kalan (iadeler hariç)") + dd',
+      ),
+    ).toHaveText('₺100.000,00', { timeout: 15_000 });
 
     // 7. A 40,000 TRY collection, posted.
     await page.getByRole('link', { name: 'Tahsilat Kaydet' }).click();
@@ -124,10 +129,9 @@ test.describe('customer finance', () => {
     await expect(page.getByText('Kesinleşti', { exact: true }).first()).toBeVisible();
 
     // 8. 60,000 TRY remains.
-    await expect(main.locator('.settlement-panel dt:text-is("Kalan Alacak") + dd')).toHaveText(
-      '₺60.000,00',
-      { timeout: 15_000 },
-    );
+    await expect(
+      main.locator('.settlement-panel dt:text-is("Tahsilat sonrası kalan") + dd'),
+    ).toHaveText('₺60.000,00', { timeout: 15_000 });
 
     // 9. The customer statement closes at 60,000 TRY.
     await page.getByRole('link', { name: 'İlgili müşteriye git' }).click();
@@ -174,6 +178,7 @@ test.describe('customer finance', () => {
 
     // 12. The receivable cannot be reversed while a posted collection exists.
     await clickNavLink(page, 'Müşteri Alacakları');
+    await page.getByRole('button', { name: /^Filtreler/ }).click();
     await page.getByRole('searchbox', { name: 'Ara' }).fill(receivableNumber);
     await page.getByRole('link', { name: receivableNumber }).click();
     await expect(
@@ -207,10 +212,11 @@ test.describe('customer finance', () => {
 
     // 15. The remaining amount returns to 100,000 TRY.
     await page.getByRole('link', { name: 'İlgili alacağa git' }).click();
-    await expect(main.locator('.settlement-panel dt:text-is("Kalan Alacak") + dd')).toHaveText(
-      '₺100.000,00',
-      { timeout: 15_000 },
-    );
+    await expect(
+      main.locator(
+        '.settlement-panel dt:text-is("Tahsilat sonrası kalan (iadeler hariç)") + dd',
+      ),
+    ).toHaveText('₺100.000,00', { timeout: 15_000 });
     await expect(main.locator('.settlement-panel dt:text-is("Tahsil Edilen") + dd')).toHaveText(
       '₺0,00',
     );

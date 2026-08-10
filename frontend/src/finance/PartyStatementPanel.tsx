@@ -55,7 +55,7 @@ export default function PartyStatementPanel({ partyId }: PartyStatementPanelProp
       <Card>
         <CardHeader
           title="Cari Ekstresi"
-          description="Bakiyeler kesinleşmiş hareketlerden türetilir; React tarafında hesaplanmaz."
+          description="Bu özet kayıtlı hareketlerden hesaplanır."
         />
         <CardBody>
           <p className="mb-4 text-sm text-neutral-600">

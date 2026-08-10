@@ -85,7 +85,7 @@ export default function ReceivableStatementPanel({ partyId }: ReceivableStatemen
       <Card>
         <CardHeader
           title="Müşteri Alacak Ekstresi"
-          description="Bakiyeler kesinleşmiş hareketlerden türetilir; React tarafında hesaplanmaz."
+          description="Bu özet kayıtlı hareketlerden hesaplanır."
         />
         <CardBody>
           <p className="mb-4 text-sm text-neutral-600">{CUSTOMER_STATEMENT_BALANCE_NOTE}</p>

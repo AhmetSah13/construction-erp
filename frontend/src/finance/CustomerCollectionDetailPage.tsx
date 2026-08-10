@@ -134,7 +134,7 @@ export default function CustomerCollectionDetailPage() {
             totalLabel: 'Alacak Tutarı',
             total: settlement.data.receivableAmount,
             collected: settlement.data.postedCollectionAmount,
-            remainingLabel: 'Kalan Alacak',
+            remainingLabel: 'Tahsilat sonrası kalan',
             remaining: settlement.data.remainingAmount,
           }
         : null;
@@ -290,7 +290,7 @@ export default function CustomerCollectionDetailPage() {
         <Card>
           <CardHeader
             title="Tahsilat Özeti"
-            description="Tutarlar sunucunun settlement-summary yanıtından gelir; React tarafında hesaplanmaz."
+            description="Bu özet kayıtlı hareketlerden hesaplanır."
           />
           <CardBody>
             {/* One panel, two sources: the receivable's summary or the opening

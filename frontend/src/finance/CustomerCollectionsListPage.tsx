@@ -9,11 +9,12 @@ import { listParties } from '../parties/partiesApi';
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu';
 import { StatusBadge } from '../ui/Badge';
 import { ButtonLink } from '../ui/Button';
-import { Card, CardBody, CardHeader } from '../ui/Card';
+import { Card } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Input, Select } from '../ui/Field';
 import { Alert, EmptyState, LoadingBlock } from '../ui/Feedback';
 import PageHeader from '../ui/PageHeader';
+import CollapsibleListFilters from './CollapsibleListFilters';
 import {
   collectionTargetLabel,
   COLLECTION_STATUS_LABELS,
@@ -32,7 +33,7 @@ import {
 import { listCustomerReceivables } from './customerReceivablesApi';
 import { toFinanceErrorMessage } from './financeErrorMessage';
 import { FINANCIAL_ACCOUNT_TYPE_LABELS, listFinancialAccounts } from './financialAccountsApi';
-import { formatTry } from './money';
+import { formatListDate, formatTry } from './money';
 
 type PendingConfirm =
   | { readonly kind: 'post'; readonly collection: CustomerCollection }
@@ -124,6 +125,16 @@ export default function CustomerCollectionsListPage() {
     }
   }
 
+  const activeFilterCount = [
+    search,
+    customerReceivableId,
+    customerPartyId,
+    financialAccountId,
+    status,
+    fromDate,
+    toDate,
+  ].filter((value) => value !== '').length;
+
   return (
     <section>
       <PageHeader
@@ -137,12 +148,11 @@ export default function CustomerCollectionsListPage() {
         }
       />
 
-      <Card className="mb-4">
-        <CardHeader
-          title="Filtreler"
-          description="Numara, alacak, müşteri, hesap, durum veya tarihe göre daraltın."
-        />
-        <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <CollapsibleListFilters
+        activeFilterCount={activeFilterCount}
+        activeSummary="Aktif filtreler sonuçları daraltıyor."
+        fieldsClassName="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+      >
           <Input
             type="search"
             label="Ara"
@@ -213,8 +223,7 @@ export default function CustomerCollectionsListPage() {
             value={toDate}
             onChange={(event) => replaceFilter(() => setToDate(event.target.value))}
           />
-        </CardBody>
-      </Card>
+      </CollapsibleListFilters>
 
       {collections.isPending && <LoadingBlock label="Müşteri tahsilatları yükleniyor…" rows={6} />}
       {collections.isError && (
@@ -277,7 +286,7 @@ export default function CustomerCollectionsListPage() {
                           {collection.collectionNumber}
                         </Link>
                       </th>
-                      <td className="px-4 py-2.5">{collection.collectionDate}</td>
+                      <td className="px-4 py-2.5">{formatListDate(collection.collectionDate)}</td>
                       <td className="px-4 py-2.5">{collection.customerDisplayName ?? '—'}</td>
                       {/* The target is read from the authoritative id, never from the
                           reference number's prefix. */}

@@ -83,7 +83,8 @@ describe('CustomerReturnDetailPage', () => {
       path: '/inventory/customer-returns/:id',
     });
 
-    expect(await screen.findByText('Müşteri İadesi Detayı')).toBeInTheDocument();
+    expect(await screen.findByText(/Müşteri İadesi ·/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ABC İnşaat' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Düzenle' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Kesinleştir' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ters Çevir' })).not.toBeInTheDocument();

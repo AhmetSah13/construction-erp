@@ -439,7 +439,7 @@ export default function SupplierPaymentFormPage() {
           <Card className="mb-4">
             <CardHeader
               title="Açılış Borcu Özeti"
-              description="Tutarlar sunucunun güncel settlement-summary yanıtından gelir."
+              description="Bu özet kayıtlı hareketlerden hesaplanır."
             />
             <CardBody>
               <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

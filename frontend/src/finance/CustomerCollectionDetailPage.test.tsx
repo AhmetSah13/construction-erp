@@ -90,7 +90,7 @@ describe('CustomerCollectionDetailPage', () => {
     expect(screen.getByText('Tahsilat Tarihi')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Boğaziçi İnşaat' })).toBeInTheDocument();
 
-    expect(await screen.findByText('Kalan Alacak')).toBeInTheDocument();
+    expect(await screen.findByText('Tahsilat sonrası kalan')).toBeInTheDocument();
     expect(screen.getByText('₺60.000,00')).toBeInTheDocument();
     expect(screen.getByText('₺100.000,00')).toBeInTheDocument();
     expect(getReceivableSettlementSummary).toHaveBeenCalledWith(draft.customerReceivableId);

@@ -163,6 +163,8 @@ describe('CustomerCollectionsListPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Yeni Tahsilat' })).toBeInTheDocument();
 
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /^Filtreler/ }));
     await waitFor(() =>
       expect(screen.getByRole('option', { name: 'BANK-1 · Ziraat (Banka)' })).toBeInTheDocument(),
     );
@@ -205,6 +207,7 @@ describe('CustomerCollectionsListPage', () => {
     renderWithProviders(<CustomerCollectionsListPage />, { route: '/customer-collections' });
     await screen.findByText('COL-DRAFT-1');
 
+    await user.click(screen.getByRole('button', { name: /^Filtreler/ }));
     await user.type(screen.getByLabelText('Ara'), 'COL');
     await user.selectOptions(screen.getByLabelText('Alacak'), receivable.id);
     await user.selectOptions(screen.getByLabelText('Müşteri'), customer.id);

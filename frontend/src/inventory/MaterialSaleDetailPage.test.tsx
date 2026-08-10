@@ -89,7 +89,8 @@ describe('MaterialSaleDetailPage', () => {
       path: '/inventory/material-sales/:id',
     });
 
-    expect(await screen.findByText('Malzeme Satışı Detayı')).toBeInTheDocument();
+    expect(await screen.findByText(/Malzeme Satışı ·/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'ABC İnşaat' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Düzenle' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Kesinleştir' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Ters Çevir' })).not.toBeInTheDocument();

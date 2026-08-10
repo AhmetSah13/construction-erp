@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatTry, parseAmountInput, validateAmountInput } from './money';
+import { formatListDate, formatTry, parseAmountInput, validateAmountInput } from './money';
 
 describe('money helpers', () => {
   it('formats TRY amounts for display', () => {
     expect(formatTry(100_000)).toMatch(/100/);
     expect(formatTry(40_000.5)).toMatch(/40/);
+  });
+
+  it('formats API calendar dates as Turkish dd.MM.yyyy for lists', () => {
+    expect(formatListDate('2026-07-30')).toBe('30.07.2026');
+    expect(formatListDate('2026-07-30T10:00:00Z')).toBe('30.07.2026');
+    expect(formatListDate(null)).toBe('—');
+    expect(formatListDate('')).toBe('—');
   });
 
   it('accepts positive amounts with up to two decimal places', () => {

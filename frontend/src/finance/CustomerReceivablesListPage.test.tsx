@@ -152,7 +152,7 @@ describe('CustomerReceivablesListPage', () => {
       expect(screen.getByRole('columnheader', { name: header })).toBeInTheDocument();
     }
 
-    expect(screen.getByText('2026-08-30')).toBeInTheDocument();
+    expect(screen.getByText('30.08.2026')).toBeInTheDocument();
     expect(screen.getByText((content) => content.includes('100.000,00'))).toBeInTheDocument();
   });
 
@@ -196,6 +196,7 @@ describe('CustomerReceivablesListPage', () => {
     renderWithProviders(<CustomerReceivablesListPage />, { route: '/customer-receivables' });
     await screen.findByText('REC-DRAFT-1');
 
+    await user.click(screen.getByRole('button', { name: /^Filtreler/ }));
     await user.type(screen.getByLabelText('Ara'), 'REC');
     await user.selectOptions(screen.getByLabelText('Müşteri'), customer.id);
     await user.selectOptions(screen.getByLabelText('Proje'), project.id);

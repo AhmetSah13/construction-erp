@@ -360,7 +360,7 @@ export default function MaterialSaleFormPage() {
         <Card>
           <CardHeader
             title="Satırlar"
-            description="Her satır ürün, miktar ve satış fiyatı taşır; maliyet çıkışın kesinleştirilmesiyle belirlenir."
+            description="Satış fiyatını her ürün satırında girin. Maliyet, satış kesinleştirildiğinde mevcut stok maliyetine göre otomatik hesaplanır."
           />
           <CardBody className="space-y-4">
             {form.lines.map((line, index) => (

@@ -224,7 +224,7 @@ export default function ExpenseDetailPage() {
           <Card>
             <CardHeader
               title="Ödeme Özeti"
-              description="Özet, sunucunun settlement-summary yanıtından gelir; React tarafında hesaplanmaz."
+              description="Bu özet kayıtlı ödemelerden hesaplanır."
             />
             <CardBody>
               <p className="mb-4 text-sm text-neutral-600">

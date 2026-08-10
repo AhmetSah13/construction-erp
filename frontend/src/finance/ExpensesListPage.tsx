@@ -11,11 +11,12 @@ import { listProjects } from '../projects/projectsApi';
 import { ActionMenu, ActionMenuItem } from '../ui/ActionMenu';
 import { StatusBadge } from '../ui/Badge';
 import { ButtonLink } from '../ui/Button';
-import { Card, CardBody, CardHeader } from '../ui/Card';
+import { Card } from '../ui/Card';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import { Input, Select } from '../ui/Field';
 import { Alert, EmptyState, LoadingBlock } from '../ui/Feedback';
 import PageHeader from '../ui/PageHeader';
+import CollapsibleListFilters from './CollapsibleListFilters';
 import { expensePartyOptionLabel, mergeAssignableExpenseParties } from './expenseAssignableParties';
 import { toExpenseActionMessage } from './expenseActionMessage';
 import {
@@ -28,7 +29,7 @@ import {
   type ExpenseListParams,
   type ExpenseStatus,
 } from './expensesApi';
-import { formatTry } from './money';
+import { formatListDate, formatTry } from './money';
 
 type PendingConfirm =
   | { readonly kind: 'post'; readonly expense: Expense }
@@ -124,6 +125,16 @@ export default function ExpensesListPage() {
     }
   }
 
+  const activeFilterCount = [
+    search,
+    supplierPartyId,
+    projectId,
+    status,
+    fromDate,
+    toDate,
+  ].filter((value) => value !== '').length;
+  const hasActiveFilters = activeFilterCount > 0;
+
   return (
     <section>
       <PageHeader
@@ -137,12 +148,11 @@ export default function ExpensesListPage() {
         }
       />
 
-      <Card className="mb-4">
-        <CardHeader
-          title="Filtreler"
-          description="Numara, tedarikçi, proje, durum veya tarihe göre daraltın."
-        />
-        <CardBody className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <CollapsibleListFilters
+        activeFilterCount={activeFilterCount}
+        activeSummary="Aktif filtreler sonuçları daraltıyor."
+        fieldsClassName="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+      >
           <Input
             type="search"
             label="Ara"
@@ -208,8 +218,7 @@ export default function ExpensesListPage() {
             value={toDate}
             onChange={(event) => replaceFilter(() => setToDate(event.target.value))}
           />
-        </CardBody>
-      </Card>
+      </CollapsibleListFilters>
 
       {actionError !== null && (
         <Alert tone="danger" className="mb-4" title="İşlem başarısız">
@@ -224,17 +233,30 @@ export default function ExpensesListPage() {
         </Alert>
       )}
 
-      {/* The empty state carries no action of its own: "Yeni Gider" already
-          sits in the page header, a few centimetres above and always present.
-          Two buttons with the same words pointing at the same page is one
-          choice too many, and it made the pair ambiguous to anything selecting
-          them by name. */}
+      {/* The empty state carries no duplicate "Yeni Gider": that action already
+          sits in the page header. Demo-empty means purchases live under Satın Alma. */}
       {expenses.isSuccess &&
         (expenses.data.items.length === 0 ? (
           <EmptyState
             icon={ReceiptText}
-            title="Gider bulunamadı"
-            description="Bu filtreye uyan gider yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Gider düğmesiyle yeni bir gider oluşturabilirsiniz."
+            title={hasActiveFilters ? 'Gider bulunamadı' : 'Manuel gider kaydı yok'}
+            description={
+              hasActiveFilters
+                ? 'Bu filtreye uyan gider yok. Filtreleri temizleyebilir veya yukarıdaki Yeni Gider düğmesiyle yeni bir gider oluşturabilirsiniz.'
+                : 'Mal alımlarından oluşan borçlar Satın Alma ve Mal Girişleri üzerinden takip edilir. El ile girilen diğer giderlerinizi buradan kaydedebilirsiniz.'
+            }
+            action={
+              hasActiveFilters ? undefined : (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <ButtonLink to="/purchasing" variant="outline">
+                    Satın Alma
+                  </ButtonLink>
+                  <ButtonLink to="/inventory/goods-receipts" variant="outline">
+                    Mal Girişleri
+                  </ButtonLink>
+                </div>
+              )
+            }
           />
         ) : (
           <Card>
@@ -276,7 +298,7 @@ export default function ExpensesListPage() {
                           {expense.expenseNumber}
                         </Link>
                       </th>
-                      <td className="px-4 py-2.5">{expense.expenseDate}</td>
+                      <td className="px-4 py-2.5">{formatListDate(expense.expenseDate)}</td>
                       <td className="px-4 py-2.5">{expense.supplierDisplayName ?? '—'}</td>
                       <td className="px-4 py-2.5">{expense.projectCode ?? '—'}</td>
                       <td className="px-4 py-2.5 text-right font-mono tabular-nums">

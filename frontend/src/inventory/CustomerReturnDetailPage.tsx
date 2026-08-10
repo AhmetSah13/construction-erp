@@ -83,8 +83,8 @@ export default function CustomerReturnDetailPage() {
   return (
     <section>
       <PageHeader
-        title={data.returnNumber}
-        description="Müşteri İadesi Detayı"
+        title={data.customerName}
+        description={`Müşteri İadesi · ${data.returnNumber}`}
         actions={
           <>
             {data.status === 'Draft' && (
@@ -98,7 +98,7 @@ export default function CustomerReturnDetailPage() {
               </>
             )}
             {data.status === 'Posted' && (
-              <Button variant="destructive" onClick={() => openConfirm('reverse')}>
+              <Button variant="destructive-outline" onClick={() => openConfirm('reverse')}>
                 Ters Çevir
               </Button>
             )}

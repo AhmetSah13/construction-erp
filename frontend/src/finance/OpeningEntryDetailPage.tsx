@@ -303,7 +303,7 @@ export default function OpeningEntryDetailPage() {
             <Card>
               <CardHeader
                 title="Kapatma Özeti"
-                description="Özet, sunucunun settlement-summary yanıtından gelir; React tarafında hesaplanmaz."
+                description="Bu özet kayıtlı hareketlerden hesaplanır."
               />
               <CardBody>
                 <p className="mb-4 text-sm text-neutral-600">

@@ -403,7 +403,7 @@ export default function CustomerCollectionFormPage() {
           <Card className="mb-4">
             <CardHeader
               title="Açılış Alacağı Özeti"
-              description="Tutarlar sunucunun güncel settlement-summary yanıtından gelir."
+              description="Bu özet kayıtlı hareketlerden hesaplanır."
             />
             <CardBody>
               <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -460,7 +460,7 @@ export default function CustomerCollectionFormPage() {
           <Card className="mb-4">
             <CardHeader
               title="Alacak ve Müşteri Özeti"
-              description="Tutarlar sunucunun güncel settlement-summary yanıtından gelir."
+              description="Bu özet kayıtlı hareketlerden hesaplanır."
             />
             <CardBody>
               <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
