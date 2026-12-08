@@ -217,6 +217,12 @@ public static class Permissions
         }
     }
 
+    /// <summary>Operational (non-business-data) capabilities.</summary>
+    public static class Operations
+    {
+        /// <summary>Read-only access to the Hangfire background-job dashboard.</summary>
+        public const string BackgroundJobsView = "Operations.BackgroundJobs.View";    }
+
     /// <summary>Every permission that must have a registered policy.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
@@ -316,5 +322,6 @@ public static class Permissions
         Inventory.CustomerReturns.Reverse,
         Inventory.Import.Read,
         Inventory.Import.Create,
+        Operations.BackgroundJobsView,
     ];
 }

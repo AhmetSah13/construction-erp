@@ -8,10 +8,12 @@ using ConstructionERP.Infrastructure.Persistence.Finance;
 using ConstructionERP.Infrastructure.Persistence.Inventory;
 using ConstructionERP.Infrastructure.Persistence.Parties;
 using ConstructionERP.Infrastructure.Persistence.Projects;
+using ConstructionERP.Infrastructure.Caching;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using StackExchange.Redis;
 
 namespace ConstructionERP.Infrastructure;
 
@@ -44,8 +46,9 @@ public static class DependencyInjection
         // Connection resiliency (EnableRetryOnFailure) is deliberately not enabled yet: a
         // retrying execution strategy changes how user-initiated transactions must be written,
         // which interacts with the atomicity rule for financial operations (CLAUDE.md rule 18).
-        services.AddDbContext<ConstructionErpDbContext>(options =>
-            options.UseNpgsql(connectionString));
+        services.AddCaching(configuration);
+        services.AddDbContext<ConstructionErpDbContext>((serviceProvider, options) =>
+            options.UseConstructionErpNpgsql(serviceProvider, connectionString));
 
         services.AddIdentityPersistence(configuration);
 
@@ -76,6 +79,60 @@ public static class DependencyInjection
 
         return services;
     }
+
+    /// <summary>
+    /// The single place the DbContext's provider and interceptors are configured. Public so that
+    /// the integration-test host, which must re-point the context at its own database, applies
+    /// exactly the same configuration as production.
+    /// </summary>
+    public static DbContextOptionsBuilder UseConstructionErpNpgsql(
+        this DbContextOptionsBuilder options,
+        IServiceProvider serviceProvider,
+        string connectionString)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(serviceProvider);
+
+        return options
+            .UseNpgsql(connectionString)
+            .AddInterceptors(serviceProvider.GetRequiredService<ProjectRevenueSummaryInvalidationInterceptor>());
+    }
+
+    /// <summary>
+    /// Redis-backed distributed cache when <c>Caching:RedisConnectionString</c> is set, an
+    /// in-process one otherwise. Redis is optional infrastructure: the connection does not abort
+    /// application start-up, and commands time out quickly so an outage degrades to database
+    /// reads instead of slow requests.
+    /// </summary>
+    private static void AddCaching(this IServiceCollection services, IConfiguration configuration)
+    {
+        var section = configuration.GetSection(CachingOptions.SectionName);
+        services.Configure<CachingOptions>(section);
+
+        var redisConnectionString = section.Get<CachingOptions>()?.RedisConnectionString;
+        if (string.IsNullOrWhiteSpace(redisConnectionString))
+        {
+            services.AddDistributedMemoryCache();
+        }
+        else
+        {
+            services.AddStackExchangeRedisCache(options =>
+            {
+                var redis = ConfigurationOptions.Parse(redisConnectionString);
+                redis.AbortOnConnectFail = false;
+                redis.ConnectTimeout = RedisTimeoutMilliseconds;
+                redis.AsyncTimeout = RedisTimeoutMilliseconds;
+                redis.SyncTimeout = RedisTimeoutMilliseconds;
+                options.ConfigurationOptions = redis;
+                options.InstanceName = "construction-erp:";
+            });
+        }
+
+        services.AddSingleton<ProjectRevenueSummaryCache>();
+        services.AddSingleton<ProjectRevenueSummaryInvalidationInterceptor>();
+    }
+
+    private const int RedisTimeoutMilliseconds = 500;
 
     /// <summary>
     /// Registers the ASP.NET Core Identity stores, managers and startup seeding.

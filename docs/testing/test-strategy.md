@@ -21,27 +21,20 @@
   opening the file. CA1707 is disabled for test projects only, in
   `backend/tests/.editorconfig`.
 
-## Current state (bootstrap)
+## Current state
 
-The suite proves the harness works; it does not yet cover business behavior.
+Verified on 2026-12-08 (Windows 11, .NET SDK 10.0.404, Docker 29.9.3, Node 24.18.1 for the
+frontend):
 
-| Test | Asserts |
-|---|---|
-| `HarnessSmokeTests` | Unit test discovery and execution work. Delete when the first real domain rule is tested. |
-| `HealthEndpointTests.Live_ReportsHealthy_WithoutCheckingDependencies` | `/health/live` returns 200 and runs no dependency checks. |
-| `HealthEndpointTests.Ready_ReportsHealthy_WhenPostgresIsReachable` | `/health/ready` returns 200 with a healthy `database` check against real PostgreSQL. |
-| `HealthEndpointTests.Ready_DoesNotLeakDiagnosticDetail` | The health payload contains no credentials, host names or exception text. |
-| `OpenApiDocumentTests.OpenApiDocument_IsServed_InDevelopment` | `/openapi/v1.json` is served and carries the configured title and version. |
-| `frontend/src/App.test.tsx` | The application shell heading renders. |
-| `frontend/e2e/smoke.spec.ts` | The shell loads in a real browser. |
+| Suite | Executed | Passed | Failed | Skipped |
+|---|---:|---:|---:|---:|
+| Backend unit (xUnit v3) | 298 | 298 | 0 | 0 |
+| Backend integration (Testcontainers: PostgreSQL 18, Redis 7, RabbitMQ 4) | 362 | 362 | 0 | 0 |
+| Frontend component (Vitest) | 455 | 455 | 0 | 0 |
+| End-to-end (Playwright, isolated stack, Edge channel) | 19 | 19 | 0 | 0 |
 
-## Target scenario
-
-The critical vertical scenario in `docs/workflows/first-vertical-slice.md` — sign in,
-create a project, create a supplier, post a 100,000 TRY expense, record a 40,000 TRY
-payment, verify a 60,000 TRY liability and a 100,000 TRY project cost, access the invoice,
-and see the audit trail — must eventually be covered by both an integration test and an
-end-to-end test. **None of it is implemented yet.**
+Frontend line coverage (Vitest, v8): 80.56 %. Backend coverage is not measured. See the root
+`README.md` "Testing" section for environment notes and known limitations.
 
 ## Prerequisites
 
@@ -53,6 +46,6 @@ signed browser. CI and Linux use the bundled Chromium.
 
 ## CI
 
-`.github/workflows/ci.yml` runs the backend (restore, Release build, tests) and the
-frontend (`npm ci`, lint, build, component tests). Playwright is not yet part of CI: the
-only E2E test covers a static shell. It joins CI with the first vertical slice.
+`.github/workflows/ci.yml` runs the backend (restore, Release build, tests) and the frontend
+(`npm ci`, lint, build, component tests). Playwright is **not** part of CI; it runs locally against
+the isolated stack from `compose.e2e.yaml`.

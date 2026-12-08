@@ -267,7 +267,13 @@ async function auditPage(
       });
     }
 
-    const topbarH1 = await page.locator('header h1').first().textContent().catch(() => null);
+    // Informational only. An explicit timeout is required: `playwright.config.ts` sets no
+    // `actionTimeout`, so without it a missing `header h1` blocks until the whole test times out.
+    const topbarH1 = await page
+      .locator('header h1')
+      .first()
+      .textContent({ timeout: 2_000 })
+      .catch(() => null);
     const mainH2 = await page.locator('main h2').allTextContents();
     const donData = await collectDonLinks(page);
     const visibleDon = donData.filter((l) => l.visible);

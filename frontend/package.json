@@ -23,12 +23,13 @@
     "e2e:isolated": "playwright test --workers=1"
   },
   "dependencies": {
+    "@microsoft/signalr": "11.0.0",
     "@tanstack/react-query": "5.101.4",
     "lucide-react": "1.28.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-hook-form": "7.83.0",
-    "react-router-dom": "7.18.2"
+    "react-router-dom": "7.18.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

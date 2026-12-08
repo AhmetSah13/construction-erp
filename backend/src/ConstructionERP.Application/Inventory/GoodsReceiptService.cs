@@ -12,6 +12,7 @@ public sealed class GoodsReceiptService(
     IProductRepository products,
     IUnitOfMeasureRepository units,
     IWarehouseRepository warehouses,
+    IGoodsReceiptEventPublisher events,
     TimeProvider timeProvider)
 {
     public Task<PagedResult<GoodsReceiptResponse>> SearchAsync(
@@ -100,9 +101,10 @@ public sealed class GoodsReceiptService(
             return LifecycleFailure("Yalnızca taslak mal kabulü post edilebilir.");
         }
 
+        var postedAtUtc = timeProvider.GetUtcNow().UtcDateTime;
         try
         {
-            await receipts.SavePostAsync(receipt, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
+            await receipts.SavePostAsync(receipt, postedAtUtc, cancellationToken);
         }
         catch (InventoryOperationException exception)
         {
@@ -113,6 +115,11 @@ public sealed class GoodsReceiptService(
             return OperationResult.Failure<GoodsReceiptResponse>(OperationError.Invalid(
                 "lines", exception.Message, InventoryErrorCodes.InvalidQuantity));
         }
+
+        // Only reached once SavePostAsync has committed. The publisher never throws, so a
+        // notification problem cannot turn a committed posting into a failed request.
+        await events.PublishPostedAsync(new GoodsReceiptPosted(
+            Guid.CreateVersion7(), receipt.Id, receipt.ReceiptNumber, postedAtUtc));
 
         return OperationResult.Success(await MustLoadAsync(id, cancellationToken));
     }

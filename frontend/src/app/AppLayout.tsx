@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 
 import { signOut, type AuthenticatedUser } from '../auth/authApi';
+import NotificationToasts from '../notifications/NotificationToasts';
 import { cn } from '../ui/cn';
 import Drawer from '../ui/Drawer';
 import { Alert } from '../ui/Feedback';
@@ -186,6 +187,8 @@ export default function AppLayout({ user, onSignedOut }: AppLayoutProps) {
           </div>
         </main>
       </div>
+
+      <NotificationToasts />
     </div>
   );
 }

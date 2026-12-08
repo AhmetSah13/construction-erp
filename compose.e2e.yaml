@@ -25,6 +25,16 @@ services:
     ports: !override
       - "5434:5432"
 
+  # Redis and RabbitMQ are reached only over the Compose network here: their container names
+  # and host ports must not collide with the demo stack's.
+  redis:
+    container_name: construction-erp-e2e-redis
+    ports: !override []
+
+  rabbitmq:
+    container_name: construction-erp-e2e-rabbitmq
+    ports: !override []
+
   api:
     container_name: construction-erp-e2e-api
     ports: !override

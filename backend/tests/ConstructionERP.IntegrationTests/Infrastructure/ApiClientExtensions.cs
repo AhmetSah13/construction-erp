@@ -2,6 +2,9 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ConstructionERP.Api.Authentication;
+using ConstructionERP.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ConstructionERP.IntegrationTests.Infrastructure;
 
@@ -30,6 +33,42 @@ internal static class ApiClientExtensions
 
         response.EnsureSuccessStatusCode();
 
+        return client;
+    }
+
+    /// <summary>
+    /// Creates (once) an active user who holds no role, and returns a client signed in as them.
+    /// Used to prove that an authenticated user without the permission is refused.
+    /// </summary>
+    public static async Task<HttpClient> CreateUnprivilegedClientAsync(this ApiFactory factory)
+    {
+        const string email = "no.role.user@construction-erp.test";
+        const string password = "Integration-Test-Pw-2";
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            if (await users.FindByEmailAsync(email) is null)
+            {
+                var created = await users.CreateAsync(
+                    new ApplicationUser
+                    {
+                        UserName = email,
+                        Email = email,
+                        EmailConfirmed = true,
+                        DisplayName = "No Role User",
+                    },
+                    password);
+                if (!created.Succeeded)
+                {
+                    throw new InvalidOperationException(string.Join("; ", created.Errors.Select(e => e.Description)));
+                }
+            }
+        }
+
+        var client = factory.CreateClient();
+        using var response = await client.SignInAsync(email, password);
+        response.EnsureSuccessStatusCode();
         return client;
     }
 

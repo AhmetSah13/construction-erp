@@ -1,271 +1,259 @@
 ﻿# Construction ERP
 
-A web-based project, current-account and financial management system for
-construction companies.
+[![CI](https://github.com/AhmetSah13/construction-erp/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmetSah13/construction-erp/actions/workflows/ci.yml)
 
-## Status
+A web-based project, current-account, finance and inventory management system for construction
+companies, built as a **portfolio project** to demonstrate backend, full-stack and test-automation
+engineering. It is not a commercial product release and has not been deployed to production.
 
-The repository bootstrap is complete: solution structure, database container, health
-checks, OpenAPI, and the backend, component and end-to-end test foundations all run.
+The focus is correctness of money and stock: an append-only ledger, explicit reversals instead of
+deletes, PostgreSQL row locking for concurrent operations, and a test suite that runs against a real
+PostgreSQL instance.
 
-The Identity foundation is in place: cookie authentication, antiforgery protection, an
-Administrator role, sign-in / sign-out / current-user endpoints and a React login page.
+## What is implemented
 
-**No business module is implemented.** There are no projects, parties or financial
-entities yet.
+| Area | Capabilities |
+|---|---|
+| Identity | Cookie authentication, antiforgery protection, lockout, Administrator role, sign-in/out |
+| Projects & Parties | Projects, suppliers/customers (parties), archive/restore |
+| Finance | Expenses, supplier payments, customer receivables and collections, financial accounts, opening positions, party/project/account summaries; Draft → Posted → Reversed lifecycle |
+| Inventory | Products, units, warehouses; append-only stock movements; opening stock and adjustments; goods receipts; supplier returns; moving-average valuation; project material issue/return; material sales; customer returns |
+| Import | CSV import (preview/commit) for products and opening stock, idempotent by content hash |
+| UI | Turkish React interface for all of the above |
 
-## Approved Stack
-
-- ASP.NET Core Web API
-- C# and .NET 10
-- Entity Framework Core
-- PostgreSQL
-- React and TypeScript
-- Vite
-- Docker Compose
-- xUnit
-- Vitest
-- Playwright
-- OpenAPI
+**Not implemented:** treasury, checks and promissory notes, document attachments, user/role
+administration, a general audit trail, dashboards and reporting beyond the finance summaries,
+production deployment. The system has a single role (`Administrator`) that satisfies every
+permission; see [Known limitations](#known-limitations).
 
 ## Architecture
 
-The application is developed as a modular monolith.
+A layered monolith organised into business folders (Projects, Parties, Finance, Inventory). Dependency
+direction is enforced by project references: the Domain depends on nothing, and the Application layer
+never references Infrastructure.
 
+```mermaid
+flowchart LR
+    Browser["React SPA<br/>TypeScript, TanStack Query,<br/>SignalR client (toasts)"] -->|"same-origin /api, /hubs<br/>cookie + X-CSRF-TOKEN"| Nginx
+    Nginx["Nginx<br/>static files + reverse proxy"] --> Api
+
+    subgraph Backend["ASP.NET Core 10"]
+        Api["Api<br/>Minimal API endpoints, auth,<br/>SignalR hub, MassTransit consumer,<br/>Hangfire server, Serilog, OpenTelemetry"]
+        App["Application<br/>use-case services,<br/>repository ports"]
+        Dom["Domain<br/>entities, lifecycle rules"]
+        Infra["Infrastructure<br/>EF Core, repositories,<br/>Identity, migrations, cache"]
+        Api --> App --> Dom
+        Api --> Infra
+        Infra --> App
+        Infra --> Dom
+    end
+
+    Infra -->|"Npgsql, transactions,<br/>SELECT ... FOR UPDATE"| PG[("PostgreSQL 18<br/>+ hangfire schema")]
+    Infra -.->|"cache-aside, optional"| Redis[("Redis 7")]
+    App -.->|"GoodsReceiptPosted<br/>after commit"| Rabbit[("RabbitMQ")]
+    Rabbit -.->|"consume"| Api
+    Api -.->|"traces + metrics (OTLP / console)"| Otel["OpenTelemetry<br/>collector (optional)"]
 ```
-backend/          ASP.NET Core solution (Domain, Application, Infrastructure, Api + tests)
-frontend/         React + TypeScript + Vite application, component tests and Playwright E2E
-infrastructure/   Docker-related supporting docs (see the root compose.yaml for the actual
-                   Compose definition)
-docs/             Product, architecture, decision and testing documentation
-compose.yaml      The single Docker Compose file, at the repository root so every command
-                   below runs with no `-f` flag and no directory change
-```
 
-See:
+Decisions are recorded as ADRs in [`docs/decisions/`](docs/decisions/) (modular monolith, PostgreSQL,
+authentication, the operational financial ledger, supplier/customer settlement, inventory and valuation).
 
-- `CLAUDE.md`
-- `docs/product/`
-- `docs/architecture/`
-- `docs/decisions/`
-- `docs/testing/`
-- `docs/workflows/`
+## Technology
 
-## Prerequisites
-
-| Tool | Version |
+| Layer | Stack |
 |---|---|
-| .NET SDK | 10.0.300 (pinned in `global.json`) |
-| Node.js | 24.18.1 (pinned in `.node-version`) |
-| Docker | required for the database and for backend integration tests |
+| Backend | C#, .NET 10, ASP.NET Core Minimal APIs, EF Core 10 + Npgsql, FluentValidation, OpenAPI (Scalar) |
+| Database | PostgreSQL 18 |
+| Caching / jobs / messaging | Redis 7 (`IDistributedCache`), Hangfire + PostgreSQL storage, MassTransit 8.5 + RabbitMQ 4, SignalR |
+| Observability | Serilog (JSON console), OpenTelemetry (ASP.NET Core, HttpClient, Npgsql; console or OTLP export) |
+| Frontend | React 19, TypeScript, Vite, TanStack Query, react-hook-form, Tailwind CSS |
+| Tests | xUnit v3, Testcontainers, Respawn, `WebApplicationFactory`, Vitest + Testing Library, Playwright |
+| Infrastructure | Docker Compose (local), Nginx, GitHub Actions |
 
-## Local Development
+## Integrations
 
-Two supported modes, both from the repository-root `compose.yaml` — every command below
-runs from the repository root, no `-f` flag needed. See `infrastructure/README.md` for
-the full command reference and troubleshooting.
+All four are optional at runtime: with their settings off (the default outside Docker Compose) the API needs
+only PostgreSQL, and the core test suites run without Redis or RabbitMQ.
 
-- **Host development (recommended for day-to-day work):** only PostgreSQL runs in
-  Docker; the API and frontend run on the host with hot reload. Steps 1-4 below.
-- **Full-stack Docker (INF-01):** PostgreSQL, the API and the frontend all run in
-  containers, for a quick end-to-end check without installing the .NET SDK or Node
-  locally. See "Full-stack Docker" below instead of steps 2-4.
+| Use case | What it does | Where |
+|---|---|---|
+| **Serilog** | One JSON object per line on the console. Every request gets an `X-Correlation-Id` (a caller-supplied value is accepted only if short and `[A-Za-z0-9_-]`) and the log lines carry the OpenTelemetry trace/span ids (`@tr`, `@sp`). Request lines hold method, path, status and duration only: no query string, headers, bodies or SQL parameters. | `Api/Observability/` |
+| **Redis cache** | Cache-aside for one read model, the project revenue summary (`GET /api/projects/{id}/revenue-summary`). TTL is `Caching:ProjectRevenueSummaryTtlSeconds` (default 60). An EF Core interceptor evicts a project's entry only after the transaction that added a receivable-position movement (or edited the project) has committed. Redis failures are logged and the query runs against PostgreSQL. | `Infrastructure/Caching/` |
+| **Hangfire** | Recurring daily job (`BackgroundJobs:OverdueReceivablesCron`, UTC, default `0 6 * * *`) that logs a structured summary of posted, not fully collected receivables past their due date: counts and ageing buckets only, no amounts or names. Read-only, so a retry or duplicate run is harmless. Dashboard at `/hangfire`, read-only, behind the `Operations.BackgroundJobs.View` policy. | `Api/BackgroundJobs/` |
+| **RabbitMQ + MassTransit + SignalR** | Posting a goods receipt publishes `GoodsReceiptPosted` (id and receipt number only) after the commit. A consumer pushes it over the authenticated `/hubs/notifications` hub (requires `Inventory.Purchasing.Read`) and the SPA shows a toast. Retries: exponential, then the `_error` queue. Duplicates: the event id is claimed atomically and a redelivery is skipped. | `Api/Notifications/`, `frontend/src/notifications/` |
+| **OpenTelemetry** | Traces for ASP.NET Core, outgoing HTTP and Npgsql; `http.server.request.duration` metrics. `Telemetry:Exporter` is `none` (default), `console` or `otlp` (`Telemetry:OtlpEndpoint`). No collector is shipped. | `Api/Observability/TelemetrySetup.cs` |
 
-### 1. Start the database
+Configuration keys (environment form `Section__Key`): `Caching:RedisConnectionString`, `BackgroundJobs:Enabled`,
+`Messaging:Enabled|Host|Port|Username|Password`, `Telemetry:Exporter|OtlpEndpoint`. No credentials are committed;
+Compose uses clearly local-only defaults for RabbitMQ that `.env` can override (`RABBITMQ_USER`, `RABBITMQ_PASSWORD`).
+
+## Engineering highlights
+
+- **Ledger integrity.** Balances and stock on hand are derived from append-only movements; no mutable
+  balance columns. Posted records are never edited or hard-deleted: corrections are reversal counter-records,
+  and filtered unique indexes allow at most one reversal per original
+  ([`FinancialMovementConfiguration.cs`](backend/src/ConstructionERP.Infrastructure/Persistence/Configurations/FinancialMovementConfiguration.cs)).
+- **Concurrency control in PostgreSQL.** Posting and reversal run in explicit transactions that take
+  `SELECT ... FOR UPDATE` locks in a fixed order and re-validate under the lock; stock writes also use an
+  advisory transaction lock
+  ([`SupplierPaymentRepository.cs`](backend/src/ConstructionERP.Infrastructure/Persistence/Finance/SupplierPaymentRepository.cs),
+  [`StockMovementRepository.cs`](backend/src/ConstructionERP.Infrastructure/Persistence/Inventory/StockMovementRepository.cs)).
+- **Money and quantities.** `decimal` with explicit database precision; no `float`/`double` for amounts.
+- **Rich domain model.** Private setters, factory methods, injected clock, lifecycle guards.
+- **Security basics.** HttpOnly, SameSite=Strict cookies (`__Host-` prefixed and Secure outside Development),
+  antiforgery validation on every unsafe request, generic sign-in errors, account lockout, a deny-by-default
+  fallback authorization policy and one permission policy per endpoint.
+- **Build quality.** Nullable reference types, warnings as errors, NuGet audit, central package management.
+
+## Testing
+
+Results below were measured on 2026-12-08 on Windows 11 with .NET SDK 10.0.404 and Docker 29.9.3. The
+backend and the Vitest suite were last run after the Redis/Hangfire/RabbitMQ/SignalR/OpenTelemetry integrations
+were added; Vitest ran on Node 24.18.1 (the version in `.node-version`).
+
+| Suite | Executed | Passed | Failed | Skipped |
+|---|---:|---:|---:|---:|
+| Backend unit (xUnit v3) | 298 | 298 | 0 | 0 |
+| Backend integration (Testcontainers: PostgreSQL 18, Redis 7, RabbitMQ 4) | 362 | 362 | 0 | 0 |
+| Frontend component (Vitest, Node 24.18.1) | 455 | 455 | 0 | 0 |
+| End-to-end (Playwright, isolated Docker stack, Edge channel, 1 worker) | 19 | 19 | 0 | 0 |
+| End-to-end notification smoke (`e2e/notifications.spec.ts`, run on its own) | 1 | 1 | 0 | 0 |
+
+- The 19 end-to-end specs were last run in full before the integrations were added; after them only the new
+  notification smoke spec was run (a second session posts a goods receipt and the open session shows the toast).
+- Frontend line coverage (measured before the integrations) is 80.56 % (statements 80.35 %, branches 76.96 %, functions 72.62 %, measured
+  with Vitest/v8). **Backend coverage is not measured.**
+- Integration tests start a throwaway PostgreSQL container per run, reset data with Respawn and never use an
+  in-memory provider. They include deterministic lock-contention tests, database-constraint tests and
+  migration-upgrade tests on populated data.
+- **Known test-environment limitations**
+  - On Node 26 the Vitest suite shows **18 failures**, all in `AppLayout.test.tsx` (`window.localStorage`
+    is `undefined`). The same file passes on Node 24, which is what `package.json` requires, so this is an
+    environment incompatibility rather than a product defect.
+  - Playwright is **not** run in CI; run it locally against the isolated stack (see below).
+  - An earlier run of the exploratory `forensic-backnav-audit.spec.ts` timed out (18/19). Cause: an unbounded
+    `textContent()` call on a selector that does not exist, combined with no `actionTimeout` in the config.
+    The call now has an explicit timeout and the suite passes 19/19. That spec is an exploratory
+    navigation audit, not a business-rule test.
+  - On Windows with App Control, Playwright's bundled Chromium may be blocked; set `PLAYWRIGHT_CHANNEL=msedge`.
+
+## Getting started
+
+Prerequisites: .NET SDK 10 (version pinned in `global.json`), Node.js 24.x (`.node-version`), Docker.
+Backend integration tests need a running Docker daemon.
+
+### Full stack in Docker (quickest)
 
 ```bash
-cp .env.example .env
-docker compose up postgres -d
+cp .env.example .env     # then set BOOTSTRAP_ADMIN_EMAIL / _PASSWORD / _DISPLAY_NAME in .env
+docker compose up --build
 ```
 
-PostgreSQL listens on **localhost:5433**. Port 5433 is the default because 5432 is
-frequently taken by a natively installed PostgreSQL service.
+This also starts Redis and RabbitMQ and turns the integrations on for the API container. Open
+http://localhost:8080. The API is on http://localhost:8081. To see telemetry, set `TELEMETRY_EXPORTER=console` in
+`.env`. The Hangfire dashboard is at http://localhost:8080/hangfire after signing in as the administrator. No account exists until the three
+`BOOTSTRAP_ADMIN_*` values are set; the password needs at least 12 characters with upper-case, lower-case, a
+digit and a symbol. These containers run the **Development** environment and are for local use only.
 
-### 2. Install dependencies
+### Host development
 
 ```bash
+docker compose up postgres redis rabbitmq -d       # PostgreSQL on localhost:5433 (redis/rabbitmq optional)
 dotnet restore backend/ConstructionERP.sln
 dotnet tool restore
-npm --prefix frontend install
-npx --prefix frontend playwright install chromium
-```
+npm --prefix frontend ci
 
-### 3. Configure the Development administrator
-
-There is no public registration endpoint. In Development the API creates one administrator at
-startup from configuration. **Never commit these values**; store them with user secrets:
-
-```bash
 dotnet user-secrets --project backend/src/ConstructionERP.Api set "Identity:BootstrapAdministrator:Email" "you@example.test"
-```
-
-```bash
-dotnet user-secrets --project backend/src/ConstructionERP.Api set "Identity:BootstrapAdministrator:Password" "<a password of your own>"
-```
-
-```bash
+dotnet user-secrets --project backend/src/ConstructionERP.Api set "Identity:BootstrapAdministrator:Password" "<your own password>"
 dotnet user-secrets --project backend/src/ConstructionERP.Api set "Identity:BootstrapAdministrator:DisplayName" "Your Name"
-```
 
-The equivalent environment variables are `Identity__BootstrapAdministrator__Email`,
-`Identity__BootstrapAdministrator__Password` and `Identity__BootstrapAdministrator__DisplayName`.
-The placeholders in `backend/src/ConstructionERP.Api/appsettings.Development.json` are empty on
-purpose: leave them empty and no account is created.
-
-The password must be at least 12 characters with an upper-case letter, a lower-case letter, a
-digit, a non-alphanumeric character and at least 4 distinct characters. Startup fails loudly if
-it does not qualify.
-
-Re-running startup never resets the password of an account that already exists.
-
-### 4. Run
-
-```bash
-dotnet run --project backend/src/ConstructionERP.Api
-```
-
-```bash
-npm --prefix frontend run dev
+# Optional: switch the integrations on for the host-run API
+#   Caching__RedisConnectionString=localhost:6379  BackgroundJobs__Enabled=true
+#   Messaging__Enabled=true Messaging__Username=erp Messaging__Password=local_dev_only_change_me
+dotnet run --project backend/src/ConstructionERP.Api   # http://localhost:5080
+npm --prefix frontend run dev                           # http://localhost:5173
 ```
 
 | Endpoint | URL |
 |---|---|
-| Frontend | http://localhost:5173 |
-| API | http://localhost:5080 |
 | API reference (Scalar) | http://localhost:5080/scalar/v1 |
 | OpenAPI document | http://localhost:5080/openapi/v1.json |
-| Liveness | http://localhost:5080/health/live |
-| Readiness | http://localhost:5080/health/ready |
+| Liveness / readiness | `/health/live`, `/health/ready` |
 
-The Vite dev server proxies `/api`, `/openapi` and `/health` to the API, so the browser
-only ever talks to one origin and no CORS configuration is needed.
+In Development the API applies pending migrations at startup. See [`infrastructure/README.md`](infrastructure/README.md)
+for Docker details and [`docs/DEMO_RUNBOOK.md`](docs/DEMO_RUNBOOK.md) for a guided demo dataset and screen order.
 
-Development runs plain HTTP. HTTPS is terminated by Nginx in production. The authentication
-and antiforgery cookies are Secure-only outside Development, so no development HTTPS
-certificate is needed.
-
-In Development the API applies pending migrations at startup. Other environments are migrated
-by the deployment pipeline.
-
-### Full-stack Docker (INF-01)
-
-Runs PostgreSQL, the API and the frontend as containers, so you can see the whole app
-without installing the .NET SDK or Node. Not a replacement for host development: there is
-no hot reload inside the containers, so rebuild after every code change (see below).
+### Running the tests
 
 ```bash
-cp .env.example .env
-docker compose up --build
+dotnet test backend/ConstructionERP.sln --configuration Release
+npm --prefix frontend run lint
+npm --prefix frontend run build
+npm --prefix frontend run test
 ```
 
-| Endpoint | URL |
-|---|---|
-| Frontend | http://localhost:8080 |
-| API (direct) | http://localhost:8081 |
-| API health (via frontend proxy) | http://localhost:8080/health/ready |
-
-The frontend container's Nginx serves the built React app and proxies `/api`,
-`/openapi`, `/health` and `/scalar` to the API container, exactly like the Vite proxy
-above and like production's Nginx — the browser only ever talks to one origin
-(`http://localhost:8080`) and no CORS configuration exists anywhere in this repository.
-
-The API container runs with `ASPNETCORE_ENVIRONMENT=Development`, so it applies pending
-migrations and seeds the Administrator role at startup, same as host development. No
-account is created until you set `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` and
-`BOOTSTRAP_ADMIN_DISPLAY_NAME` in the repository-root `.env` (never committed; same
-password rules as "Configure the Development administrator" above).
-
-Common commands (all from the repository root):
+Playwright specs that create data must only run against the isolated stack, never the demo stack on `:8080`
+(`frontend/e2e/guard.ts` enforces this):
 
 ```bash
-# Rebuild after changing backend or frontend source
-docker compose up --build
-
-# Stop, keeping the database volume
-docker compose stop
-
-# Check container health
-docker compose ps
-
-# Tail logs for one service
-docker compose logs -f api
-
-# Reset local Docker data (destructive: drops the database volume)
-docker compose down -v
+docker compose -f compose.yaml -f compose.e2e.yaml up -d --build
+# PowerShell: $env:E2E_BASE_URL = "http://localhost:8090"; $env:PLAYWRIGHT_CHANNEL = "msedge"
+npm --prefix frontend run e2e:isolated
+docker compose -f compose.yaml -f compose.e2e.yaml down
 ```
 
-`docker compose up postgres -d` (no `--build`, no `api`/`web`) still starts only the
-database, unchanged from before INF-01, for when you want to run the API and frontend
-on the host instead.
+### Database migrations
 
-## Authentication
+```bash
+dotnet dotnet-ef migrations add <Name> --project backend/src/ConstructionERP.Infrastructure --startup-project backend/src/ConstructionERP.Api --output-dir Persistence/Migrations
+```
 
-Sessions live in an `HttpOnly` cookie; nothing is stored in `localStorage`. Every unsafe
-request must carry an antiforgery request token in the `X-CSRF-TOKEN` header. See
-`docs/decisions/ADR-005-authentication-and-authorization.md`.
+Applied migrations are never edited; add a new one instead.
+
+## Authentication API
 
 | Endpoint | Anonymous | Purpose |
 |---|---|---|
 | `GET /api/auth/csrf` | yes | Issues the antiforgery cookie and returns the request token |
 | `POST /api/auth/sign-in` | yes | Exchanges credentials for the authentication cookie |
 | `POST /api/auth/sign-out` | no | Clears the authentication cookie |
-| `GET /api/auth/me` | no | Returns the signed-in user and their roles |
+| `GET /api/auth/me` | no | Returns the signed-in user and roles |
 
-Everything else requires authentication by default. There is no registration, password-reset or
-user-administration endpoint.
+Every other endpoint requires authentication, and every unsafe request must carry the token in the
+`X-CSRF-TOKEN` header. There is no registration or password-reset endpoint. See ADR-005.
 
-The antiforgery token is bound to the signed-in principal, so it must be re-fetched after
-signing in or out. The frontend API client does this automatically.
+## Known limitations
 
-## Database migrations
+This is a portfolio project; these are deliberate scope boundaries, not hidden defects.
 
-```bash
-dotnet dotnet-ef migrations add <Name> --project backend/src/ConstructionERP.Infrastructure --startup-project backend/src/ConstructionERP.Api --output-dir Persistence/Migrations
-```
+- **No audit trail.** Posting and reversal do not record which user performed them.
+- **Single role.** Every permission is satisfied by `Administrator`; there is no segregation of duties and no
+  user administration.
+- **Not production-ready.** Migrations and the first administrator are provisioned only in Development; the
+  Docker images and the Nginx config have no TLS, security headers or non-root hardening.
+- **Single currency in reporting.** Statements assume TRY although entities carry a currency.
+- **Ledger immutability is enforced by application code and unique indexes**, not by database triggers or
+  restricted database roles.
+- **Frontend development dependencies** carry npm advisories (see `npm audit`); the production runtime
+  dependencies report none.
+- **Notifications are best effort.** There is no outbox: the event is published right after the commit, so it
+  is lost if RabbitMQ is down (the publish times out after `Messaging:PublishTimeoutSeconds` and the posting still
+  succeeds) or the process stops between commit and publish. Duplicate suppression is per process and in memory.
+  The hub authorizes at connection time only, and only goods-receipt posting emits an event.
+- **Cache staleness window.** A read that started before a commit can repopulate the cache just after the
+  eviction; the TTL bounds it. The cache key has no per-user dimension because every permitted caller sees the
+  same data today; it must gain one if narrower roles are introduced.
+- **MassTransit is pinned to 8.5.12**, the last Apache-2.0 line; v9+ is commercially licensed.
+- **Telemetry** has no bundled collector or dashboards; Hangfire's job log uses UTC dates.
+- No LICENSE has been chosen yet.
 
-```bash
-dotnet dotnet-ef database update --project backend/src/ConstructionERP.Infrastructure --startup-project backend/src/ConstructionERP.Api
-```
+## Documentation
 
-`dotnet-ef` is pinned in `dotnet-tools.json`; run `dotnet tool restore` once after cloning.
+- [`CLAUDE.md`](CLAUDE.md) — engineering rules for AI-assisted sessions
+- [`docs/decisions/`](docs/decisions/) — architecture decision records
+- [`docs/product/`](docs/product/) — vision, scope, glossary
+- [`docs/testing/test-strategy.md`](docs/testing/test-strategy.md) — test layers and rules
+- [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md) and [`docs/ROADMAP.md`](docs/ROADMAP.md) — status and plan
 
-## Verification
-
-```bash
-dotnet build backend/ConstructionERP.sln --configuration Release
-dotnet test backend/ConstructionERP.sln --configuration Release
-npm --prefix frontend run lint
-npm --prefix frontend run build
-npm --prefix frontend run test
-npm --prefix frontend run e2e:readonly
-```
-
-**Docker must be running for the backend tests.** Integration tests start their own
-throwaway PostgreSQL container through Testcontainers (ADR-004) and never touch your
-development database. They fail rather than falling back to an in-memory provider.
-
-### Playwright E2E (isolated from the demo)
-
-`http://localhost:8080` is the preserved demo/dev stack (volume
-`construction-erp-pgdata`). Specs that create or post records must use the isolated
-stack from `compose.e2e.yaml` on **http://localhost:8090** (volume
-`construction-erp-e2e-pgdata`). Mutating Playwright never runs against `:8080`; there
-is no override. See `infrastructure/README.md` "Playwright E2E isolation" for the
-full command set.
-
-```bash
-docker compose -f compose.yaml -f compose.e2e.yaml up -d --build
-
-# PowerShell
-$env:E2E_BASE_URL = "http://localhost:8090"
-$env:PLAYWRIGHT_CHANNEL = "msedge"
-npm --prefix frontend run e2e:isolated
-
-docker compose -f compose.yaml -f compose.e2e.yaml down
-# Optional: wipe ONLY the E2E volume — never the demo project
-# docker compose -f compose.yaml -f compose.e2e.yaml down -v
-```
-
-If Playwright reports `browserType.launch: spawn UNKNOWN` on Windows, its bundled Chromium
-is being blocked by App Control. Run E2E against an installed, signed browser instead
-(`PLAYWRIGHT_CHANNEL=msedge` as above).
+This project was developed with AI assistance under the documented constraints in `CLAUDE.md` and
+`docs/AI_WORKFLOW.md`.

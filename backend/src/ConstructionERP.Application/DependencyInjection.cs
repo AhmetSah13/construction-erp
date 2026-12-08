@@ -28,6 +28,9 @@ public static class DependencyInjection
         services.AddValidatorsFromAssemblyContaining<ProjectWriteRequestValidator>(
             ServiceLifetime.Singleton);
 
+        // Replaced by the messaging implementation when RabbitMQ is configured.
+        services.TryAddScoped<IGoodsReceiptEventPublisher, NoOpGoodsReceiptEventPublisher>();
+
         services.AddScoped<ProjectService>();
         services.AddScoped<PartyService>();
         services.AddScoped<ExpenseService>();

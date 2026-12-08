@@ -1,5 +1,6 @@
 using ConstructionERP.Application.Common;
 using ConstructionERP.Application.Finance;
+using ConstructionERP.Infrastructure.Caching;
 using ConstructionERP.Domain.Finance;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,7 +9,9 @@ namespace ConstructionERP.Infrastructure.Persistence.Finance;
 /// <summary>
 /// Database-side aggregations and paginated statement rows over FinancialMovements.
 /// </summary>
-public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext) : IFinanceSummaryRepository
+public sealed class FinanceSummaryRepository(
+    ConstructionErpDbContext dbContext,
+    ProjectRevenueSummaryCache revenueSummaryCache) : IFinanceSummaryRepository
 {
     public async Task<PartyStatementResponse?> GetPartyStatementAsync(
         Guid partyId,
@@ -678,8 +681,13 @@ public sealed class FinanceSummaryRepository(ConstructionErpDbContext dbContext)
             new(rows, pagination.Page, pagination.PageSize, totals?.Count ?? 0));
     }
 
-    public async Task<ProjectRevenueSummaryResponse?> GetProjectRevenueSummaryAsync(
-        Guid projectId, CancellationToken cancellationToken = default)
+    public Task<ProjectRevenueSummaryResponse?> GetProjectRevenueSummaryAsync(
+        Guid projectId, CancellationToken cancellationToken = default) =>
+        revenueSummaryCache.GetOrCreateAsync(
+            projectId, ct => LoadProjectRevenueSummaryAsync(projectId, ct), cancellationToken);
+
+    private async Task<ProjectRevenueSummaryResponse?> LoadProjectRevenueSummaryAsync(
+        Guid projectId, CancellationToken cancellationToken)
     {
         var project = await dbContext.Projects.AsNoTracking().Where(x => x.Id == projectId)
             .Select(x => new { x.Id, x.Code, x.Name }).FirstOrDefaultAsync(cancellationToken);

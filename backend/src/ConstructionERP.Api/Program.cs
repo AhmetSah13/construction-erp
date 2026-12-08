@@ -1,9 +1,12 @@
 using System.Text.Json.Serialization;
 using ConstructionERP.Api.Authentication;
 using ConstructionERP.Api.Authorization;
+using ConstructionERP.Api.BackgroundJobs;
 using ConstructionERP.Api.Finance;
 using ConstructionERP.Api.HealthChecks;
 using ConstructionERP.Api.Inventory;
+using ConstructionERP.Api.Notifications;
+using ConstructionERP.Api.Observability;
 using ConstructionERP.Api.Parties;
 using ConstructionERP.Api.Projects;
 using ConstructionERP.Api.Validation;
@@ -17,6 +20,9 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.AddStructuredLogging();
+builder.AddTelemetry();
+
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<BusinessExceptionHandler>();
 
@@ -29,6 +35,9 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddCookieAuthentication(builder.Environment);
 builder.Services.AddPermissionPolicies();
+
+builder.AddBackgroundJobs();
+builder.AddNotifications();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
@@ -56,6 +65,11 @@ var app = builder.Build();
 // http://localhost:5080, so no HTTPS redirection is configured here. The authentication and
 // antiforgery cookies are Secure-only outside Development (see AuthenticationSetup).
 
+// First, so the correlation id and the request log line also cover the exception handler and
+// every later middleware. Unhandled exceptions are logged at Error by the exception handler
+// middleware (structured, with the exception), and the request line then reports a 500.
+app.UseStructuredRequestLogging();
+
 // Business-rule and constraint failures become problem documents here. Anything this handler
 // does not recognise is rethrown, so a genuine fault still reaches the developer exception
 // page in Development and a 500 elsewhere.
@@ -72,6 +86,9 @@ app.UseAuthorization();
 
 // After authorization on purpose: an unauthenticated caller should see 401, not a token error.
 app.UseAntiforgeryValidation();
+
+app.UseBackgroundJobs();
+app.MapNotifications();
 
 app.MapAuthenticationEndpoints();
 app.MapProjectEndpoints();

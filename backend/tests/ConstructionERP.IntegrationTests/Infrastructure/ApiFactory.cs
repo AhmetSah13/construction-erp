@@ -1,3 +1,4 @@
+using ConstructionERP.Infrastructure;
 using ConstructionERP.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -28,19 +29,31 @@ namespace ConstructionERP.IntegrationTests.Infrastructure;
 /// new always-on diagnostic behavior.
 /// </para>
 /// </remarks>
-public sealed class ApiFactory(string connectionString, ILoggerProvider? testLogProvider = null)
+public sealed class ApiFactory(
+    string connectionString,
+    ILoggerProvider? testLogProvider = null,
+    Action<IServiceCollection>? configureServices = null,
+    IReadOnlyDictionary<string, string?>? settings = null)
     : WebApplicationFactory<Program>
 {
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
 
+        foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
+        {
+            builder.UseSetting(key, value);
+        }
+
         builder.ConfigureServices(services =>
         {
             RemoveDbContextRegistrations<ConstructionErpDbContext>(services);
 
-            services.AddDbContext<ConstructionErpDbContext>(options =>
-                options.UseNpgsql(connectionString));
+            services.AddDbContext<ConstructionErpDbContext>((serviceProvider, options) =>
+                options.UseConstructionErpNpgsql(serviceProvider, connectionString));
+
+            // Last, so a test can replace a registration (for example the distributed cache).
+            configureServices?.Invoke(services);
         });
 
         if (testLogProvider is not null)

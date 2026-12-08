@@ -85,3 +85,6 @@ Thumbs.db
 # Local uploads and backups
 storage/uploads/
 backups/
+
+# Output of the exploratory Playwright spec forensic-backnav-audit.spec.ts
+frontend/e2e/_forensic-backnav-audit.result.json

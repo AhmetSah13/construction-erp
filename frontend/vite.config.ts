@@ -17,6 +17,8 @@ export default defineConfig({
       '/api': { target: apiTarget, changeOrigin: false },
       '/openapi': { target: apiTarget, changeOrigin: false },
       '/health': { target: apiTarget, changeOrigin: false },
+      // SignalR notifications: ws enables the WebSocket upgrade.
+      '/hubs': { target: apiTarget, changeOrigin: false, ws: true },
     },
   },
   preview: {
